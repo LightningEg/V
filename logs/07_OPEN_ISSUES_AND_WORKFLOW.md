@@ -70,3 +70,6 @@ The [valley blueprint](12_VALLEY_BLUEPRINT.md) maps these gaps to implementation
 ## Open after the run-based game (2026-12-22)
 - Before the gate runs again: write `stage2_trade_tests`, `phaseC_tests` and `r1_m4_tests` anew for the new Trade page, then delete `scripts/ui/route_draft.gd`; correct the suites that pin old numbers.
 - Measure a big wave and a fire tower on a real phone; listen to the new sounds (all made louder on 2026-12-23, only measured).
+
+### 2026-12-24 — machines wait for goods that are in storage
+Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10 game minutes, one Hauler): machines stood 71 to 79 % of the time without goods that were in storage; 6 to 12 waits of over five minutes. Causes in `sim_job_board.gd`: the nearest load always wins (`weight / walk`), an empty machine counts no more than a half full one; one kind of good and 8 pieces a trip; no skill for Haulers. The staged town has a fixed mix of jobs, so real towns may do better.

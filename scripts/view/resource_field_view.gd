@@ -3,6 +3,7 @@ const Valley = preload("res://scripts/core/valley.gd")
 ## Draws every resource node with a MultiMesh for each shape on each land: trees, stumps, heaps, full and picked bushes.
 ## A hidden instance is scaled to zero.
 ## Presentation only: reads sim.fields and sim.resource_nodes, never changes them.
+const Baked = preload("res://scripts/view/baked.gd")
 const MeshKit = preload("res://scripts/view/look/mesh_kit.gd")
 const Round = preload("res://scripts/view/look/round_kit.gd")
 const SoftLook = preload("res://scripts/view/look/soft_look.gd")
@@ -35,12 +36,18 @@ func _ready() -> void:
 		_shapes[tree] = SoftLook.model(PLANTS % tree)
 	_shapes["bush"] = SoftLook.model(PLANTS % "bush")
 	_shapes["berries"] = SoftLook.model(PLANTS % "bush_berries")
+	_shapes["stump"] = Baked.mesh("stump", _stump)
+	_shapes["scrap"] = Baked.mesh("scrap_pile", _scrap)
+
+static func _stump() -> Mesh:
 	var k := MeshKit.new()
 	Round.trunk(k, Vector3(0, -0.1, 0), Vector3(0, 0.24, 0), 0.24, Round.paint("#84644c"), Round.paint("#e8c48b"), 10)
-	_shapes["stump"] = k.commit()
-	k = MeshKit.new()
+	return k.commit()
+
+static func _scrap() -> Mesh:
+	var k := MeshKit.new()
 	Things.scrap(k)
-	_shapes["scrap"] = SoftLook.shaded(k.commit())
+	return SoftLook.shaded(k.commit())
 
 ## Every land has its own batch of each shape: what is not in the picture is not drawn. Called "<shape>@<x>,<y>".
 var _shapes: Dictionary = {}

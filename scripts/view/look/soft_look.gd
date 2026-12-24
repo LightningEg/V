@@ -3,6 +3,7 @@ extends RefCounted
 ## shade in its corners (vertex colours), so a whole building, tree or person is one draw call and needs no picture.
 ## Works in GL Compatibility; nothing here needs more than one light and one shadow picture.
 
+const Baked := preload("res://scripts/view/baked.gd")
 ## Light runs softly round a shape; turned-away sides get a warm glow from the ground, edges a thin light rim.
 ## The alpha of a colour under 1 means: it shines by itself (lamps, eyes of the infected).
 const SOFT := """
@@ -66,16 +67,20 @@ static var _meshes: Dictionary = {}
 ## The one mesh of a model file (assets/models/plants/*.glb), read once.
 static func model(path: String) -> Mesh:
 	if not _meshes.has(path):
-		_meshes[path] = null
-		var document := GLTFDocument.new()
-		var state := GLTFState.new()
-		if FileAccess.file_exists(path) and document.append_from_file(path, state) == OK:
-			var scene := document.generate_scene(state)
-			for node in [scene] + scene.find_children("*", "MeshInstance3D", true, false):
-				if node is MeshInstance3D:
-					_meshes[path] = node.mesh
-			scene.free()
+		_meshes[path] = Baked.mesh("mesh_" + path.get_file(), _read.bind(path))
 	return _meshes[path]
+
+static func _read(path: String) -> Mesh:
+	var packed := Baked.scene(path)
+	if packed == null:
+		return null
+	var found: Mesh = null
+	var scene := packed.instantiate()
+	for node in [scene] + scene.find_children("*", "MeshInstance3D", true, false):
+		if node is MeshInstance3D:
+			found = node.mesh
+	scene.free()
+	return found
 
 # --- soft shade in the corners, worked out once ---------------------------------------------------
 const CELL := 0.11

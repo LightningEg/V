@@ -7,3 +7,4 @@ exports/
 .DS_Store
 Thumbs.db
 screenshots/
+assets/baked/

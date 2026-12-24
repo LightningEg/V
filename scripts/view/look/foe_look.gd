@@ -4,6 +4,7 @@ extends RefCounted
 ## spewer's tank with three throats. Original low-poly parts fixed to bones, one mesh a bone, one shared material, made
 ## once. Rig space: +Y up, +Z front, origin at the bone (arm bones: +Y runs down the arm). View only.
 const SoftLook := preload("res://scripts/view/look/soft_look.gd")
+const Baked := preload("res://scripts/view/baked.gd")
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 ## A colour with alpha 0 glows a little by itself (night).
 const ACID := Color(0.5, 0.86, 0.07, 0.0)
@@ -36,10 +37,13 @@ static func material() -> ShaderMaterial:
 
 static func _mesh(key: String, build: Callable) -> Mesh:
 	if not _made.has(key):
-		var kit := MeshKit.new()
-		build.call(kit)
-		_made[key] = kit.commit()
+		_made[key] = Baked.mesh("foe_" + key, _drawn.bind(build))
 	return _made[key]
+
+static func _drawn(build: Callable) -> Mesh:
+	var kit := MeshKit.new()
+	build.call(kit)
+	return kit.commit()
 
 static func dress(figure, kind: String) -> void:
 	var m := material()

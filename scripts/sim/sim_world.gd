@@ -223,6 +223,7 @@ func add_worker(id: int) -> Worker:
 
 ## Single command entry point. Returns {ok, reason, events}.
 func apply(command: Dictionary) -> Dictionary:
+	job_board.forget() # a step may be half done: its figures are from before this command
 	return Commands.apply(self, command)
 
 ## Safe-context gate for commands that change the settlement.
@@ -250,8 +251,14 @@ func refresh_worker_intervals() -> void:
 		worker.interval = strategy.work_interval()
 
 ## Seconds of the current fixed step already elapsed (for view extrapolation).
-func step_progress_seconds() -> float:
-	return minf(float(_accumulator_us) / 1000000.0, fixed_step)
+func step_progress_seconds(slot := 0) -> float:
+	var since := _accumulator_us
+	if _sliced: # since the turn of this slot
+		var step_us := int(roundf(fixed_step * 1000000.0))
+		since -= step_us * (slot + 1) / SLOTS
+		if _slot == 0 or slot >= _slot:
+			since += step_us
+	return clampf(float(since) / 1000000.0, 0.0, fixed_step)
 
 ## Test/bot-free helper: a survivor appears without housing rules (fixtures that need more
 ## people). Players only ever get people through wanderers, and rescues.
@@ -278,7 +285,8 @@ func admit_worker(id: int) -> Worker:
 	return added
 
 ## Advance every healthy worker one step with shared-ledger bookkeeping.
-func tick_workers(delta: float) -> void:
+## `crew`: one of the CREWS groups, or everybody.
+func tick_workers(delta: float, crew := -1) -> void:
 	# Units each kind currently carried by healthy workers; every worker sees the
 	# others' share (total minus its own), computed once per step instead of O(n^2).
 	var carried := {"wood": 0, "scrap": 0, "food": 0}
@@ -286,20 +294,21 @@ func tick_workers(delta: float) -> void:
 		if worker.health_status == "healthy" and carried.has(worker.cargo_kind):
 			carried[worker.cargo_kind] += worker.cargo
 	job_board.drop_list()
-	if not job_board._later: # where everybody waits can wait a step itself
+	if not job_board._later and crew <= 0: # where everybody waits can wait a step itself
 		rest.refresh(self)
 	_mark("rest.refresh")
-	var crew := skills.has("g_crew")
+	var strong := skills.has("g_crew")
 	var pace := skills.gather_pace()
 	var crew_pace := 1.0 + skills.power("g_crew")
 	var finds := skills.has("g_finds")
 	var ground := {} # what the land and the season make of gathering each kind: the same for everybody
 	var aura := float(config["hero"]["aura_radius"])
-	for worker in workers:
+	for i in range(maxi(crew, 0), workers.size(), CREWS if crew >= 0 else 1):
+		var worker = workers[i]
 		if worker.health_status != "healthy":
 			continue
 		job_board.share_list(worker)
-		if crew: # the load depends on the job, and jobs change any time
+		if strong: # the load depends on the job, and jobs change any time
 			worker.cap = housing.load_of(worker)
 		var kind: String = worker.work_kind()
 		if not carried.has(kind):
@@ -317,7 +326,7 @@ func tick_workers(delta: float) -> void:
 		# Hero perk: workers near the hero work a little faster (balance: hero.aura_*).
 		if Rules.planar_delta(hero.position, worker.position).length() <= aura:
 			worker.work_factor *= float(config["hero"]["aura_interval_factor"])
-		if crew and (worker.requested_role == "gatherer" or carried.has(worker.requested_role)):
+		if strong and (worker.requested_role == "gatherer" or carried.has(worker.requested_role)):
 			worker.work_factor /= crew_pace
 		var others := carried.duplicate()
 		if others.has(worker.cargo_kind):
@@ -1069,20 +1078,31 @@ func set_difficulty(value: String) -> bool:
 ## outside of them or twice in one (a test, a probe) gets all of it.
 var _frame := -1
 var _frame_turn := -1
-var _frame_steps := 0
+var _frame_slots := 0
 
-func _room_in_frame(delta: float, most: int) -> int:
-	var turn := Engine.get_physics_frames()
-	if not Engine.is_in_physics_frame() or turn == _frame_turn or delta * Engine.physics_ticks_per_second > 1.01:
-		return 1 << 30
-	_frame_turn = turn
-	return _room_at(Engine.get_process_frames(), most)
-
-func _room_at(frame: int, most: int) -> int:
-	if frame != _frame:
-		_frame = frame
-		_frame_steps = 0
-	return maxi(0, most - _frame_steps)
+## The turns that are due by now. Returns the number of steps that were completed.
+func _advance_slots(speed: int, limit: int, step_us: int) -> int:
+	_frame_turn = Engine.get_physics_frames()
+	if Engine.get_process_frames() != _frame:
+		_frame = Engine.get_process_frames()
+		_frame_slots = 0
+	_sliced = true
+	var done := 0
+	var due := _accumulator_us * SLOTS / step_us - _slot
+	var room := mini(speed, limit) * SLOTS - _frame_slots
+	for i in mini(due, room):
+		_run_slot()
+		_frame_slots += 1
+		if _slot == 0:
+			_accumulator_us -= step_us
+			done += 1
+			if not halt_reason.is_empty():
+				break
+	if due > room:
+		# The rest waits for the next picture, but never more than one step: a slow moment slows the town down
+		# a little instead of making the next picture late as well.
+		_accumulator_us = mini(_accumulator_us, step_us * _slot / SLOTS + step_us)
+	return done
 
 ## Frame driver: converts variable frame time into whole fixed steps.
 ## Returns the number of steps run. The cap keeps slow devices responsive.
@@ -1090,17 +1110,18 @@ func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
 	var limit := int(config["clock"]["max_steps_per_frame"]) if max_steps < 0 else max_steps
 	var step_us := int(roundf(fixed_step * 1000000.0))
 	_accumulator_us += int(roundf(maxf(delta, 0.0) * float(maxi(speed, 1)) * 1000000.0))
+	if max_steps < 0 and Engine.is_in_physics_frame() and Engine.get_physics_frames() != _frame_turn and delta * Engine.physics_ticks_per_second <= 1.01:
+		return _advance_slots(maxi(speed, 1), limit, step_us)
+	_sliced = false
+	while _slot > 0:
+		_run_slot()
+		if _slot == 0:
+			_accumulator_us = maxi(0, _accumulator_us - step_us)
 	var wanted := _accumulator_us / step_us
-	var room := _room_in_frame(delta, maxi(speed, 1)) if max_steps < 0 else wanted
-	var count := mini(wanted, mini(limit, room))
-	_frame_steps += count
+	var count := mini(wanted, limit)
 	_accumulator_us -= count * step_us
 	if wanted > limit:
 		_accumulator_us = 0 # drop the backlog so slow devices degrade gracefully
-	elif wanted > room:
-		# The rest waits for the next picture, but never more than one step: a slow moment slows the town down
-		# a little instead of making the next picture late as well.
-		_accumulator_us = mini(_accumulator_us, step_us)
 	var ran := 0
 	for i in range(count):
 		step()
@@ -1109,11 +1130,50 @@ func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
 			break
 	return ran
 
-## One deterministic fixed step: clock, workers, then policies and objectives.
+## One deterministic fixed step. Its work has SLOTS turns, always in the same order. The live game gives every picture the next one or two
+## of them instead of all of them to one picture in six, so no picture waits for the whole town. step() does all at once.
+const SLOTS := 6
+const FIGHT_SLOT := 1
+## People take their turns in CREWS groups (by their number), from this slot on.
+const CREW_SLOT := 2
+const CREWS := 3
+var _slot := 0 # the next one
+var _sliced := false # how time is told: see step_progress_seconds
+
 func step() -> void:
-	job_board.begin_step()
-	_step()
-	job_board.end_step()
+	while _slot > 0: # what the last picture began
+		_run_slot()
+	for i in SLOTS:
+		_run_slot()
+
+func _run_slot() -> void:
+	if _slot == 0:
+		job_board.begin_step()
+	else:
+		job_board.go_on()
+	match _slot:
+		0:
+			_open_step()
+		FIGHT_SLOT:
+			_fight_and_plans()
+		SLOTS - 1:
+			_close_step()
+		_:
+			tick_workers(fixed_step, _slot - CREW_SLOT)
+			_mark("tick_workers")
+	_slot = (_slot + 1) % SLOTS
+	if _slot == 0:
+		job_board.end_step()
+	else:
+		job_board.hold()
+
+## No step is half done.
+func between_steps() -> bool:
+	return _slot == 0
+
+## How many steps this slot has done: the clock counts a step when it begins.
+func ticks_of(slot: int) -> int:
+	return clock.ticks if _slot == 0 or slot < _slot else clock.ticks - 1
 
 ## A probe may listen how long each part takes (tests/audit/step_probe.gd): called with the name of the part that
 ## just ended. Nobody listens in the game.
@@ -1123,7 +1183,7 @@ func _mark(part: String) -> void:
 	if part_done.is_valid():
 		part_done.call(part)
 
-func _step() -> void:
+func _open_step() -> void:
 	clock.advance(1)
 	daynight.on_tick()
 	_mark("clock")
@@ -1164,23 +1224,23 @@ func _step() -> void:
 	_mark("hero, paths")
 	hero_work.tick(self, fixed_step)
 	_mark("hero_work")
-	tick_stations(fixed_step)
-	_mark("tick_stations")
-	Autostore.tick(self)
-	_mark("autostore")
-	tick_sites(fixed_step)
-	_mark("tick_sites")
-	_start_planned_build()
-	_mark("planned build")
-	tick_workers(fixed_step)
-	_mark("tick_workers")
 	carts.step(fixed_step)
 	_mark("carts")
-	nests.step(fixed_step)
-	_mark("nests")
 	land.step(self)
 	fields.step()
 	_mark("land, fields")
+	# Phase A fog: the hero lifts it by walking (within 6 m of a section's edge).
+	if clock.ticks % 5 == 0:
+		var fresh: Array = settlement.reveal_around(hero.position, 6.0)
+		for section in fresh:
+			emit_event({"type": "revealed", "section": section})
+		if not fresh.is_empty():
+			neighbors.on_revealed(fresh)
+	neighbors.visit_stall()
+
+func _fight_and_plans() -> void:
+	nests.step(fixed_step)
+	_mark("nests")
 	raids.step(fixed_step)
 	roads.step(fixed_step)
 	_mark("raids")
@@ -1191,6 +1251,8 @@ func _step() -> void:
 	trade_post.step(fixed_step)
 	expeditions.step(fixed_step)
 	_mark("trips, army, trade")
+	_start_planned_build()
+	_mark("planned build")
 	autostaff.tick()
 	_mark("autostaff")
 	ambitions.tick()
@@ -1198,14 +1260,14 @@ func _step() -> void:
 	if clock.ticks % Flow.EVERY == 0:
 		flow.sample(self)
 		_mark("flow")
-	# Phase A fog: the hero lifts it by walking (within 6 m of a section's edge).
-	if clock.ticks % 5 == 0:
-		var fresh: Array = settlement.reveal_around(hero.position, 6.0)
-		for section in fresh:
-			emit_event({"type": "revealed", "section": section})
-		if not fresh.is_empty():
-			neighbors.on_revealed(fresh)
-	neighbors.visit_stall()
+
+func _close_step() -> void:
+	tick_stations(fixed_step)
+	_mark("tick_stations")
+	Autostore.tick(self)
+	_mark("autostore")
+	tick_sites(fixed_step)
+	_mark("tick_sites")
 	if not policy_active:
 		return
 	var reason := autonomy.advance(self, fixed_step)
@@ -1229,6 +1291,8 @@ func _start_planned_build() -> void:
 
 func reset_accumulator() -> void:
 	_accumulator_us = 0
+	_slot = 0
+	job_board.end_step()
 
 func _fog_keys() -> Array:
 	var keys: Array = settlement.revealed.keys()

@@ -1,9 +1,9 @@
 extends Node3D
 ## Animated humanoid view loaded from the shared CC0-derived rig (`assets/models`).
-## Files use importer "keep" and are parsed at runtime with GLTFDocument, so headless
-## editor imports stay error-free. If a model cannot load, callers fall back to the
+## Files use importer "keep" and are read through baked.gd, so headless editor imports stay error-free. If a model cannot load, callers fall back to the
 ## procedural figure (`field_art.gd`).
 const ROOT := "res://assets/models/characters/presets/"
+const Baked := preload("res://scripts/view/baked.gd")
 const SoftLook := preload("res://scripts/view/look/soft_look.gd")
 const PeopleLook := preload("res://scripts/view/look/people_look.gd")
 const AttackLayer := preload("res://scripts/view/attack_layer.gd")
@@ -295,16 +295,7 @@ static func crowd_spot_material() -> Material:
 ## renames them, so only the first figure of each kind found its hands) and shares its animations.
 static func _instance(path: String) -> Node3D:
 	if not _parsed.has(path):
-		_parsed[path] = null
-		if FileAccess.file_exists(path):
-			var document := GLTFDocument.new()
-			var state := GLTFState.new()
-			if document.append_from_file(path, state) == OK:
-				var made := document.generate_scene(state) as Node3D
-				var packed := PackedScene.new()
-				if packed.pack(made) == OK:
-					_parsed[path] = packed
-				made.free()
+		_parsed[path] = Baked.scene(path)
 	var kept: Variant = _parsed[path]
 	return (kept as PackedScene).instantiate() as Node3D if kept != null else null
 

@@ -6,6 +6,7 @@ extends PanelContainer
 ##  * learned: filled in the branch colour and glowing; its links light up and carry sparks;
 ##  * can learn: a full ring that beats; with goods missing the ring is only filled as far as you got;
 ##  * locked: dark, with a small lock. A skill is bought with goods; coins stand in for a part of them.
+const Art = preload("res://scripts/ui/art.gd")
 signal command(cmd: Dictionary)
 ## "Show" on a perk that opened a recipe: the world selects a fitting machine or opens Build.
 signal show_recipe(perk_id: String)
@@ -69,7 +70,7 @@ static func art(icon: String) -> Texture2D:
 		for folder in ["ui", "skills"]: # the skills ones are drawn larger, so they win
 			var path := "res://assets/ui/icons/%s/%s.svg" % [folder, icon]
 			if ResourceLoader.exists(path):
-				_art[icon] = load(path)
+				_art[icon] = Art.of(path)
 	return _art[icon]
 
 ## A soft round light, tinted where it is drawn.

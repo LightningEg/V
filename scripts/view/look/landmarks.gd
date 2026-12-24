@@ -2,14 +2,11 @@ extends RefCounted
 ## The special places of a run (data/land.json): one small landmark each. View only. One mesh for the place, one more
 ## where something shines, and a mark over it until it has been found or claimed. Each fits in 4 x 4 m.
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
+const Round := preload("res://scripts/view/look/round_kit.gd")
+const Things := preload("res://scripts/view/look/soft_things.gd")
+const Baked = preload("res://scripts/view/baked.gd")
 const Props := preload("res://scripts/view/look/world_props.gd")
 const Kit := preload("res://scripts/ui/kit.gd")
-const WOOD := Color("#7d5e3e")
-const WOOD_OLD := Color("#6b6152")
-const ROCK := Color("#85807a")
-const STONE := Color("#9b958a")
-const RUST := Color("#8e4a2c")
-const CANVAS := Color("#6f7350")
 const GOLD := Color("#ffe4a8")
 ## Kind -> [height of the mark, ground colour, darker ground colour].
 const LOOKS := {
@@ -21,7 +18,6 @@ const LOOKS := {
 	"clinic": [3.5, Color("#7b7568"), Color("#5c584e")],
 }
 static var _disc: GradientTexture2D
-static var _shared := {}
 
 static func make(kind: String, icon: String) -> Node3D:
 	var root := Node3D.new()
@@ -36,20 +32,11 @@ static func make(kind: String, icon: String) -> Node3D:
 	ground.position.y = 0.045
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ground)
-	if not _shared.has(kind):
-		var k := MeshKit.new()
-		var g := MeshKit.new()
-		_draw(kind, k, g)
-		_shared[kind] = [k.commit(), g.commit() if g.count > 0 else null]
-	for i in 2:
-		if _shared[kind][i] != null:
-			var body := MeshInstance3D.new()
-			body.name = ["Body", "Shine"][i]
-			body.mesh = _shared[kind][i]
-			body.material_override = MeshKit.glow_material() if i == 1 else MeshKit.material()
-			if i == 1:
-				body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(body)
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = Baked.mesh("place_" + kind, draw.bind(kind))
+	body.material_override = MeshKit.material()
+	root.add_child(body)
 	root.add_child(_mark(icon, float(look[0])))
 	return root
 
@@ -81,17 +68,11 @@ static func _mark(icon: String, height: float) -> Node3D:
 		mark.add_child(s)
 	return mark
 
-static func _tilt(p: Vector3, x: float, y: float, z: float) -> Transform3D:
-	return Transform3D(Basis.from_euler(Vector3(x, y, z)), p)
-
-## A rough stone: a tapered, turned prism with few sides.
-static func _rock(k, p: Vector3, r: float, h: float, turn: float, color: Color, sides: int = 6) -> void:
-	k.cylinder(_tilt(p + Vector3(0, h * 0.42, 0), 0.12 * sin(turn * 3.0), turn, 0.1 * cos(turn * 5.0)), r, r * 0.55, h, color, sides)
-
-static func _draw(kind: String, k, g) -> void:
+static func draw(kind: String) -> Mesh:
+	var k := MeshKit.new()
 	match kind:
 		"vein":
-			_vein(k, g)
+			_vein(k)
 		"soil":
 			_soil(k)
 		"outcrop":
@@ -101,216 +82,205 @@ static func _draw(kind: String, k, g) -> void:
 		"crossroads":
 			_crossroads(k)
 		"camp":
-			_camp(k, g)
-		"foundations":
-			_foundations(k)
+			_camp(k)
 		"bunker":
-			_bunker(k, g)
+			_bunker(k)
 		"truck":
 			_truck(k)
 		"purse":
-			_purse(k, g)
+			_purse(k)
 		"clinic":
 			_clinic(k)
+		_:
+			_foundations(k)
+	return k.commit()
 
-## Split rock with bright ore in the cracks, an old pick beside it.
-static func _vein(k, g) -> void:
-	_rock(k, Vector3(-0.35, 0, -0.3), 1.05, 1.5, 0.4, ROCK.darkened(0.16))
-	_rock(k, Vector3(0.85, 0, -0.1), 0.75, 1.0, 1.7, ROCK.darkened(0.06))
-	_rock(k, Vector3(-1.1, 0, 0.75), 0.55, 0.65, 2.6, ROCK)
-	_rock(k, Vector3(0.35, 0, 0.95), 0.4, 0.42, 0.9, ROCK.lightened(0.05))
-	for row in [[Vector3(-0.3, 0.75, 0.48), 0.4, 0.2, 0.7], [Vector3(0.15, 1.05, 0.12), 0.8, -0.3, 0.5], [Vector3(-0.85, 0.7, 0.2), 0.2, 0.6, 0.55], [Vector3(1.0, 0.6, 0.45), 0.5, 0.2, 0.5], [Vector3(-1.0, 0.4, 1.12), 0.6, -0.2, 0.34], [Vector3(0.4, 0.3, 1.25), 0.3, 0.5, 0.26]]:
-		g.box(_tilt(row[0], row[1], row[2], row[1] + 0.5), Vector3(0.12, row[3], 0.1), Color("#ffc46b"))
-		g.box(_tilt(row[0] + Vector3(0.14, -0.1, 0.0), row[1], row[2], -0.6), Vector3(0.09, row[3] * 0.6, 0.09), Color("#e58f45"))
-	k.box(_tilt(Vector3(1.35, 0.5, 0.95), 0.0, 0.5, -0.5), Vector3(0.07, 1.15, 0.07), WOOD)
-	k.box(_tilt(Vector3(1.6, 0.98, 0.83), 0.0, 0.5, -0.5), Vector3(0.66, 0.1, 0.1), Color("#5a5d60"))
+static func _wood() -> Color:
+	return Round.paint("#b57f4c")
+
+static func _old() -> Color:
+	return Round.paint("#8d7a66")
+
+## A round boulder; `top` = the colour of its crown.
+static func _rock(k: MeshKit, p: Vector3, r: float, h: float, turn: float, color: Color, top: Color) -> void:
+	Round.lathe(k, Things.turned(p, turn, 0.07 * sin(turn * 3.0), 0.07 * cos(turn * 5.0)), [[r, 0.0], [r * 1.04, h * 0.25], [r * 0.92, h * 0.6], [r * 0.6, h * 0.92], [r * 0.25, h], [0.0, h]], [color.darkened(0.18), color.darkened(0.06), color, top, top, top], 8)
+
+## Split rock with bright ore in it, an old pick beside it.
+static func _vein(k: MeshKit) -> void:
+	var rock := Round.paint("#8f8c88")
+	for row in [[-0.35, -0.3, 1.05, 1.6, 0.4], [0.85, -0.1, 0.75, 1.05, 1.7], [-1.1, 0.75, 0.55, 0.7, 2.6], [0.35, 0.95, 0.42, 0.45, 0.9]]:
+		_rock(k, Vector3(row[0], 0, row[1]), row[2], row[3], row[4], rock.darkened(0.04 * row[4]), rock.lightened(0.1))
+	for row in [[-0.35, 0.85, 0.6, 0.24], [0.15, 1.15, 0.35, 0.19], [-0.85, 0.75, 0.45, 0.2], [1.05, 0.6, 0.55, 0.2], [-1.05, 0.45, 1.22, 0.15], [0.42, 0.3, 1.3, 0.12], [-0.1, 0.4, 0.75, 0.15]]:
+		var at := Vector3(row[0], row[1], row[2])
+		Round.lathe(k, Round.along(at - Vector3(0, 0, 0.12), Vector3(row[0] * 0.4, 0.6, 1.0)), [[row[3], 0.0], [row[3] * 1.05, row[3] * 0.6], [row[3] * 0.5, row[3] * 1.5], [0.0, row[3] * 1.7]], [Things.lamp("#f0a040", 0.35), Things.lamp("#ffc050", 0.5), Things.lamp("#ffe08a", 0.6), Things.lamp("#ffe08a", 0.6)], 6)
+	Round.beam(k, Vector3(1.25, 0.05, 1.0), Vector3(1.6, 1.15, 0.7), 0.05, _wood(), 7)
+	Round.tube(k, [Vector3(1.2, 1.0, 0.95), Vector3(1.6, 1.2, 0.72), Vector3(2.0, 0.98, 0.5)], 0.07, Round.paint("#8a949c"), 6)
 
 ## Dark ridges of earth with first shoots, a fork stuck in the ground.
-static func _soil(k) -> void:
+static func _soil(k: MeshKit) -> void:
 	for i in 5:
 		var z := -1.4 + 0.7 * i
-		k.gable(Transform3D(Basis(), Vector3(0, 0.13, z)), Vector3(3.4 - 0.25 * absf(i - 2), 0.26, 0.56), Color("#4a3626").darkened(0.08 * (i % 2)))
+		Round.block(k, Vector3(0, 0.1, z), Vector3(3.4 - 0.25 * absf(i - 2), 0.3, 0.5), 0.14, Round.paint("#6b4630").lightened(0.05 * (i % 2)))
 		for j in 6:
-			var p := Vector3(-1.3 + 0.52 * j + 0.1 * (i % 2), 0.26, z)
 			for side in [-1.0, 1.0]:
-				k.box(_tilt(p + Vector3(0.05 * side, 0.09, 0), 0.0, 0.4 * j, -0.6 * side), Vector3(0.05, 0.22, 0.13), Color("#83b24a").lightened(0.04 * (j % 3)))
-	k.post(Vector3(1.75, 0.1, 0.35), 0.035, 1.25, WOOD, 5)
-	k.block(Vector3(1.75, 1.36, 0.35), Vector3(0.3, 0.07, 0.07), WOOD)
-	k.block(Vector3(1.75, 0.3, 0.35), Vector3(0.3, 0.06, 0.06), Color("#6d7073"))
+				Round.lathe(k, Round.along(Vector3(-1.3 + 0.52 * j + 0.1 * (i % 2), 0.22, z), Vector3(0.55 * side, 1.0, 0.2 * side)), [[0.02, 0.0], [0.075, 0.14], [0.0, 0.3]], Round.paint("#78c04a").lightened(0.05 * (j % 3)), 5)
+	Round.beam(k, Vector3(1.75, 0.5, 0.35), Vector3(1.75, 1.45, 0.35), 0.045, _wood(), 7)
+	Round.beam(k, Vector3(1.55, 1.47, 0.35), Vector3(1.95, 1.47, 0.35), 0.05, _wood(), 7)
+	for sx in [-0.15, 0.0, 0.15]:
+		Round.beam(k, Vector3(1.75 + sx, 0.05, 0.35), Vector3(1.75 + sx, 0.52, 0.35), 0.03, Round.paint("#8a949c"), 5)
+	Round.beam(k, Vector3(1.57, 0.52, 0.35), Vector3(1.93, 0.52, 0.35), 0.04, Round.paint("#8a949c"), 5)
 
-## A stepped grey crag.
-static func _outcrop(k) -> void:
-	_rock(k, Vector3(-0.2, 0, -0.5), 1.25, 2.1, 0.7, STONE.darkened(0.08))
-	_rock(k, Vector3(0.95, 0, -0.35), 0.85, 1.45, 2.1, STONE)
-	_rock(k, Vector3(-1.25, 0, 0.1), 0.75, 1.1, 1.2, STONE.lightened(0.04))
-	_rock(k, Vector3(0.2, 0, 0.75), 0.8, 0.75, 0.2, STONE.darkened(0.14))
-	_rock(k, Vector3(1.35, 0, 0.85), 0.42, 0.42, 2.9, STONE.lightened(0.05))
-	_rock(k, Vector3(-0.95, 0, 1.2), 0.36, 0.32, 1.4, STONE)
-	# Cut blocks: somebody took stone here before.
-	k.block(Vector3(0.35, 0.18, 1.6), Vector3(0.62, 0.36, 0.42), STONE.lightened(0.12), 0.3)
-	k.block(Vector3(-0.35, 0.16, 1.68), Vector3(0.5, 0.32, 0.4), STONE.lightened(0.08), -0.2)
+## A round grey crag; somebody took stone here before.
+static func _outcrop(k: MeshKit) -> void:
+	var stone := Round.paint("#a5a19a")
+	for row in [[-0.2, -0.5, 1.2, 2.2, 0.7], [0.95, -0.35, 0.85, 1.5, 2.1], [-1.25, 0.1, 0.75, 1.15, 1.2], [0.2, 0.75, 0.8, 0.8, 0.2], [1.35, 0.85, 0.42, 0.45, 2.9], [-0.95, 1.2, 0.36, 0.35, 1.4]]:
+		_rock(k, Vector3(row[0], 0, row[1]), row[2], row[3], row[4], stone.darkened(0.05 * row[4]), stone.lightened(0.12))
+	Round.block(k, Vector3(0.35, 0.18, 1.6), Vector3(0.62, 0.36, 0.42), 0.06, Round.paint("#d8cdb4"), 0.3)
+	Round.block(k, Vector3(-0.35, 0.16, 1.68), Vector3(0.5, 0.32, 0.4), 0.06, Round.paint("#d8cdb4").darkened(0.05), -0.2)
 
 ## Four old legs, a torn roof, a ladder: the tower that comes with the land.
-static func _tower(k) -> void:
+static func _tower(k: MeshKit) -> void:
+	var old := _old()
 	for x in [-1.0, 1.0]:
 		for z in [-1.0, 1.0]:
-			k.box(_tilt(Vector3(x * 0.82, 1.35, z * 0.82), 0.07 * z, 0.0, -0.07 * x), Vector3(0.17, 2.8, 0.17), WOOD_OLD)
-	for side in [-1.0, 1.0]:
-		k.box(_tilt(Vector3(0, 1.0, side * 0.9), 0, 0, 0.75 * side), Vector3(2.2, 0.1, 0.08), WOOD_OLD.darkened(0.15))
-		k.box(_tilt(Vector3(side * 0.9, 1.0, 0), 0.75 * side, 0, 0), Vector3(0.08, 0.1, 2.2), WOOD_OLD.darkened(0.15))
+			Round.beam(k, Vector3(x * 0.95, 0, z * 0.95), Vector3(x * 0.72, 2.7, z * 0.72), 0.1, old, 8)
+			Round.beam(k, Vector3(x * 0.95, 2.6, z * 0.95), Vector3(x * 0.95, 3.75, z * 0.95), 0.06, old, 6)
+		Round.beam(k, Vector3(-0.9, 0.35 if x > 0 else 1.75, x * 0.86), Vector3(0.9, 1.75 if x > 0 else 0.35, x * 0.86), 0.055, old.darkened(0.15), 6)
+		Round.beam(k, Vector3(x * 0.86, 0.35, -0.9), Vector3(x * 0.86, 1.75, 0.9), 0.055, old.darkened(0.15), 6)
+		Round.beam(k, Vector3(-1.0, 3.1, x), Vector3(1.0, 3.1, x), 0.045, old, 6)
+		Round.beam(k, Vector3(x, 3.1, -1.0), Vector3(x, 3.1, 1.0), 0.045, old, 6)
+		Round.beam(k, Vector3(x * 0.27, 0.0, 1.65), Vector3(x * 0.27, 2.75, 1.0), 0.045, _wood(), 6)
 	for i in 5:
-		k.block(Vector3(-0.88 + 0.44 * i, 2.62, 0), Vector3(0.4, 0.1, 2.1 - 0.35 * float(i % 2)), WOOD.darkened(0.1 * (i % 2)))
-	for side in [-1.0, 1.0]:
-		k.block(Vector3(0, 3.1, side), Vector3(2.0, 0.1, 0.07), WOOD_OLD)
-		k.block(Vector3(side, 3.1, 0), Vector3(0.07, 0.1, 2.0), WOOD_OLD)
-		for z in [-1.0, 1.0]:
-			k.post(Vector3(side * 0.98, 2.65, z * 0.98), 0.06, 1.15, WOOD_OLD, 5)
-	k.gable(_tilt(Vector3(0.05, 4.0, 0), 0, 0, 0.06), Vector3(2.5, 0.65, 2.5), CANVAS.darkened(0.12))
+		Round.block(k, Vector3(-0.88 + 0.44 * i, 2.62, 0), Vector3(0.41, 0.12, 2.1 - 0.35 * float(i % 2)), 0.045, _wood().darkened(0.08 * (i % 2)))
 	for i in 6:
-		k.box(_tilt(Vector3(0, 0.3 + 0.42 * i, 1.55 - 0.1 * i), -0.23, 0, 0), Vector3(0.5, 0.06, 0.06), WOOD)
-	for side in [-1.0, 1.0]:
-		k.box(_tilt(Vector3(side * 0.27, 1.32, 1.3), -0.23, 0, 0), Vector3(0.07, 2.75, 0.07), WOOD)
+		var y := 0.3 + 0.42 * i
+		Round.beam(k, Vector3(-0.27, y, 1.65 - 0.236 * y), Vector3(0.27, y, 1.65 - 0.236 * y), 0.035, _wood(), 5)
+	Round.roof(k, Things.turned(Vector3(0.05, 3.7, 0), 0.0, 0.0, 0.06), Vector3(2.4, 0.7, 2.4), 0.12, Round.paint("#6f8048"), Round.paint("#86985a"), 5)
 
-## A signpost with four arms and a milestone where two old roads meet.
-static func _crossroads(k) -> void:
+## A signpost with three arms and a milestone where two old roads meet.
+static func _crossroads(k: MeshKit) -> void:
 	for turn in [0.35, 0.35 + PI * 0.5]:
+		var b := Basis(Vector3.UP, turn)
 		for i in 7:
-			var b := Basis(Vector3.UP, turn)
-			var p: Vector3 = b * Vector3(-1.8 + 0.6 * i, 0.05, 0.12 * sin(i * 2.4))
-			k.box(Transform3D(b * Basis(Vector3.UP, 0.2 * sin(i * 4.0)), p), Vector3(0.52, 0.08, 0.8 - 0.12 * (i % 2)), Color("#a09078").darkened(0.05 * (i % 3)))
-	k.post(Vector3(0.0, 0, -0.15), 0.1, 2.5, WOOD, 6)
-	k.post(Vector3(0.0, 2.5, -0.15), 0.14, 0.12, WOOD.darkened(0.2), 6)
-	var y := 2.2
-	for row in [[0.35, Color("#b98a4e")], [2.1, Color("#a9793f")], [3.6, Color("#c49a5e")]]:
-		var b := Basis(Vector3.UP, row[0])
-		k.box(Transform3D(b, Vector3(0, y, -0.15) + b * Vector3(0.55, 0, 0)), Vector3(1.0, 0.26, 0.07), row[1])
-		k.box(Transform3D(b * Basis(Vector3.BACK, PI * 0.25), Vector3(0, y, -0.15) + b * Vector3(1.05, 0, 0)), Vector3(0.185, 0.185, 0.068), row[1])
-		y -= 0.34
-	k.block(Vector3(1.15, 0.32, 1.05), Vector3(0.42, 0.64, 0.3), STONE, 0.4)
-	k.block(Vector3(1.15, 0.68, 1.05), Vector3(0.32, 0.12, 0.24), STONE.lightened(0.08), 0.4)
-	k.block(Vector3(-1.2, 0.2, 1.1), Vector3(0.6, 0.4, 0.5), WOOD, 0.7)
+			var p: Vector3 = b * Vector3(-1.8 + 0.6 * i, 0.04, 0.12 * sin(i * 2.4))
+			Round.lathe(k, Things.turned(p, i) * Transform3D(Basis.from_scale(Vector3(1.0, 1.0, 1.25)), Vector3.ZERO), [[0.3, 0.0], [0.28, 0.06], [0.0, 0.08]], Round.paint("#b9aa90").darkened(0.05 * (i % 3)), 8)
+	Round.beam(k, Vector3(0, 0, -0.15), Vector3(0, 2.6, -0.15), 0.11, _wood(), 8)
+	Things.ball(k, Vector3(0, 2.66, -0.15), 0.16, Round.paint("#f0bd45"), 8, 5)
+	var y := 2.24
+	for row in [[0.35, "#c8452f"], [2.1, "#f0bd45"], [3.6, "#3f8a86"]]:
+		Round.slab(k, Things.turned(Vector3(0, y, -0.15), row[0]), PackedVector2Array([Vector2(0.05, -0.15), Vector2(1.0, -0.15), Vector2(1.24, 0.0), Vector2(1.0, 0.15), Vector2(0.05, 0.15)]), 0.1, 0.025, Round.paint(row[1]))
+		y -= 0.36
+	Round.slab(k, Things.turned(Vector3(1.15, 0.36, 1.05), 0.4), Round.rounded(Vector2(0.46, 0.76), 0.21, 4), 0.28, 0.05, Round.paint("#a5a19a"))
+	Things.crate(k, Vector3(-1.2, 0, 1.1), 0.5, _wood(), 0.7)
 
 ## Two tents round a fire, a crate and a flag.
-static func _camp(k, g) -> void:
-	for row in [[Vector3(-0.95, 0.66, -0.6), -1.25, CANVAS], [Vector3(1.0, 0.58, -0.45), -1.95, CANVAS.darkened(0.16)]]:
-		var b := Basis(Vector3.UP, row[1])
-		k.gable(Transform3D(b, row[0]), Vector3(1.8, row[0].y * 2.0, 1.5), row[2])
-		k.gable(Transform3D(b, row[0] + b * Vector3(0.02, -0.14, 0)), Vector3(1.8, row[0].y * 1.7, 0.75), Color("#23261c"))
-		k.box(Transform3D(b, row[0] + Vector3(0, row[0].y, 0)), Vector3(2.0, 0.06, 0.06), WOOD)
-	for i in 7:
-		var a := TAU * i / 7.0
-		_rock(k, Vector3(cos(a) * 0.42, 0, 0.95 + sin(a) * 0.42), 0.13, 0.17, a, ROCK)
-	k.log_x(Vector3(0, 0.13, 0.95), 0.07, 0.6, WOOD, 0.5)
-	k.log_x(Vector3(0, 0.17, 0.95), 0.07, 0.6, WOOD.darkened(0.2), 2.0)
-	g.cylinder(Transform3D(Basis(), Vector3(0, 0.36, 0.95)), 0.17, 0.0, 0.5, Color("#ffb04a"), 5)
-	g.cylinder(Transform3D(Basis(), Vector3(0.07, 0.3, 1.0)), 0.1, 0.0, 0.3, Color("#ffe08a"), 5)
-	k.log_x(Vector3(-0.95, 0.17, 1.3), 0.17, 0.95, WOOD_OLD, 1.1)
-	k.block(Vector3(1.35, 0.24, 0.95), Vector3(0.62, 0.48, 0.48), Color("#5c6544"), 0.3)
-	k.block(Vector3(1.35, 0.5, 0.95), Vector3(0.66, 0.06, 0.52), Color("#4a5237"), 0.3)
-	k.post(Vector3(0.1, 0, -1.35), 0.05, 2.3, WOOD, 5)
-	k.block(Vector3(0.52, 2.02, -1.35), Vector3(0.8, 0.46, 0.04), Color("#b8553b"))
-	k.block(Vector3(0.52, 2.02, -1.35), Vector3(0.8, 0.12, 0.05), Color("#e9ddbd"))
+static func _camp(k: MeshKit) -> void:
+	var olive := Round.paint("#6f8048")
+	Things.tent(k, Vector3(-1.0, 0, -0.55), Vector3(1.5, 1.35, 1.7), olive, olive.lightened(0.14), 0.35, 4)
+	Things.tent(k, Vector3(1.0, 0, -0.5), Vector3(1.4, 1.2, 1.6), Round.paint("#c08a4a"), Round.paint("#d8a86a"), -0.35, 4)
+	Things.fire(k, Vector3(0, 0, 1.05), 0.4)
+	Things.flame(k, Vector3(0, 0.1, 1.05), 0.2, 0.55)
+	Round.trunk(k, Vector3(-1.25, 0.17, 1.0), Vector3(-0.8, 0.17, 1.75), 0.18, Round.paint("#84644c"), Round.paint("#e8c48b"), 9)
+	Things.crate(k, Vector3(1.35, 0, 1.0), 0.52, olive, 0.3)
+	Things.banner(k, Vector3(0.0, 0, -1.4), 2.4, Round.paint("#c8452f"), 0.6)
 
 ## A stone floor with the feet of its walls still standing.
-static func _foundations(k) -> void:
-	k.block(Vector3(0, 0.07, 0), Vector3(3.3, 0.14, 2.7), STONE.darkened(0.14))
+static func _foundations(k: MeshKit) -> void:
+	var stone := Round.paint("#a5a19a")
+	Round.pad(k, Vector2(3.3, 2.7), 0.12, 0.2, stone.darkened(0.15))
 	for x in 4:
 		for z in 3:
 			if (x * 5 + z * 3) % 7 != 0:
-				k.block(Vector3(-1.2 + 0.8 * x, 0.15, -0.85 + 0.85 * z), Vector3(0.74, 0.06, 0.78), STONE.darkened(0.03 * ((x + z) % 3)))
-	var brick := Color("#a4684c")
+				Round.block(k, Vector3(-1.2 + 0.8 * x, 0.13, -0.85 + 0.85 * z), Vector3(0.72, 0.1, 0.76), 0.04, stone.lightened(0.05 * ((x + z) % 3)))
+	var brick := Round.paint("#b0604a")
 	for row in [[-1.55, -1.25, 0.9], [-0.95, -1.25, 0.72], [-0.35, -1.25, 0.42], [0.95, -1.25, 0.3], [1.55, -1.25, 0.55], [-1.55, -0.65, 0.66], [-1.55, -0.05, 0.36], [-1.55, 1.2, 0.3], [1.55, 0.6, 0.28], [1.55, 1.2, 0.5], [0.95, 1.2, 0.28]]:
-		k.block(Vector3(row[0], 0.1 + row[2] * 0.5, row[1]), Vector3(0.6, row[2], 0.3) if absf(row[1]) > 1.0 else Vector3(0.3, row[2], 0.6), brick.darkened(0.1 * absf(sin(row[0] * 7.0 + row[1]))))
+		Round.block(k, Vector3(row[0], 0.08 + row[2] * 0.5, row[1]), Vector3(0.62, row[2], 0.32) if absf(row[1]) > 1.0 else Vector3(0.32, row[2], 0.62), 0.07, brick.darkened(0.1 * absf(sin(row[0] * 7.0 + row[1]))))
 	for i in 3:
-		k.block(Vector3(0.2 + 0.36 * (i % 2), 0.28 + 0.17 * (i / 2), 0.35), Vector3(0.33, 0.16, 0.2), brick.lightened(0.06), 0.15 * i)
-	k.block(Vector3(-0.7, 0.2, 1.75), Vector3(0.36, 0.17, 0.2), brick, 0.8)
+		Round.block(k, Vector3(0.2 + 0.36 * (i % 2), 0.27 + 0.17 * (i / 2), 0.35), Vector3(0.34, 0.17, 0.21), 0.04, brick.lightened(0.08), 0.15 * i)
 
-## A grassy hump with a steel door.
-static func _bunker(k, g) -> void:
-	var turf := Color("#5f7040")
-	k.cylinder(Transform3D(Basis().scaled(Vector3(1.15, 1, 1)), Vector3(0, 0.45, -0.45)), 1.75, 1.15, 0.9, turf, 9)
-	k.cylinder(Transform3D(Basis().scaled(Vector3(1.15, 1, 1)), Vector3(0, 1.08, -0.45)), 1.15, 0.45, 0.4, turf.lightened(0.07), 9)
-	var wall := Color("#8a8880")
-	k.block(Vector3(0, 0.65, 0.85), Vector3(1.9, 1.3, 0.6), wall)
-	k.block(Vector3(0, 1.38, 0.88), Vector3(2.2, 0.2, 0.8), wall.darkened(0.12))
+## A grassy hump with a round steel door.
+static func _bunker(k: MeshKit) -> void:
+	var turf := Round.paint("#6fa04c")
+	var wall := Round.paint("#a9a79f")
+	var steel := Round.paint("#5f7f94")
+	Round.lathe(k, Transform3D(Basis.from_scale(Vector3(1.15, 1, 1)), Vector3(0, 0, -0.45)), [[1.85, 0.0], [1.7, 0.5], [1.3, 1.0], [0.7, 1.35], [0.0, 1.45]], [turf.darkened(0.15), turf, turf, turf.lightened(0.08), turf.lightened(0.08)], 14)
+	Round.slab(k, Things.turned(Vector3(0, 0.72, 0.95)), Round.rounded(Vector2(2.0, 1.5), 0.55, 5), 0.6, 0.08, wall)
 	for side in [-1.0, 1.0]:
-		k.block(Vector3(side * 1.15, 0.38, 1.3), Vector3(0.24, 0.76, 1.0), wall.darkened(0.08), 0.35 * side)
-	k.block(Vector3(0, 0.55, 1.17), Vector3(0.95, 1.1, 0.08), Color("#3f4a45"))
-	for y in [0.25, 0.85]:
-		k.block(Vector3(0, y, 1.23), Vector3(0.95, 0.09, 0.05), Color("#5c6a62"))
-	k.cylinder(_tilt(Vector3(0.22, 0.56, 1.25), PI * 0.5, 0, 0), 0.16, 0.16, 0.07, Color("#a9643a"), 8)
-	k.post(Vector3(-0.8, 1.1, -0.7), 0.1, 0.85, Color("#6d7069"), 6)
-	k.block(Vector3(-0.8, 1.98, -0.64), Vector3(0.3, 0.16, 0.34), Color("#6d7069"))
-	g.block(Vector3(0.68, 1.12, 1.18), Vector3(0.14, 0.14, 0.06), Color("#ffcf4a"))
+		Round.block(k, Vector3(side * 1.15, 0.38, 1.3), Vector3(0.28, 0.8, 1.0), 0.1, wall.darkened(0.08), 0.35 * side)
+	Round.slab(k, Things.turned(Vector3(0, 0.66, 1.26)), Round.rounded(Vector2(1.15, 1.2), 0.5, 5), 0.12, 0.04, steel)
+	for y in [0.36, 0.94]:
+		Round.block(k, Vector3(0, y, 1.34), Vector3(1.0, 0.11, 0.07), 0.03, steel.lightened(0.15))
+	for i in 6:
+		var a := TAU * i / 6.0
+		Round.beam(k, Vector3(0, 0.66, 1.38), Vector3(cos(a) * 0.2, 0.66 + sin(a) * 0.2, 1.38), 0.03, Round.paint("#c8452f"), 5)
+	Round.lathe(k, Things.turned(Vector3(-0.8, 0.95, -0.7)), [[0.11, 0.0], [0.11, 0.85], [0.2, 0.9], [0.15, 1.05], [0.0, 1.1]], Round.paint("#8a949c"), 9)
+	Things.ball(k, Vector3(0.72, 1.2, 1.28), 0.1, Things.lamp("#ffcf4a", 0.9), 8, 5)
 	for i in 3:
-		k.box(_tilt(Vector3(1.5, 0.12 + 0.18 * (i / 2), 1.75 - 0.42 * (i % 2)), 0, 0.2, 0), Vector3(0.5, 0.2, 0.36), Color("#a5946c").darkened(0.06 * i))
+		Round.block(k, Vector3(1.5, 0.12 + 0.18 * (i / 2), 1.75 - 0.42 * (i % 2)), Vector3(0.52, 0.21, 0.38), 0.09, Round.paint("#dcc48c").darkened(0.05 * i), 0.2)
 
 ## A lorry on its last wheels with part of its load beside it.
-static func _truck(k) -> void:
-	var b := Basis(Vector3.UP, 0.32) * Basis(Vector3.RIGHT, 0.09)
-	var at := func(p: Vector3) -> Transform3D: return Transform3D(b, b * p)
-	var paint := Color("#4f7079")
-	k.box(at.call(Vector3(0.1, 0.55, 0)), Vector3(3.5, 0.18, 1.1), Color("#3b3733"))
-	k.box(at.call(Vector3(1.25, 1.1, 0)), Vector3(1.0, 1.0, 1.35), paint)
-	k.box(at.call(Vector3(1.86, 0.86, 0)), Vector3(0.35, 0.5, 1.3), paint.darkened(0.1))
-	k.box(at.call(Vector3(1.76, 1.32, 0)), Vector3(0.05, 0.4, 1.1), Color("#26302f"))
-	for side in [-1.0, 1.0]:
-		k.box(at.call(Vector3(1.28, 1.32, side * 0.68)), Vector3(0.6, 0.38, 0.03), Color("#26302f"))
-		k.box(at.call(Vector3(1.5, 0.72, side * 0.69)), Vector3(0.5, 0.3, 0.03), RUST)
-	k.box(at.call(Vector3(-0.65, 0.72, 0)), Vector3(2.2, 0.12, 1.4), WOOD_OLD)
-	k.box(at.call(Vector3(-0.65, 1.0, -0.68)), Vector3(2.2, 0.5, 0.07), RUST)
-	k.box(at.call(Vector3(-1.72, 1.0, -0.2)), Vector3(0.07, 0.5, 1.0), RUST.darkened(0.1))
-	for x in [-1.4, -0.65, 0.15]:
-		k.box(at.call(Vector3(x, 1.32, -0.68)), Vector3(0.07, 1.1, 0.07), RUST.darkened(0.25))
-	k.box(at.call(Vector3(-0.9, 1.0, -0.2)), Vector3(0.6, 0.45, 0.55), Color("#a57c4b"))
-	k.box(at.call(Vector3(-0.2, 0.95, -0.28)), Vector3(0.5, 0.36, 0.5), Color("#8f6a3f"))
+static func _truck(k: MeshKit) -> void:
+	var paint := Round.paint("#4f93a5")
+	var rust := Round.paint("#b0603a")
+	var glass := Round.paint("#2f4a58")
+	var dark := Round.paint("#3a3f44")
+	k.frame = Transform3D(Basis(Vector3.UP, 0.32) * Basis(Vector3.RIGHT, 0.07), Vector3(0, 0.02, 0))
+	Round.block(k, Vector3(0.1, 0.55, 0), Vector3(3.5, 0.2, 1.1), 0.06, dark)
+	Round.block(k, Vector3(1.22, 1.12, 0), Vector3(1.05, 1.1, 1.35), 0.24, paint)
+	Round.block(k, Vector3(1.78, 0.82, 0), Vector3(0.6, 0.56, 1.28), 0.2, paint.darkened(0.08))
+	Round.block(k, Vector3(1.7, 1.36, 0), Vector3(0.12, 0.42, 1.0), 0.05, glass)
+	Round.block(k, Vector3(1.28, 1.36, 0), Vector3(0.56, 0.4, 1.4), 0.08, glass)
+	Round.block(k, Vector3(-0.65, 0.74, 0), Vector3(2.2, 0.14, 1.42), 0.05, _old())
+	Round.block(k, Vector3(-0.65, 1.0, -0.66), Vector3(2.2, 0.46, 0.1), 0.04, rust)
+	Round.block(k, Vector3(-1.7, 1.0, -0.15), Vector3(0.1, 0.46, 1.05), 0.04, rust.darkened(0.1))
+	for x in [-1.4, -0.65, 0.12]: # what is left of the hoops
+		Round.tube(k, [Vector3(x, 0.8, -0.66), Vector3(x, 1.75, -0.6), Vector3(x, 1.98, -0.1)] + ([Vector3(x, 1.75, 0.55)] if x < -1.0 else []), 0.045, rust.darkened(0.25), 6)
+	Things.crate(k, Vector3(-0.95, 0.8, -0.15), 0.5, _wood(), 0.1)
+	Things.sack(k, Vector3(-0.3, 0.8, -0.25), 0.22, Round.paint("#dcc48c"), rust)
 	for p in [Vector3(1.35, 0.36, 0.62), Vector3(1.35, 0.36, -0.62), Vector3(-1.05, 0.36, -0.62)]:
-		k.cylinder(Transform3D(b * Basis(Vector3.RIGHT, PI * 0.5), b * p), 0.37, 0.37, 0.22, Color("#2a2927"), 9)
-	k.cylinder(_tilt(Vector3(-0.75, 0.13, 1.65), 0.1, 0, 0), 0.37, 0.37, 0.22, Color("#2a2927"), 9)
-	k.cylinder(_tilt(Vector3(-0.75, 0.25, 1.66), 0.1, 0, 0), 0.16, 0.16, 0.04, Color("#77756e"), 7)
-	k.block(Vector3(0.45, 0.22, 1.55), Vector3(0.5, 0.44, 0.44), Color("#a57c4b"), 0.6)
-	for i in 3:
-		k.block(Vector3(1.35, 0.06 + 0.07 * i, 1.55), Vector3(1.1, 0.06, 0.17), WOOD.lightened(0.06 * i), 0.3 + 0.35 * i)
+		Round.tyre(k, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), p), 0.38, 0.24, dark, Round.paint("#a9b3ba"))
+	k.frame = Transform3D.IDENTITY
+	Round.tyre(k, Things.turned(Vector3(-0.75, 0.13, 1.65), 0.0, 0.1), 0.38, 0.24, dark, Round.paint("#a9b3ba"))
+	Things.crate(k, Vector3(0.45, 0, 1.6), 0.48, _wood(), 0.6)
+	Things.boards(k, Vector3(1.35, 0, 1.6), 1.1, 2, 1, Round.paint("#e8c48b"), 0.3)
 
 ## A hollow stump with something bright under its roots.
-static func _purse(k, g) -> void:
-	var bark := Color("#5e4a36")
-	k.cylinder(Transform3D(Basis(), Vector3(0, 0.5, -0.2)), 0.78, 0.58, 1.0, bark, 9)
-	k.cylinder(Transform3D(Basis(), Vector3(0, 1.0, -0.2)), 0.6, 0.55, 0.08, Color("#b08d5c"), 9)
-	k.cylinder(Transform3D(Basis(), Vector3(0, 1.045, -0.2)), 0.3, 0.28, 0.03, Color("#8a6a42"), 7)
-	k.box(_tilt(Vector3(-0.38, 1.2, -0.5), 0.2, 0.4, 0.15), Vector3(0.36, 0.7, 0.14), bark.darkened(0.08))
+static func _purse(k: MeshKit) -> void:
+	var bark := Round.paint("#84644c")
+	var cut := Round.paint("#e8c48b")
+	Round.trunk(k, Vector3(0, 0, -0.2), Vector3(0, 1.05, -0.2), 0.68, bark, cut, 12)
 	for i in 6:
 		var a := 0.55 + TAU * i / 6.0
-		k.box(Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -0.32), Vector3(cos(a) * 0.95, 0.16, -0.2 + sin(a) * 0.95)), Vector3(0.95, 0.22, 0.24), bark.darkened(0.05 * (i % 3)))
-	k.block(Vector3(0, 0.32, 0.5), Vector3(0.46, 0.5, 0.16), Color("#1d1712"))
-	k.cylinder(Transform3D(Basis(), Vector3(0.12, 0.2, 0.85)), 0.26, 0.15, 0.34, Color("#8a5a36"), 7)
-	k.post(Vector3(0.12, 0.36, 0.85), 0.12, 0.05, Color("#c9a24f"), 7)
-	k.cylinder(Transform3D(Basis(), Vector3(0.12, 0.48, 0.85)), 0.09, 0.17, 0.13, Color("#8a5a36"), 7)
+		var out := Vector3(cos(a), 0, sin(a))
+		Round.tube(k, [out * 0.45 + Vector3(0, 0.45, -0.2), out * 0.85 + Vector3(0, 0.2, -0.2), out * 1.35 + Vector3(0, 0.0, -0.2)], 0.15, bark.darkened(0.05 * (i % 3)), 7)
+	Round.slab(k, Things.turned(Vector3(0, 0.36, 0.47)), Round.rounded(Vector2(0.52, 0.62), 0.25, 4), 0.1, 0.02, Round.paint("#3a2a20"))
+	Things.sack(k, Vector3(0.14, 0.0, 0.95), 0.27, Round.paint("#b0704a"), Round.paint("#f0bd45"))
 	for i in 7:
 		var a := 0.3 + 0.62 * i
-		g.cylinder(_tilt(Vector3(0.12 + cos(a) * (0.36 + 0.09 * (i % 3)), 0.07, 0.95 + sin(a) * 0.27), 0.3 * (i % 2), 0, 0.2), 0.085, 0.085, 0.03, Color("#ffd258"), 8)
-	for p in [Vector3(1.3, 0, 0.3), Vector3(-1.25, 0, 0.5), Vector3(-1.0, 0, -1.1)]:
-		k.post(p, 0.05, 0.22, Color("#e4dcc4"), 5)
-		k.cylinder(Transform3D(Basis(), p + Vector3(0, 0.27, 0)), 0.18, 0.04, 0.14, Color("#b4543a"), 7)
+		Round.lathe(k, Things.turned(Vector3(0.14 + cos(a) * (0.42 + 0.09 * (i % 3)), 0.04, 1.02 + sin(a) * 0.3), 0.0, 0.25 * (i % 2), 0.15), [[0.0, 0.0], [0.1, 0.0], [0.1, 0.04], [0.0, 0.045]], Things.lamp("#ffd258", 0.6), 9)
+	for p in [Vector3(1.4, 0, 0.3), Vector3(-1.35, 0, 0.5), Vector3(-1.0, 0, -1.2)]:
+		Round.beam(k, p, p + Vector3(0, 0.24, 0), 0.06, Round.paint("#f0e6cf"), 6)
+		Round.lathe(k, Things.turned(p + Vector3(0, 0.2, 0)), [[0.0, 0.03], [0.2, 0.0], [0.22, 0.05], [0.13, 0.17], [0.0, 0.21]], Round.paint("#d8432c"), 9)
 
 ## A small white house with a green cross, half its roof gone.
-static func _clinic(k) -> void:
-	var wall := Color("#d3cdbd")
-	k.block(Vector3(0, 0.06, -0.2), Vector3(3.1, 0.12, 2.5), STONE.darkened(0.1))
-	k.block(Vector3(0, 0.95, -1.25), Vector3(2.8, 1.7, 0.16), wall.darkened(0.08))
-	k.block(Vector3(-1.32, 0.95, -0.2), Vector3(0.16, 1.7, 2.1), wall.darkened(0.05))
-	k.block(Vector3(1.32, 0.6, -0.55), Vector3(0.16, 1.0, 1.4), wall.darkened(0.05))
-	k.block(Vector3(-0.85, 0.95, 0.85), Vector3(1.1, 1.7, 0.16), wall)
-	k.block(Vector3(0.95, 0.72, 0.85), Vector3(0.9, 1.24, 0.16), wall)
-	k.block(Vector3(0.1, 1.66, 0.85), Vector3(0.85, 0.28, 0.16), wall)
-	k.box(_tilt(Vector3(0.02, 0.6, 0.98), 0, 0.5, 0), Vector3(0.7, 1.12, 0.07), Color("#4d7d78"))
-	var sign := Color("#3d9a63")
-	k.block(Vector3(-0.86, 1.2, 0.96), Vector3(0.56, 0.18, 0.06), sign)
-	k.block(Vector3(-0.86, 1.2, 0.96), Vector3(0.18, 0.56, 0.06), sign)
-	k.box(_tilt(Vector3(-0.62, 1.95, -0.2), 0, 0, 0.12), Vector3(1.9, 0.13, 2.6), Color("#8a5442"))
-	k.box(_tilt(Vector3(0.75, 1.55, -0.75), 0.25, 0.1, -0.55), Vector3(1.2, 0.1, 1.2), Color("#79493a"))
-	k.block(Vector3(0.5, 0.4, -0.6), Vector3(1.0, 0.16, 0.55), Color("#c9d3cf"))
-	k.block(Vector3(0.5, 0.25, -0.6), Vector3(0.9, 0.2, 0.45), Color("#6d7474"))
-	k.block(Vector3(1.35, 0.2, 1.25), Vector3(0.5, 0.36, 0.36), Color("#e5e0d2"), 0.4)
-	k.block(Vector3(1.35, 0.39, 1.25), Vector3(0.24, 0.03, 0.08), sign, 0.4)
-	k.block(Vector3(1.35, 0.391, 1.25), Vector3(0.08, 0.032, 0.24), sign, 0.4)
+static func _clinic(k: MeshKit) -> void:
+	var wall := Round.paint("#f0eadb")
+	var green := Round.paint("#3fa868")
+	var tile := Round.paint("#4f9a80")
+	Round.pad(k, Vector2(3.2, 2.7), 0.14, 0.2, Round.paint("#a5a19a"))
+	Round.block(k, Vector3(0, 0.95, -1.15), Vector3(2.8, 1.7, 0.2), 0.08, wall.darkened(0.08))
+	Round.block(k, Vector3(-1.3, 0.95, -0.15), Vector3(0.2, 1.7, 2.1), 0.08, wall.darkened(0.04))
+	Round.block(k, Vector3(1.3, 0.6, -0.5), Vector3(0.2, 1.0, 1.4), 0.08, wall.darkened(0.04))
+	Round.block(k, Vector3(-0.85, 0.95, 0.85), Vector3(1.1, 1.7, 0.2), 0.08, wall)
+	Round.block(k, Vector3(0.95, 0.72, 0.85), Vector3(0.9, 1.24, 0.2), 0.08, wall)
+	Things.door(k, Vector3(0.1, 0.1, 0.88), green, 1.1, 0.62)
+	Round.block(k, Vector3(-0.86, 1.2, 0.98), Vector3(0.6, 0.2, 0.08), 0.03, green)
+	Round.block(k, Vector3(-0.86, 1.2, 0.98), Vector3(0.2, 0.6, 0.08), 0.03, green)
+	Round.roof(k, Things.turned(Vector3(-0.7, 1.75, -0.15), 0.0, 0.0, 0.04), Vector3(1.7, 0.6, 2.5), 0.12, tile, tile.lightened(0.14), 4)
+	for x in [0.35, 0.95]:
+		Round.beam(k, Vector3(x, 1.8, -1.15), Vector3(x + 0.1, 2.2, -0.1), 0.05, _old(), 6)
+	Round.block(k, Vector3(0.5, 0.36, -0.5), Vector3(1.0, 0.24, 0.55), 0.08, Round.paint("#c8d8dc"))
+	Round.block(k, Vector3(0.12, 0.5, -0.5), Vector3(0.26, 0.12, 0.42), 0.05, wall)
+	Round.block(k, Vector3(1.35, 0.2, 1.45), Vector3(0.52, 0.38, 0.38), 0.07, wall, 0.4)
+	Round.block(k, Vector3(1.35, 0.4, 1.45), Vector3(0.26, 0.04, 0.09), 0.01, green, 0.4)
+	Round.block(k, Vector3(1.35, 0.402, 1.45), Vector3(0.09, 0.04, 0.26), 0.01, green, 0.4)

@@ -148,9 +148,54 @@ static func read_raw(path: String) -> Dictionary:
 static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	return check(data,cfg) and store(path,data,cfg)
 
-## The two halves of a write, for a save that is spread over frames: only what passed `check` may be stored.
+## The halves of a write: only what passed `check` may be stored.
 static func check(data: Dictionary,cfg: Dictionary) -> bool:
 	return not decode(data,cfg,true).is_empty()
+
+## The check in pieces (await it): `breathe` gives the signal each piece waits for.
+static func check_slowly(data: Dictionary,cfg: Dictionary,breathe: Callable) -> bool:
+	var staged: Dictionary=await _decode_in_pieces().call(data,cfg,true,breathe)
+	return not staged.is_empty()
+
+## May the file be written by another thread? Only over the file this session wrote last: then there is nothing to check.
+static func plain_store(cfg: Dictionary) -> bool:
+	return not _checked_bytes.is_empty() and is_same(cfg,_checked_cfg)
+
+## The other thread's part: bytes and files only, nothing of the game. Returns the bytes in the file, or none when the
+## file is not the one written last or something failed; then store() does the whole work on the main thread.
+static func store_over(files: Array,magic: PackedByteArray,known: PackedByteArray,data: Dictionary) -> PackedByteArray:
+	var none:=PackedByteArray()
+	var payload:=var_to_bytes(data)
+	var hashing:=HashingContext.new()
+	hashing.start(HashingContext.HASH_SHA256)
+	hashing.update(payload)
+	var bytes:=magic
+	bytes.append_array(hashing.finish())
+	bytes.append_array(payload)
+	if bytes.size()>MAX_BYTES or bytes_to_var(payload)!=data or FileAccess.get_file_as_bytes(files[0])!=known:
+		return none
+	var f:=FileAccess.open(files[1],FileAccess.WRITE)
+	if f==null:
+		return none
+	f.store_buffer(bytes)
+	f.flush()
+	var error:=f.get_error()
+	f.close()
+	if error!=OK or FileAccess.get_file_as_bytes(files[1])!=bytes:
+		return none
+	if DirAccess.copy_absolute(files[0],files[2])!=OK or DirAccess.rename_absolute(files[2],files[3])!=OK or DirAccess.rename_absolute(files[1],files[0])!=OK:
+		return none
+	return bytes
+
+static func files_of(path: String) -> Array:
+	return ["",".tmp",".bak.tmp",".bak"].map(func(end): return ProjectSettings.globalize_path(path+end))
+
+static func last_bytes() -> PackedByteArray:
+	return _checked_bytes
+
+static func stored(bytes: PackedByteArray,cfg: Dictionary) -> void:
+	_checked_bytes=bytes
+	_checked_cfg=cfg
 
 static func store(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	var payload:=var_to_bytes(data)
@@ -909,6 +954,14 @@ static func _pad_new_goods(data: Dictionary) -> void:
 
 ## repeat: this session proved this layout a moment ago (autosave); see Settlement.restore_layout.
 static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dictionary:
+	# Called by its name in a Callable: it only waits when it is given something to wait for.
+	return _decode_in_pieces().call(data,cfg,repeat,Callable())
+
+static func _decode_in_pieces() -> Callable:
+	return _decode
+
+## `breathe`: gives a signal to wait for between two pieces of the work (autosave does one piece a picture).
+static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Callable) -> Dictionary:
 	var source_schema: Variant=data.get("schema")
 	var legacy: bool=source_schema==1
 	var migrate: bool=data.get("schema") in LEGACY_VERSIONS
@@ -952,6 +1005,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		_migrate_v36(data)
 		_fit_storage(data,cfg)
 	data=_to_yards(_to_lines(data,cfg),cfg)
+	if breathe.is_valid():
+		await breathe.call()
 	var before_skills: bool=not data.has("skills")
 	if not migrate and (before_skills or _needs_new_goods(data)):
 		data=data.duplicate(true)
@@ -986,11 +1041,15 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	var ground:=Settlement.Land.new()
 	ground.configure(cfg["content"])
 	ground.restore(data.get("run_land",{}))
+	if breathe.is_valid():
+		await breathe.call()
 	var town:=Settlement.new(stock,cfg,ground)
 	town.trust_repeat=repeat
 	# Skills make every store hold more; what the stores may hold is checked below. (Checked in full further down.)
 	if data.has("skills") and Skills.valid_data(data["skills"],cfg["content"]):
 		town.store_factor=Skills.saved_store(data["skills"],cfg["content"])
+	if breathe.is_valid():
+		await breathe.call()
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
 	_widen_valley(data,cfg)
 	# Phase A fog (optional; older saves had no valley, so nothing outside the town is revealed).
@@ -1045,21 +1104,33 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	if not Ambitions.valid_data(ambitions_record,template_ids,int(cfg.get("ambitions",{}).get("open",3))):
 		return {}
 	data["ambitions"]=ambitions_record
+	if breathe.is_valid():
+		await breathe.call()
 	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
-	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
+	if breathe.is_valid():
+		await breathe.call()
+	town.breathe=breathe
+	if not site_records is Array or not await Callable(town,"_restore_layout").call(data["land"],data["buildings"],site_records):
 		return {}
+	if breathe.is_valid():
+		await breathe.call()
 	# Phase D (optional): nests and guard groups. Older saves get nests placed on load (never on
 	# owned land) and one group on "guard".
 	var nest_record: Variant=data.get("nests",null)
 	if nest_record!=null:
 		if not Nests.valid_data(nest_record,cfg["content"]["nests"],int(cfg["combat"]["walker_hp"]),cfg["content"]["combat"]["enemies"]):
 			return {}
+		var villages: Array=Neighbors.sections_of(neighbor_record).values()
 		for row in nest_record["nests"]:
-			if (not row["cleared"] and town.owned.has(row["section"])) or Neighbors.sections_of(neighbor_record).values().has(row["section"]):
+			if (not row["cleared"] and town.owned.has(row["section"])) or villages.has(row["section"]):
 				return {}
+	if breathe.is_valid():
+		await breathe.call()
 	var fight: Dictionary=cfg["content"]["combat"]
 	if not data.get("workers") is Array or not Gear.valid_data(data.get("items"),fight) or not Guards.valid_data(data.get("guards"),fight,data["items"]["items"]) or not Raids.valid_data(data.get("raids"),fight) or not Combat.valid_data(data.get("combat"),fight,data["workers"].size()):
 		return {}
+	if breathe.is_valid():
+		await breathe.call()
 	if data.has("blueprints"):
 		if not data["blueprints"] is Array:
 			return {}
@@ -1067,21 +1138,29 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		for id in data["blueprints"]:
 			if not id is String or not town.grant_blueprint(id):
 				return {}
+	if breathe.is_valid():
+		await breathe.call()
 	var housing_data: Variant=data.get("housing",Housing.default_data(town))
 	if not Housing.valid_data(housing_data,town,cfg["content"]):
 		return {}
 	data["housing"]=housing_data
 	town.tier = housing_data["tier"]
+	if breathe.is_valid():
+		await breathe.call()
 	if not town.restore_fallen(data.get("fallen",{})):
 		return {}
 	if not data.get("plans") is Array or not town.restore_plans(data["plans"]):
 		return {}
+	if breathe.is_valid():
+		await breathe.call()
 	# Phase 3 E6: the HQ holds more from Settlers on; size it before holder stock is restored.
 	stock.set_holder_capacity(Ledger.HQ_ID,Housing.hq_capacity(cfg,str(housing_data["tier"]),town.store_factor))
 	var night_data: Variant=data.get("daynight",DayNight.default_data(town))
 	if not DayNight.valid_data(night_data,town):
 		return {}
 	data["daynight"]=night_data
+	if breathe.is_valid():
+		await breathe.call()
 	var gear:=Strategy.new(stock,cfg)
 	var gd: Dictionary=data["gear"]
 	if not gd.get("unlocked") is Dictionary or gd["unlocked"].size()!=gear.unlocked.size():
@@ -1210,8 +1289,12 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	# of a holder-to-holder load that the reserve and the site promises are short of is protected now.
 	if source_schema is int and source_schema<29:
 		_migrate_v29_protected(data,stock)
+	if breathe.is_valid():
+		await breathe.call()
 	var moving:={}
 	for id in range(faction.recruited):
+		if id%6==5 and breathe.is_valid():
+			await breathe.call()
 		var worker: Variant=data["workers"][id]
 		if legacy and worker is Dictionary:
 			worker["health"]="healthy"
@@ -1275,6 +1358,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 			return {}
 		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids+further,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
+	if breathe.is_valid():
+		await breathe.call()
 	if data.has("village_orders") and not Orders.valid_data(data["village_orders"],neighbor_record,cfg["content"]):
 		return {}
 	if not Dealer.valid_data(data.get("deal",{}),Orders.Ledger.KINDS):
@@ -1311,6 +1396,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	elif not data.get("autonomy") is Dictionary or not autonomy.restore(data["autonomy"],stock):
 		return {}
 	data["schema"]=VERSION
+	if breathe.is_valid():
+		await breathe.call()
 	# Construction sites: dynamic state, plus the ledger reservations that promise their materials.
 	var site_map:={}
 	var site_index:=0
@@ -1381,6 +1468,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	jobs_data["orders"]=orders
 	jobs_data["max_stock"]=max_stock_data
 	data["jobs"]=jobs_data
+	if breathe.is_valid():
+		await breathe.call()
 	var paths_data: Variant=data.get("paths",{"walks":{},"paved":[]})
 	if not Paths.valid_data(paths_data,town):
 		return {}
@@ -1399,12 +1488,18 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	if not Facts.valid_data(facts_data):
 		return {}
 	data["facts"]=facts_data
+	if breathe.is_valid():
+		await breathe.call()
 	# Stations follow the built workshops; v6 saves carry their buffers and fact counters.
 	var station_map:={}
 	var saved_stations: Variant=data.get("stations",{}) if source_schema>=6 else {}
 	if not saved_stations is Dictionary:
 		return {}
+	var asked:=0
 	for b in town.buildings:
+		asked+=1
+		if asked%16==0 and breathe.is_valid():
+			await breathe.call()
 		var sid:="%s_%d_%d" % [b["kind"],b["anchor"].x,b["anchor"].y]
 		var saved_record: Variant=saved_stations.get(sid,{})
 		var wanted_recipe:=str(saved_record.get("recipe","")) if saved_record is Dictionary else ""

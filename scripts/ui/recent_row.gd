@@ -1,5 +1,6 @@
 extends HBoxContainer
 ## The last few kinds you built, as pictures: one tap and it is placed again, without looking for its card.
+const Art = preload("res://scripts/ui/art.gd")
 signal picked(kind: String)
 const Kit = preload("res://scripts/ui/kit.gd")
 const MOST := 6
@@ -18,7 +19,7 @@ func show_kinds(kinds: Array, now: String = "") -> void:
 	_shown = [kinds.duplicate(), now]
 	Kit.clear(self)
 	for kind in kinds:
-		var b := Kit.button(self, "", func(): picked.emit(kind), false, load("res://assets/ui/thumbs/%s.png" % kind), 60)
+		var b := Kit.button(self, "", func(): picked.emit(kind), false, Art.of("res://assets/ui/thumbs/%s.png" % kind), 60)
 		b.name = "Again_" + kind
 		b.tooltip_text = Kit.words(kind)
 		b.custom_minimum_size.y = 56

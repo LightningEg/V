@@ -1,4 +1,5 @@
 extends Node3D
+const Pictures = preload("res://scripts/ui/art.gd")
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const Fx = preload("res://scripts/view/look/fx.gd")
@@ -62,6 +63,7 @@ const SeeThrough = preload("res://scripts/view/look/see_through.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
 const Content=preload("res://scripts/core/content.gd")
+const Baked=preload("res://scripts/view/baked.gd")
 const BuildingModel=preload("res://scripts/view/building_model.gd")
 const ActorModel = preload("res://scripts/view/actor_model.gd")
 const WhyChain=preload("res://scripts/ui/why_chain.gd")
@@ -595,7 +597,7 @@ func _ready() -> void:
 			save_status="Not saved: the old run does not open"
 			world_hq.ask_broken()
 		else:
-			_save_if_enabled()
+			_save_if_enabled(true)
 			if wants_intro_guide():
 				open_guide(true)
 	_update_hud()
@@ -669,25 +671,27 @@ func _physics_process(delta: float) -> void:
 		_refresh_gather_view()
 
 var _gather_seen: Array=[]
-var _seen_tick:=-1
+## Turns of the simulation since the last picture.
+var _slots_seen:=0
 var _busy_frames:=0
 ## How far time is into the next step of the simulation, in seconds, at the moment of this picture: the pictures do
 ## not come at the same moments as the 60 beats a second in which the simulation moves on.
-func view_ahead() -> float:
-	return sim.step_progress_seconds()+_flow*Engine.get_physics_interpolation_fraction()/float(Engine.physics_ticks_per_second)
+func view_ahead(slot: int=0) -> float:
+	return sim.step_progress_seconds(slot)+_flow*Engine.get_physics_interpolation_fraction()/float(Engine.physics_ticks_per_second)
 ## Seconds of the simulation in one second.
 var _flow:=1
 
 ## The same as a part of one step: 0 at the place before the step, 1 at the place after it.
-func view_part() -> float:
-	return clampf(view_ahead()/sim.fixed_step,0.0,1.0)
+func view_part(slot: int=0) -> float:
+	return clampf(view_ahead(slot)/sim.fixed_step,0.0,1.0)
 
 func _process(delta: float) -> void:
 	if boot_ok:
 		world_hq.frame(delta)
 		if not paused_game: # in a pause everybody stays where he is
-			Recruit.tick=sim.clock.ticks
-			Recruit.part=view_part()
+			for crew in sim.CREWS:
+				Recruit.ticks[crew]=sim.ticks_of(sim.CREW_SLOT+crew)
+				Recruit.parts[crew]=view_part(sim.CREW_SLOT+crew)
 			player.sync_view(view_ahead(), delta)
 			news.tick(delta)
 			combat.frame(delta)
@@ -699,11 +703,11 @@ func _process(delta: float) -> void:
 		if build_mode.active:
 			_update_placement_guidance()
 		if not paused_game:
-			if _seen_tick!=sim.clock.ticks: # loads change hands in the steps of the simulation
+			if _slots_seen!=0: # loads change hands in the steps of the simulation
 				_show_worker_dropoffs()
 			field_feedback.tick(delta)
 			_animate_buildings(delta)
-		cart_view.refresh(sim, delta, Recruit.part)
+		cart_view.refresh(sim, delta, view_part())
 		_warm_next()
 		_update_dropoff_arrow()
 		resource_view.refresh(sim)
@@ -713,12 +717,13 @@ func _process(delta: float) -> void:
 			save_elapsed+=delta
 			if save_elapsed>=10.0:
 				_save_soon()
-		# Saving and the HUD keep out of the frames in which the town takes a step, unless every frame has one.
-		var quiet:=_seen_tick==sim.clock.ticks
-		_seen_tick=sim.clock.ticks
+		# Saving and the HUD keep out of the frames with much of a step in them, unless every frame is like that.
+		var quiet:=_slots_seen<=2
+		_slots_seen=0
 		_busy_frames=0 if quiet else _busy_frames+1
 		var free_frame:=quiet or _busy_frames>4
-		if free_frame and _save_waits():
+		# The copy is taken between two steps, not in the middle of one.
+		if free_frame and _save_waits() and (sim.between_steps() or not _save_copy.is_empty() or paused_game or save_elapsed>SAVE_GAP+1.0):
 			_save_step()
 			free_frame=false
 		_hud_elapsed += delta
@@ -737,6 +742,8 @@ func _process(delta: float) -> void:
 		_hud_elapsed = 0.0
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE and _save_task>=0:
+		_end_save()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and boot_ok:
 		var asked = AskCard.front(get_tree())
 		if asked != null:
@@ -758,7 +765,7 @@ func _notification(what: int) -> void:
 			guide_was_paused=true
 		if not paused_game:
 			toggle_pause()
-		_save_if_enabled()
+		_save_if_enabled(true)
 
 ## Move the hero (sim and view together) for restore, fixtures and guided placement.
 func place_hero(point: Vector3) -> void:
@@ -1169,13 +1176,13 @@ func _refresh_house_icons() -> void:
 		var badge: Sprite3D=group.get_node_or_null("TierIcon")
 		if supply!=null:
 			if supply.texture==null:
-				supply.texture=load("res://assets/ui/icons/facts/missing_supplies.svg")
+				supply.texture=Pictures.of("res://assets/ui/icons/facts/missing_supplies.svg")
 			supply.visible = not supplied
 		if badge!=null:
 			var tier_name: String=sim.housing.house_tier(building)
 			badge.visible = supplied
 			if badge.visible and badge.get_meta("tier","")!=tier_name:
-				badge.texture=load("res://assets/ui/icons/tiers/%s.svg" % tier_name)
+				badge.texture=Pictures.of("res://assets/ui/icons/tiers/%s.svg" % tier_name)
 				badge.set_meta("tier",tier_name)
 
 ## Station fact icons: waiting for input, output full, no operator (hidden while working).
@@ -1219,7 +1226,7 @@ func _refresh_station_icons(turn: int=0,turns: int=1) -> void:
 				key="stock_reached"
 		icon.visible=key!=""
 		if icon.visible and icon.get_meta("state","")!=key:
-			icon.texture=load("res://assets/ui/icons/facts/%s.svg" % key)
+			icon.texture=Pictures.of("res://assets/ui/icons/facts/%s.svg" % key)
 			icon.set_meta("state",key)
 	sim.job_board.end_step()
 
@@ -1290,11 +1297,10 @@ func _refresh_path_tiles() -> void:
 func _glb_mesh(path: String) -> Mesh:
 	if not FileAccess.file_exists(path):
 		return null
-	var document:=GLTFDocument.new()
-	var state:=GLTFState.new()
-	if document.append_from_file(path,state)!=OK:
+	var packed:=Baked.scene(path)
+	if packed==null:
 		return null
-	var scene:=document.generate_scene(state)
+	var scene:=packed.instantiate()
 	var found: Mesh=null
 	for node in scene.find_children("*","MeshInstance3D",true,false):
 		if not str(node.name).ends_with("-colonly"):
@@ -3081,22 +3087,51 @@ func _sync_buildings() -> void:
 ## read one per frame, so that building, carrying and a nest coming out of the fog never stop the game.
 var _warm_wait:=4
 var _to_warm: Array=[]
+var _warm_asked:=0
 func _warm_next() -> void:
 	if _warm_wait>0:
 		_warm_wait-=1
 		if _warm_wait==0:
 			_fill_warm_up()
+			_plan_first_work()
+		return
+	if not _first_work.is_empty():
+		_first_work.pop_front().call()
 		return
 	if combat.make_next_walker():
 		return
+	if _warm_asked<2 and Baked.on: # files of a built app are read on a thread, two ahead
+		for i in range(_warm_asked,mini(2,_to_warm.size())):
+			Baked.ask(BuildingModel.key_of(_to_warm[i]))
+		_warm_asked=mini(2,_to_warm.size())
 	while not _to_warm.is_empty():
+		if Baked.reading(BuildingModel.key_of(_to_warm[0])):
+			return
 		var row: Array=_to_warm.pop_front()
+		_warm_asked=maxi(0,_warm_asked-1)
 		if (ActorModel.warm(row[0]) if row.size()==1 else BuildingModel.warm(row)):
 			return
 
+## What would otherwise be done when a screen is opened for the first time: its pictures are read (on a thread) and its
+## page is filled, one thing a picture, in the first second of a game. Nothing is shown and nothing counts as opened.
+var _first_work: Array=[]
+func _plan_first_work() -> void:
+	for folder in Pictures.FOLDERS:
+		_first_work.append(Pictures.read_ahead.bind(folder))
+	_first_work.append(func():
+		strategy_panel.refresh(settlement,"build",true,_actor_points(),settlement.plans_snapshot())
+		strategy_panel.refresh(settlement,"build",false,[]))
+	for row in [[gear_panel,sim],[skills_panel,self],[trips_panel,sim],[facts_panel,self]]:
+		if row[0]!=null:
+			_first_work.append(func():
+				if not row[0].visible or row[0]==facts_panel and not facts_panel.panel.visible:
+					row[0].refresh(row[1],true)
+					row[0].refresh(row[1],false))
+
 func _fill_warm_up() -> void:
 	_to_warm.clear()
-	for level in [0,1,2]:
+	_warm_asked=0
+	for level in ([0,1,2,3] if Baked.on else [0,1,2]):
 		for spec in config["content"]["buildings"]["buildings"]:
 			if strategy_panel.building_shown.call(str(spec["id"])):
 				_to_warm.append([str(spec["id"]),level,_building_cells(str(spec["id"]))])
@@ -3224,8 +3259,15 @@ func _create_world_signs() -> void:
 		marker.modulate=Color("#e5d9b7")
 		add_child(marker)
 
-func _save_if_enabled() -> void:
+## What the player chose is saved in the next picture that has room for it, on the other thread; `at_once` (the app is
+## left, a new start) waits for the file. Without a screen (tests) it is always at once.
+var save_by_thread:=DisplayServer.get_name()!="headless"
+func _save_if_enabled(at_once: bool=false) -> void:
 	if not boot_ok or not autosave_enabled or save_blocked:
+		return
+	if save_by_thread and not at_once:
+		_save_due=true
+		save_elapsed=maxf(save_elapsed,SAVE_GAP)
 		return
 	save_checkpoint(save_path)
 
@@ -3240,51 +3282,96 @@ func _saved(ok: bool) -> bool:
 	return ok
 
 ## What happens by itself (a building falls, someone arrives, the timer) asks for a save here. Requests close
-## together become one, and its three parts (copy the game, check the copy, write it) run in frames of their own,
-## so a battle does not stutter. Pausing, leaving the app and the player's own choices save at once.
+## together become one. The copy of the game is made between two pictures; a second thread checks it and writes the
+## file, so no picture waits for it. Pausing and leaving the app save at once.
 const SAVE_GAP:=3.0
 var _save_due:=false
+## The stages of a save on its way: a copy is checked in pieces (one each time `_save_go_on` is sent), then a second
+## thread writes the file. A new `_save_turn` makes a check that still waits a thing of the past.
+signal _save_go_on
+var _save_turn:=0
 var _save_copy:={}
-var _save_checked:=false
+var _save_checked:=0 # 0 not yet, 1 good, -1 bad
+var _save_task:=-1
+var _save_written:=[] # [bytes] from the other thread
 func _save_soon() -> void:
 	if boot_ok and autosave_enabled and not save_blocked:
 		_save_due=true
 
 ## Erases the game for a new start. Nothing of the old one may be written after that, also not a save on its way.
 func _erase_save() -> bool:
+	_drop_save()
 	if not Save.clear(save_path):
 		return false
-	_drop_save()
 	autosave_enabled=false
 	return true
 
+## Forgets what was asked for and the copy that is still being checked. A file that is being written is finished first:
+## only one thread at a time has the files.
 func _drop_save() -> void:
 	save_elapsed=0.0
 	_save_due=false
+	if _save_task>=0:
+		_end_save()
 	_save_copy={}
-	_save_checked=false
+	_save_turn+=1
+
+func _end_save() -> void:
+	WorkerThreadPool.wait_for_task_completion(_save_task)
+	_save_task=-1
+	var copy:=_save_copy
+	_save_copy={}
+	var bytes: PackedByteArray=_save_written[0]
+	if bytes.is_empty(): # not the file of last time, or the disk said no: the careful way
+		_saved(Save.store(save_path,copy,config))
+	else:
+		Save.stored(bytes,config)
+		_saved(true)
 
 func _save_waits() -> bool:
 	return not _save_copy.is_empty() or (_save_due and (save_elapsed>=SAVE_GAP or paused_game))
 
+func _check_copy(turn: int) -> void:
+	var good: bool=await Save.check_slowly(_save_copy,config,func(): return _save_go_on)
+	if turn==_save_turn:
+		_save_checked=1 if good else -1
+
 func _save_step() -> void:
-	if not _save_copy.is_empty():
-		if save_blocked:
-			_drop_save()
-		elif not _save_checked:
-			_save_checked=Save.check(_save_copy,config)
-			if not _save_checked:
-				_save_copy={}
-				_saved(false)
-		else:
-			var copy:=_save_copy
-			_save_copy={}
-			_saved(Save.store(save_path,copy,config))
-	elif _save_waits():
+	if _save_task>=0:
+		if WorkerThreadPool.is_task_completed(_save_task):
+			_end_save()
+	elif _save_copy.is_empty():
 		_drop_save()
 		_save_copy=Save.capture(self).duplicate(true)
+		_save_checked=0
+		_begun=false
+	elif save_blocked:
+		_drop_save()
+	elif _save_checked==0:
+		if _begun:
+			_save_go_on.emit()
+		else:
+			_begun=true
+			_check_copy(_save_turn)
+	elif _save_checked<0:
+		_save_copy={}
+		_saved(false)
+	elif not Save.plain_store(config): # the first save of a session
+		var copy:=_save_copy
+		_save_copy={}
+		_saved(Save.store(save_path,copy,config))
+	else:
+		var files:=Save.files_of(save_path)
+		var magic:=Save.MAGIC.to_ascii_buffer()
+		var known:=Save.last_bytes()
+		var data:=_save_copy
+		var out:=[PackedByteArray()]
+		_save_written=out
+		_save_task=WorkerThreadPool.add_task(func(): out[0]=Save.store_over(files,magic,known,data),false,"save")
+var _begun:=false
 
 func load_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
+	_drop_save()
 	var staged:=Save.read_best(path,config)
 	if staged.is_empty():
 		return false
@@ -3635,7 +3722,7 @@ func _stop_observation(reason: String,pause_after: bool) -> void:
 		_save_if_enabled()
 	_update_hud()
 
-var _synced_tick:=-1
+var _synced_ticks:=[-1,-1,-1]
 func _tick_autonomy(delta: float) -> void:
 	if paused_game:
 		return
@@ -3653,10 +3740,13 @@ func _tick_autonomy(delta: float) -> void:
 	_flow=autonomy.speed if accelerate else 1
 	sim.advance(delta,_flow)
 	# The simulation moves 10 times a second, so the people are only brought in line after a step.
-	if sim.clock.ticks!=_synced_tick:
-		_synced_tick=sim.clock.ticks
-		for recruit in recruits:
-			recruit._sync()
+	for crew in sim.CREWS:
+		var tick: int=sim.ticks_of(sim.CREW_SLOT+crew)
+		if tick!=_synced_ticks[crew]:
+			_synced_ticks[crew]=tick
+			_slots_seen+=1
+			for i in range(crew,recruits.size(),sim.CREWS):
+				recruits[i]._sync()
 	if sim.policy_acted:
 		notice=autonomy.last_result
 		_save_soon()

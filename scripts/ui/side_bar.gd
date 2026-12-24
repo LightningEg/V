@@ -1,6 +1,7 @@
 extends PanelContainer
 ## The bar for walls by side: a picture of the land from above. Every open side of every square is a line to tap, the
 ## same as on the ground; below it the price of the picked one and one button. A single wall or gate is one tap away.
+const Art = preload("res://scripts/ui/art.gd")
 signal side_picked(id: String)
 ## "close", "place", "undo", "wall" or "gate" (one piece by hand).
 signal command(action: String)
@@ -89,7 +90,7 @@ func _init() -> void:
 	close.name = "Close"
 	close.tooltip_text = "Close"
 	for one in ["wall", "gate"]:
-		var b := Kit.button(foot, "", func(): command.emit(one), false, load("res://assets/ui/thumbs/%s.png" % one), 60)
+		var b := Kit.button(foot, "", func(): command.emit(one), false, Art.of("res://assets/ui/thumbs/%s.png" % one), 60)
 		b.name = "One_" + one
 		b.tooltip_text = "One %s" % one
 		b.add_theme_constant_override("icon_max_width", 40)

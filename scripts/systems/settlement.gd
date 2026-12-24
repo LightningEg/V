@@ -1975,6 +1975,12 @@ static func _same_place(a: Dictionary,b: Dictionary) -> bool:
 	return a["kind"]==b["kind"] and a["anchor"]==b["anchor"] and a["rotated"]==b["rotated"] and a["access"]==b["access"]
 
 func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bool:
+	return Callable(self,"_restore_layout").call(sections,records,site_records)
+
+## Set by an autosave that checks its copy in pieces: gives the signal to wait for (see session_save.gd). Then this
+## has to be awaited; without it the answer comes at once.
+var breathe:=Callable()
+func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool:
 	restoring_layout=true
 	var known: Array=[]
 	if trust_repeat and is_same(_proven.get("cfg"),cfg) and _proven["ground"]==_ground_key(sections):
@@ -1991,6 +1997,8 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 			return false
 		owned[sections[i]]=true
 	for record in records:
+		if breathe.is_valid() and places.size()%8==7:
+			await breathe.call()
 		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:
 			return false
 		var kind: String=record["kind"]
@@ -2039,6 +2047,8 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		# Where people come to a wall, gate or tower moves with what is built round it (see _meet_again).
 		if not is_defence(kind) and worker_path(HQ,access).is_empty():
 			return false
+	if breathe.is_valid():
+		await breathe.call()
 	_proven={"cfg":cfg,"ground":_ground_key(sections).duplicate(true),"records":places}
 	if site_records.size()>MAX_SAVED_SITES:
 		return false
@@ -2081,8 +2091,13 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 			occupied[cell]="site"
 		_rebuild_nav()
 	restoring_layout=false
+	if breathe.is_valid():
+		await breathe.call()
 	if stale_nav:
+		# Doors were looked for again when this town was last changed: an autosave only repeats what is there.
+		restoring_layout=trust_repeat
 		_rebuild_nav()
+		restoring_layout=false
 	elif not trust_repeat:
 		_meet_again()
 	revision+=1

@@ -132,3 +132,6 @@ Bodies, plants, buildings and ground are original, made by the scripts in `tools
 
 ### 2026-12-23 — raiders' camp and rim towns
 `scripts/view/look/raider_camp_look.gd` and the towers in `village_look.gd`: original geometry built in code. No new files from others.
+
+### 2026-12-24 — all buildings, villages, camps, nests, places; signs font
+Models: original geometry built in code (`scripts/view/look/`). `assets/look/fonts/outpost-signs.woff2`: 67 signs cut out of DejaVu Sans and renamed (`tools/assets/make_signs_font.py`), licence in `assets/look/fonts/LICENSE-DejaVu.txt`.

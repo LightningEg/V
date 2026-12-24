@@ -1,5 +1,6 @@
 extends RefCounted
 ## An empty mark over every tower that cannot shoot now: no ammo, or no fuel for a fire tower.
+const Art = preload("res://scripts/ui/art.gd")
 const TownNeeds = preload("res://scripts/ui/town_needs.gd")
 var _tick := -1000
 var _marks := {} # building node name -> Sprite3D
@@ -38,5 +39,5 @@ func refresh(world) -> void:
 			_marks[id] = mark
 		mark.visible = dry != ""
 		if dry != "" and mark.get_meta("good", "") != dry:
-			mark.texture = load("res://assets/ui/icons/facts/no_%s.svg" % dry)
+			mark.texture = Art.of("res://assets/ui/icons/facts/no_%s.svg" % dry)
 			mark.set_meta("good", dry)

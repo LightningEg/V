@@ -6,6 +6,8 @@ extends RefCounted
 const FONT_BODY := "res://assets/look/fonts/barlow-latin-500-normal.woff2"
 const FONT_STRONG := "res://assets/look/fonts/barlow-latin-700-normal.woff2"
 const FONT_HEAD := "res://assets/look/fonts/barlow-semi-condensed-latin-700-normal.woff2"
+## Arrows, stars and marks: Barlow has none, and looking for one in the fonts of the phone takes 2 ms a text.
+const FONT_SIGNS := "res://assets/look/fonts/outpost-signs.woff2"
 const ICON_DIR := "res://assets/look/icons/"
 const COLOR := {
 	"panel": Color("#1F241E"), "panel_raised": Color("#2A3027"), "edge": Color("#5C6650"),
@@ -22,6 +24,8 @@ static func font(path: String) -> Font:
 			var ff := FontFile.new()
 			ff.load_dynamic_font(path)
 			f = ff
+		if f != null and path != FONT_SIGNS and font(FONT_SIGNS) != null:
+			f.fallbacks = [font(FONT_SIGNS)]
 		_fonts[path] = f
 	return _fonts[path]
 

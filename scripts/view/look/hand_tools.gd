@@ -16,13 +16,14 @@ const STEEL := Color("#8E938F")
 const DARK := Color("#3C3B38")
 const EDGE := Color("#dfe6e2")
 const RUST := Color("#8E5A3A")
+const Baked := preload("res://scripts/view/baked.gd")
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 ## kind -> one mesh.
 static var _made: Dictionary = {}
 
 static func make(kind: String) -> Node3D:
 	if not _made.has(kind):
-		_made[kind] = _build(kind)
+		_made[kind] = Baked.mesh("tool_" + kind, _build.bind(kind))
 	var root := MeshInstance3D.new()
 	root.name = "Tool_" + kind
 	root.mesh = _made[kind]

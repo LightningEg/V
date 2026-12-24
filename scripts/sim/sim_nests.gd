@@ -373,6 +373,7 @@ static func valid_data(record: Variant, nest_data: Dictionary, max_hp: int, enem
 		return false
 	var used := {}
 	var plain := 0
+	var most_hp := {} # by kind and level: the same few again and again
 	for row in record["nests"]:
 		if not row is Dictionary or not row.get("section") is Vector2i or not row.get("cleared") is bool or not row.get("hp") is Array or not row.get("level", 0) is int or not row.get("kinds", []) is Array:
 			return false
@@ -391,7 +392,13 @@ static func valid_data(record: Variant, nest_data: Dictionary, max_hp: int, enem
 		var living := 0
 		for k in row["hp"].size():
 			var hp: Variant = row["hp"][k]
-			if not hp is int or int(hp) < 0 or int(hp) > (max_hp if level == 0 else int(figures(nest_data, enemies, max_hp, kinds[k], level)[0])):
+			var limit := max_hp
+			if level != 0:
+				var one := [kinds[k], level]
+				if not most_hp.has(one):
+					most_hp[one] = int(figures(nest_data, enemies, max_hp, kinds[k], level)[0])
+				limit = most_hp[one]
+			if not hp is int or int(hp) < 0 or int(hp) > limit:
 				return false
 			if int(hp) > 0:
 				living += 1

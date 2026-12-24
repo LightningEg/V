@@ -57,6 +57,23 @@ func begin_step() -> void:
 
 func end_step() -> void:
 	_memo = null
+	_held = null
+
+## Between two turns of the same step (sim_world.gd) the figures are put away: cards and commands read the present
+## state. They come back for the next turn unless something was commanded or built since.
+var _held: Variant = null
+var _held_at := -1
+func hold() -> void:
+	_held = _memo
+	_held_at = sim().settlement.revision
+	_memo = null
+
+func go_on() -> void:
+	_memo = _held if _held != null and _held_at == sim().settlement.revision else {}
+	_held = null
+
+func forget() -> void:
+	_held = null
 
 func configure(sim, cfg: Dictionary) -> void:
 	_sim = weakref(sim)

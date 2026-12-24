@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Art = preload("res://scripts/ui/art.gd")
 const WhyChain=preload("res://scripts/ui/why_chain.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 signal command(action: String, id: int, value: String, quantity: int)
@@ -145,7 +146,7 @@ func _button(parent: Control, caption: String, callback: Callable) -> Button:
 ## One job row: picture, name, the one thing that holds it back (if any), and − count +.
 func _build_job_row(column: VBoxContainer, role: String) -> void:
 	var holder:=Kit.row(column,10)
-	Kit.picture(holder,load(str(JOB_ICONS[role])),32)
+	Kit.picture(holder,Art.of(str(JOB_ICONS[role])),32)
 	var middle:=Kit.column(holder,0)
 	middle.alignment=BoxContainer.ALIGNMENT_CENTER
 	var top:=Kit.row(middle)
