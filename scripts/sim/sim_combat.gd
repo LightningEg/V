@@ -179,6 +179,8 @@ func _wake(nest: Dictionary) -> void:
 		var means_it: bool = sim.squads.wakes(g, nest) if g.squad > 0 else (nest.has("road") if g.road != "" else sim.guards.order == "follow")
 		near = near or (g.hp > 0 and not g.away and (means_it or sim.trips.has(g.id)) and _gap(g.position, c) <= radius)
 	var leash := float(sim.nests.data["leash"])
+	if nest.has("pass"):
+		near = near or sim.warden.keeps_on(nest)
 	var stay: bool = near or (nest["engaged"] and (_gap(sim.hero.position, c) <= leash or sim.guards.units.any(func(g): return g.hp > 0 and not g.away and _gap(g.position, c) <= leash)))
 	if stay and not nest["engaged"]:
 		sim.emit_event({"type": "nest_awake", "nest": int(nest["id"])})
@@ -811,7 +813,8 @@ func _still_worth_it(u) -> void:
 	if not point.is_finite():
 		return
 	var gap := _gap(u.position, point)
-	if u.anger > 0.0 or gap < u.closest - 0.3:
+	# The Warden never tires of whoever is in the pass: it drops them only when they leave.
+	if u.anger > 0.0 or gap < u.closest - 0.3 or u == sim.warden.boss:
 		u.closest = gap
 		u.vain = 0.0
 		return
@@ -850,18 +853,23 @@ func _choose(u, nest_unit: bool) -> Dictionary:
 		if not store.is_empty():
 			return store
 	var sight := float(sim.nests.data["leash"]) if nest_unit else maxf(float(cfg["raids"]["sight"]), u.reach + 1.0)
+	var warden: bool = u == sim.warden.boss
+	if warden:
+		if not sim.warden.home()["engaged"]:
+			return {} # everybody has left: home
+		sight = INF
 	var best := {}
 	var best_d := sight
 	if not foe.is_empty():
 		best = foe.duplicate()
 		best_d = minf(sight, _gap(sim.hero.position if str(foe["type"]) == "hero" else sim.guards.by_id(int(foe["id"])).position, u.position) - ANGER_PULLS)
-	if sim.hero.hp > 0 and not _gives_up_on(u, "hero"):
+	if sim.hero.hp > 0 and not _gives_up_on(u, "hero") and not (warden and not sim.warden.minds(sim.hero.position, true)):
 		var d := _gap(sim.hero.position, u.position)
 		if d < best_d:
 			best = {"type": "hero"}
 			best_d = d
 	for g in sim.guards.units:
-		if g.hp <= 0 or g.state == "down" or g.away or _gives_up_on(u, "guard", g.id):
+		if g.hp <= 0 or g.state == "down" or g.away or _gives_up_on(u, "guard", g.id) or (warden and not sim.warden.minds(g.position, false)):
 			continue
 		var d := _gap(g.position, u.position) - (3.0 if bool(sim.guards.rule(g.kind).get("draws", false)) else 0.0)
 		if d < best_d:

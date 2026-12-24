@@ -120,6 +120,21 @@ func chipped(kind: String) -> bool:
 	_chips = 0
 	return true
 
+# --- whom it fights (sim_combat) ----------------------------------------------------------------------------
+## In the pass, as far as it goes after somebody. The hero counts a few steps further out ("follows"): it still reaches
+## him there with a charge or a hook.
+func minds(p: Vector3, hero: bool) -> bool:
+	return Rules.planar_delta(p, _place["center"]).length() <= float(sim.nests.data["leash"]) + (float(cfg["follows"]) if hero else 0.0)
+
+## The fight goes on wherever it stands now: the hero is still about, or comes close to it on its way home, or somebody
+## it is angry at shoots from further away.
+func keeps_on(place: Dictionary) -> bool:
+	if boss == null or not boss.is_alive() or not boss.active:
+		return false
+	if not sim.combat._wants(boss, true).is_empty():
+		return true
+	return sim.hero.hp > 0 and minds(sim.hero.position, true) and (place["engaged"] or Rules.planar_delta(sim.hero.position, boss.position).length() <= float(cfg["aggro"]))
+
 # --- a step (sim_nests) -----------------------------------------------------------------------------------
 func step(place: Dictionary, delta: float) -> void:
 	if boss == null:
@@ -127,14 +142,13 @@ func step(place: Dictionary, delta: float) -> void:
 	if not boss.is_alive():
 		_falls(place)
 		return
-	for e in place["enemies"].filter(func(one): return one != boss and not one.is_alive()):
+	# The fallen, and those who are back in their hole after everybody has left.
+	for e in place["enemies"].filter(func(one): return one != boss and not (one.is_alive() and (one.active or place["engaged"]))):
 		place["enemies"].erase(e)
 	if not place["engaged"]:
 		_alone += delta
 		if _alone >= float(cfg["forgets"]) and (boss.hp < boss.max_hp or cracks > 0 or place["enemies"].size() > 1):
 			boss.hp = boss.max_hp
-			boss.active = false
-			place["enemies"] = [boss]
 			_whole()
 			_alone = 99.0
 		return
@@ -221,8 +235,8 @@ static func problem_in(content: Dictionary) -> String:
 		return "warden: a boss that is only there, and its name"
 	var above := func(row: Variant, keys: Array) -> bool:
 		return row is Dictionary and keys.all(func(key): return (row.get(key) is float or row.get(key) is int) and float(row[key]) > 0.0)
-	if not above.call(data, ["aggro", "forgets"]) or not above.call(data.get("shell"), ["lets", "blows", "gap", "open", "heals"]) or float(data["shell"]["lets"]) >= 1.0:
-		return "warden: aggro, forgets and shell"
+	if not above.call(data, ["aggro", "follows", "forgets"]) or not above.call(data.get("shell"), ["lets", "blows", "gap", "open", "heals"]) or float(data["shell"]["lets"]) >= 1.0:
+		return "warden: aggro, follows, forgets and shell"
 	var guns: Variant = data.get("guns")
 	if not guns is Dictionary or not guns.keys().all(func(id): return content["combat"]["weapons"].has(id) and above.call(guns[id], ["shots", "hurt"])):
 		return "warden.guns: shots and hurt of a weapon"

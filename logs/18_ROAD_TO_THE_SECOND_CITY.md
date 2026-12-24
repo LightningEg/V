@@ -150,7 +150,7 @@ You will have more kinds of buildings than Engineers. That is the choice. The ga
 | **Heals 15 health a second** while the shell is whole | Machete through the shell: 22 x 0.2 = 4 a second. The first weapon can never win |
 | **Two holes** left and right let out Runners and Stompers until somebody stands on them | **A team:** one squad on each side |
 | **Rings, a charge and hooks in turn** | **Moving well** (§3) |
-| **Gets all its health back** when everybody has left | One good try, no wearing down over days |
+| **Gets all its health back** when everybody has left (6 s; it walks home meanwhile) | One good try, no wearing down over days |
 
 6,000 health. A hero with a mark II weapon and six good Guards should need two to three minutes. First win at about 60 to 90 minutes of a run.
 
