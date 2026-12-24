@@ -1,6 +1,6 @@
 # 18 · The road to the second city: gameplan (2026-12-24)
 
-**All five steps (§3 to §7) are built. Steps 2 to 5 have never been run, step 1 not since its last corrections.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
+**All five steps (§3 to §7) are built and were tested on the desktop on 2026-12-24 (evidence: CHANGELOG, "The big test round"). None was played on a phone.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
 
 ## 1. The game in one line
 **Better people open better weapons, better weapons and a trained team beat the boss at the pass, and the pass opens a second city with goods, weapons and skills the first one can never have.**
@@ -83,7 +83,7 @@ Every weapon gets marks: **I, II (1.6 times the damage), III (2.5 times)** *(sta
 **Done when:** blind circling costs at least half the hero's health against every boss and against groups of six or more; the reading bot loses less than half against the same ones; the owner finds it harder but fair on the phone. *(Bots: yes, but for the weakest group of six and the Rammer with a spear. Phone: open.)*
 
 ## 4. Troops: send a squad
-**Built 2026-12-24, never run: the owner tests at the end.** The Warden, the roads and the trips beyond the valley keep their own cards.
+**Built 2026-12-24, tested on the desktop, not on a phone.** On "Safe" a squad won every one of the test runs with nobody lost; two Guards on "risky" won as well (one run each), so the guess is careful. The Warden, the roads and the trips beyond the valley keep their own cards.
 
 **Tap a land on the Map, choose how many go, tap Send.** The strongest go first. What they do follows from what is there:
 
@@ -108,7 +108,7 @@ Every weapon gets marks: **I, II (1.6 times the damage), III (2.5 times)** *(sta
 **Done when:** a squad of four clears a near nest while the hero stays at home; "Safe" loses nobody in 9 of 10 tries; a save in the middle of a mission goes on the same.
 
 ## 5. People: what each tier gives you
-**Built 2026-12-24, never run.** Each tier brings **stronger hands, a new branch, and something only they can do.**
+**Built 2026-12-24, tested on the desktop, not on a phone.** Each tier brings **stronger hands, a new branch, and something only they can do.**
 
 | Tier | Their home wants | Work | Opens | Only they can |
 |---|---|---|---|---|
@@ -140,7 +140,7 @@ You will have more kinds of buildings than Engineers. That is the choice. The ga
 **Done when:** the player can say in one sentence why they want the next tier; a town of 15 people reaches Engineers and Pioneers.
 
 ## 6. The Warden: the boss at the pass
-*(Built 2026-12-24, never run: every number is reckoned.)* Stands at the far edge of the valley from the first minute, on the Map with four skulls. It never comes to the town. You can walk up early, and you will lose.
+*(Built 2026-12-24, tested on the desktop, not on a phone.)* Stands at the far edge of the valley from the first minute, on the Map with four skulls. It never comes to the town. You can walk up early, and you will lose.
 
 **Hard without weapons and a team, but never locked** *(all numbers start)*:
 
@@ -156,10 +156,12 @@ You will have more kinds of buildings than Engineers. That is the choice. The ga
 
 **What you get:** the pass opens. Bosses of the waves still give no prizes (owner, 2026-12-23); only a boss at a pass opens something.
 
+**Tried with a bot that reads the warnings (100 health, 4 fights each):** machete alone 0 of 4; hammer alone 0 of 4; hammer III with skills, alone 1 of 4; hammer II with skills and 4 Guards 4 of 4 in 2 to 3 minutes; grenades and 6 Guards 2 of 4; shotgun or rifle II with skills and 6 Guards **0 of 4**. The hammer is the weapon for him; whether the guns should do better is open.
+
 **Done when:** the machete alone never wins; a bot with mark II and six Guards wins at least 7 of 10; without Guards at most 1 of 10.
 
 ## 7. The second city: Saltmarsh
-**Built 2026-12-24, never run.** What differs from the plan: Guards do not ride along with the convoy and nothing attacks it; mines come with a skill of the Powder branch, not as an item.
+**Built 2026-12-24, tested on the desktop, not on a phone.** What differs from the plan: Guards do not ride along with the convoy and nothing attacks it; mines come with a skill of the Powder branch, not as an item.
 
 **Three Pioneers and a cart of goods go through the pass and found a harbour town.** It lies right behind the pass, close to home (owner). You walk there; no loading screen, no second game. The same building rules, a different problem:
 
@@ -197,11 +199,11 @@ Each step can be played on its own. The owner tests once, at the end (2026-12-24
 | **2. Squads** *(built)* | Send, scout, clear, fetch, come home; stripes | Gives the rim a purpose and trains the team |
 | **3. Tiers** *(built)* | Work factors, Command, Engineering, Masters, weapon marks, Pioneers can be reached | Now there is something to spend better people on |
 | **4. The Warden** *(built)* | The boss, his shell, the holes, the gate | Puts 1, 2 and 3 to the test together |
-| **5. Saltmarsh** *(built, never run)* | Second map, books, convoys, powder, the Powder branch | The biggest step; worth it only if 1 to 4 are fun |
+| **5. Saltmarsh** *(built)* | Second map, books, convoys, powder, the Powder branch | The biggest step; worth it only if 1 to 4 are fun |
 
 **Biggest risks**
 - **The phone.** No speed has been measured on one. Step 1 changes how much happens in a fight, so measure it there.
-- **Tests.** The gate is red on `main` and testing was put off to the end. Each step adds rules on top. Step 5 changed how a run is saved, so the save tests come first in the round at the end.
+- **Tests.** The gate was red on `main` before this work and still is: about 40 suites expect old prices, three levels or the hidden army. Until they are written anew, a new fault is found only by comparing with `main`.
 - **Screens.** Squads, tiers and convoys all want buttons. Rule: no new button at the bottom. Squads live on the Map, tiers and Masters in People, convoys in Trade.
 
 **Left out on purpose:** decorations (owner); prizes from wave bosses (owner); unlocks from run to run, events with choices and music, which were in the review and got no answer. They can come later without changing this plan.

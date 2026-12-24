@@ -95,9 +95,9 @@ func _arms() -> void:
 	var weapons: Dictionary = content["combat"]["weapons"]
 	var drawn := true
 	for kind in weapons:
-		drawn = drawn and ResourceLoader.exists("res://assets/ui/icons/ui/%s.svg" % str(weapons[kind]["icon"])) and GearPanel.HITS.has(str(weapons[kind]["look"]))
+		drawn = drawn and (ResourceLoader.exists("res://assets/ui/icons/color/%s.svg" % str(weapons[kind]["icon"])) or ResourceLoader.exists("res://assets/ui/icons/ui/%s.svg" % str(weapons[kind]["icon"]))) and GearPanel.HITS.has(str(weapons[kind]["look"]))
 	for look in GearPanel.HITS:
-		drawn = drawn and ResourceLoader.exists("res://assets/ui/icons/ui/%s.svg" % GearPanel.HITS[look][0])
+		drawn = drawn and (ResourceLoader.exists("res://assets/ui/icons/color/%s.svg" % GearPanel.HITS[look][0]) or ResourceLoader.exists("res://assets/ui/icons/ui/%s.svg" % GearPanel.HITS[look][0]))
 	check(drawn, "every weapon has a picture and says whom it hits")
 	var takes := {"guard_tower": "1 ammo a shot", "cannon_tower": "3 ammo a shot", "fire_tower": "fuel"}
 	var told := true

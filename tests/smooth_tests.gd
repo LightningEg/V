@@ -158,6 +158,16 @@ func _save_after_a_ruin(sim) -> void:
 		check(saved and not Save.decode(Save.read_raw(PATH), world.config).is_empty(), "saved after a fallen %s, and the full check of loading takes it" % (kind if kind != "" else "building"))
 	world._apply_sim_events()
 
+## One picture after the other until the save on its way is written or given up; how many it took.
+func _finish_save(checked_only: bool = false) -> int:
+	for i in 600:
+		if world._save_copy.is_empty() and world._save_task < 0 or checked_only and world._save_checked != 0:
+			return i
+		if world._save_task >= 0:
+			OS.delay_msec(2)
+		world._save_step()
+	return 600
+
 func _save_in_parts(sim) -> void:
 	Save.clear(PATH)
 	world._drop_save()
@@ -167,8 +177,7 @@ func _save_in_parts(sim) -> void:
 	world.save_elapsed = 0.0
 	for i in 4:
 		world._save_soon()
-	world._save_step()
-	check(world._save_copy.is_empty() and not FileAccess.file_exists(PATH), "right after a save the next one waits")
+	check(not world._save_waits() and not FileAccess.file_exists(PATH), "right after a save the next one waits")
 	world.save_elapsed = world.SAVE_GAP
 	world._save_step()
 	var then: int = sim.clock.ticks
@@ -177,11 +186,10 @@ func _save_in_parts(sim) -> void:
 	for i in 30:
 		sim.step()
 	check(var_to_bytes(world._save_copy) == copy, "the game that goes on does not change the copy")
-	world._save_step()
-	check(world._save_checked and not FileAccess.file_exists(PATH), "then the copy is checked")
-	world._save_step()
+	_finish_save(true)
+	check(world._save_checked == 1 and not FileAccess.file_exists(PATH), "then the copy is checked")
+	_finish_save()
 	check(int(Save.read_raw(PATH).get("sim", {}).get("ticks", -1)) == then and world.save_status == "Saved locally", "then it is written: the game as it was when it was copied")
-	world._save_step()
 	check(world._save_copy.is_empty() and not world._save_due, "four requests were one save")
 	# A save in the middle of it (pause, leaving the app) wins; the older copy never overwrites it.
 	world._save_soon()
@@ -190,16 +198,14 @@ func _save_in_parts(sim) -> void:
 	sim.step()
 	world._save_if_enabled()
 	var newest: int = sim.clock.ticks
-	for i in 3:
-		world._save_step()
+	_finish_save()
 	check(int(Save.read_raw(PATH)["sim"]["ticks"]) == newest, "a save at once replaces the one that was on its way")
 	# Something is wrong with the copy: the file stays.
 	world._save_soon()
 	world.save_elapsed = world.SAVE_GAP
 	world._save_step()
 	world._save_copy["workers"] = "broken"
-	for i in 3:
-		world._save_step()
+	_finish_save()
 	check(int(Save.read_raw(PATH)["sim"]["ticks"]) == newest and world.save_status.begins_with("Save failed"), "a copy that fails the check is not written")
 	world._save_soon()
 	world.save_elapsed = world.SAVE_GAP

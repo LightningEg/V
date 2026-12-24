@@ -241,7 +241,7 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `combat.json` `"only": "pass"`: a boss that no wave and no nest draws.
 - World side: `world_pass.gd` (rocks, gate, holes, the shell of its figure), bar in `combat_bars.gd`.
 
-## Two cities in one save (2026-12-24, save schema 36, never run)
+## Two cities in one save (2026-12-24, save schema 36)
 - `sim_land.city` ("" = the valley) says which city is played. The other is a packed record (`Cities.pack`) with a small book of its stores. No people, pictures or steps of it exist in the running game.
 - `sim_cities.gd`: founding, books, convoy, `carry()` (what the hero takes along). Optional save field `cities`; checks in `cities_check.gd`; data in `data/cities.json`.
 - `session_save.gd`: `town_record(sim)` is one town, `capture(world)` the whole save. A crossing uses the same `decode` as loading, and nothing is given up before both records have been read.

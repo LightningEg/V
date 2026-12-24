@@ -1,6 +1,6 @@
 extends "res://tests/cities_tests.gd"
 ## Powder: grenades, the Mortar tower, burning ground, mines and the Powder skills (what the second city opens).
-## Simulation only; desktop / headless. Written with the code; not run before the owner asks for the tests.
+## Simulation only; desktop / headless.
 
 func _run() -> void:
 	_grenades()

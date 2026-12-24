@@ -79,6 +79,7 @@ func _run_to_it() -> void:
 	quiet.left = -1.0
 	striking.left = -1.0
 	striking.state = "chase"
+	sim.combat._going.clear() # they look round every third step
 	check(sim.combat._danger(sim.guards.units[0]) == null, "whoever has had enough and walks off is let go")
 
 ## Walls on every free cell round the first section (the town keeps the ways of its people open).

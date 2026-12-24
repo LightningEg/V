@@ -310,7 +310,10 @@ func _autosave(world: World) -> void:
 	_to_dawn(world)
 	# The dawn save is spread over the next frames (copy, check, write), see tests/smooth_tests.gd.
 	world.save_elapsed = world.SAVE_GAP
-	for i in 3:
+	for i in 600:
+		if i > 0 and world._save_copy.is_empty() and world._save_task < 0:
+			break
+		OS.delay_msec(1 if world._save_task >= 0 else 0)
 		world._save_step()
 	check(FileAccess.file_exists(path), "a dawn writes a save")
 	Save.clear(path)

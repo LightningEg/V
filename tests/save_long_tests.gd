@@ -32,6 +32,7 @@ func _run() -> void:
 	var sim = world.sim
 	_walked(world, sim)
 	_finished(world, sim)
+	_further_stop(world, sim)
 	_nest(world, sim)
 	_planned_anew(world, sim)
 	sim.settlement.lenient = true # a town of an older version: its walls stand further in
@@ -59,6 +60,16 @@ func _walked(world, sim) -> void:
 	var wrong: Dictionary = sim.paths.snapshot()
 	wrong["walks"][Vector2i(400, 400)] = 1
 	check(not Paths.valid_data(wrong, sim.settlement), "a square outside the valley is still refused")
+
+## A machine falls that somebody was to bring the rest of a load to (2026-12-24: the game could not be saved meanwhile).
+func _further_stop(world, sim) -> void:
+	var w = sim.workers[0]
+	var kept: Dictionary = w.job
+	w.job = {"type": "transport", "id": "test", "good": "wood", "qty": 1, "from": {"type": "holder", "id": "hq"}, "to": {"type": "holder", "id": "hq"}, "more": [{"to": {"type": "station", "id": "sawmill_99_99"}, "qty": 2}]}
+	check(not saves(world), "fixture: a stop at a machine that is gone cannot be saved")
+	sim._let_go()
+	check(not w.job.has("more") and not w.job.is_empty() and saves(world), "the stop is dropped, the rest of the load goes on, and it saves")
+	w.job = kept
 
 ## The people who built keep no job at a site that is gone, so the save taken at once is good.
 func _finished(world, sim) -> void:

@@ -150,6 +150,14 @@ func _play(world: World) -> void:
 	check(world.load_checkpoint(SAVE_PATH), "loaded")
 	var after: Dictionary = world.sim.state_parts()
 	check(before["village_orders"] == after["village_orders"] and before["skills"] == after["skills"] and before["ledger"] == after["ledger"], "orders, skills and goods are the same")
+	# 2026-12-24: in spring a House still had winter fuel, more than it takes then, and loading kept the homes of before.
+	var lived: String = sim.housing.house_ids()[0]
+	sim.housing.houses[lived]["supplies"]["fuel"] = 5
+	var homes: Dictionary = sim.housing.snapshot().duplicate(true)
+	check(world.save_checkpoint(SAVE_PATH), "a House with fuel left from winter saves")
+	sim.housing.houses[lived]["supplies"] = {}
+	sim.housing.last_day = 0
+	check(world.load_checkpoint(SAVE_PATH) and sim.housing.snapshot() == homes, "and comes back as it was, homes and all")
 	var digests: Array = []
 	for i in 2:
 		check(world.load_checkpoint(SAVE_PATH), "loaded again")

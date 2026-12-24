@@ -78,3 +78,9 @@ Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10
 - The owner picks one of three logos (`tools/assets/make_logo.py` draws all).
 - Late runs with 10 to 15 people, prices of copies and of upgrades by kind need play.
 - At the final testing: suites that raise single buildings, pin prices of copies, use `g_crew` as a late skill, or expect outlined buttons and cards; regression checks for the carrying order, upgrade by kind, job levels and the first page.
+
+## Open after the big test round (2026-12-24)
+- Play on a phone: speed, size of the warnings, length of the crossing, the Warden.
+- The Warden falls to the hammer and four trained Guards; shotgun and rifle did not beat him in four fights each. Owner's choice whether the guns should do better.
+- About 55 suites of the gate fail on old expectations, on `main` as well. Compare line by line with `main` until they are written anew. Not settled whether these show a real fault: `doors_tests` (3), `round2_trade_tests` (planks home again), `automation_tests` (2).
+- Not seen yet: the open gate in the valley, mines, the convoy's cart on the road, a squad on its way.

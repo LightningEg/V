@@ -1,6 +1,6 @@
 extends "res://tests/foes_tests.gd"
 ## Squads (owner, 2026-12-24: "sending troops out for exploration or clearing"). Simulation only; desktop / headless.
-## Written with the code; not run before the owner asks for the tests.
+##Desktop / headless.
 const Squads = preload("res://scripts/sim/sim_squads.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 

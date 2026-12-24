@@ -135,7 +135,8 @@ func weapon_of(id: int) -> Dictionary:
 	out["item"] = id
 	if out["look"] == "blast":
 		out["reach"] = float(r["reach"]) * sim.blasts.far()
-	out["damage"] = roundi(float(r["damage"]) * sharp(id) * (0.5 if broken(id) else 1.0))
+	var hits := float(r["damage"]) * sharp(id)
+	out["damage"] = int(hits * 0.5) if broken(id) else roundi(hits)
 	return out
 
 func block() -> float:

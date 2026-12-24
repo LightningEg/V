@@ -1,7 +1,7 @@
 extends "res://tests/squads_tests.gd"
 ## The Warden at the pass (owner, 2026-12-24: "a boss that is very hard to defeat early without good weapons and a team
 ## that unlocks a new city"). Simulation only; desktop / headless.
-## Written with the code; not run before the owner asks for the tests.
+##Desktop / headless.
 const SaveLand = preload("res://scripts/core/session_save.gd")
 
 func _run() -> void:

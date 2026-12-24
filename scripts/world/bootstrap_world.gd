@@ -3517,22 +3517,22 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.stations=staged["stations"]
 	sim.sites=staged["sites"]
 	sim.clock.restore(data["sim"])
-	sim.housing.restore(data["housing"])
-	sim.daynight.restore(data["daynight"])
+	_took(sim.housing.restore(data["housing"]),"housing")
+	_took(sim.daynight.restore(data["daynight"]),"daynight")
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
 	sim.job_board.load_order=data["jobs"]["first"].duplicate()
 	sim.job_board.orders=data["jobs"]["orders"].duplicate()
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
-	sim.paths.restore(data["paths"])
-	sim.neighbors.restore(data["neighbors"])
+	_took(sim.paths.restore(data["paths"]),"paths")
+	_took(sim.neighbors.restore(data["neighbors"]),"neighbors")
 	if data.get("nests") is Dictionary:
 		sim.nests.restore(data["nests"])
 	else:
 		sim.nests.place(1)
 	sim.warden.restore(data.get("warden",{}))
-	sim.fields.restore(data["fields"])
-	sim.facts.restore(data["facts"])
+	_took(sim.fields.restore(data["fields"]),"fields")
+	_took(sim.facts.restore(data["facts"]),"facts")
 	# Before the people: what they carry depends on skills.
 	sim.skills.restore(data["skills"])
 	settlement.level_out()
@@ -3686,6 +3686,11 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 		notice=RESTORE_PROMPT
 	_update_ui_progress(true)
 	_update_hud()
+
+## Save has checked every record before, so none may be refused here: the game would go on with what was there before.
+func _took(ok: bool,what: String) -> void:
+	if not ok:
+		push_error("Saved %s refused" % what)
 
 ## Walking seconds from a prospective building to the nearest storage (HQ or depot), by the
 ## real route a worker would take at base speed. Facts only.

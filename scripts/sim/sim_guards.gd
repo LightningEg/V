@@ -69,7 +69,9 @@ func fought(g) -> void:
 	var before := stripes(g)
 	g.fights += 1
 	if stripes(g) > before:
+		var had: int = g.max_hp
 		_shape(g)
+		g.hp += g.max_hp - had # tougher, not hurt
 		sim.emit_event({"type": "guard_stripe", "id": g.id, "name": title_of(g), "stripes": stripes(g)})
 
 func title_of(g) -> String:

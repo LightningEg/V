@@ -1,7 +1,7 @@
 extends "res://tests/squads_tests.gd"
 ## The second city (owner, 2026-12-24: "yes build ... your suggestion for the second city", "nothing computes if it is
 ## out of sight"): founding, the books of the town that sleeps, the convoy, the walk through the pass and the save.
-## Rules first, then the real scene; desktop / headless. Written with the code; not run before the owner asks for it.
+## Rules first, then the real scene; desktop / headless.
 const Cities = preload("res://scripts/sim/sim_cities.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const CITY := "saltmarsh"

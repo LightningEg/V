@@ -584,9 +584,10 @@ func restore(data: Dictionary) -> bool:
 		var record: Variant = data["houses"][id]
 		if not valid.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0 or not Comforts.valid(record):
 			return false
-		var building := building_of(id)
+		# Not against today's room: in spring a House still has winter fuel, and beds from a skill come later. A refusal
+		# here kept the homes of before, or empty ones (2026-12-24). The same bound as `valid_data`.
 		for good in record["supplies"]:
-			if not record["supplies"][good] is int or int(record["supplies"][good]) < 0 or int(record["supplies"][good]) > buffer_cap(building, str(good)):
+			if not record["supplies"][good] is int or int(record["supplies"][good]) < 0 or int(record["supplies"][good]) > 1000:
 				return false
 		for good in record["consumed"]:
 			if not record["consumed"][good] is int or int(record["consumed"][good]) < 0:

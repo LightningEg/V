@@ -1,7 +1,7 @@
 extends "res://tests/squads_tests.gd"
 ## Better people (owner, 2026-12-24: "what does each tier do for me?"): work, the Command and Engineer skills, Masters,
 ## marks and the way to Pioneers. Simulation only; desktop / headless.
-## Written with the code; not run before the owner asks for the tests.
+##Desktop / headless.
 const Masters = preload("res://scripts/sim/sim_masters.gd")
 
 func _run() -> void:

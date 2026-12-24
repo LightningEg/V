@@ -109,7 +109,7 @@ func _lands() -> void:
 			last = now
 			if owned.size() == 5:
 				break
-	var all: Array = VALLEY.all_sections().filter(func(s): return s != land.HQ)
+	var all: Array = VALLEY.all_sections().filter(func(s): return s != land.HQ and s != land.pass_at()) # the pass only says that it is the way out
 	check(all.all(func(s): return not land.trait_of(s).is_empty() and land.info(s)[1] == land.trait_of(s)["text"]), "every land has one thing of its own")
 	var wide = all.filter(func(s): return land.region(s).get("trait") == "wide" and land.place_at(s).is_empty())
 	check(wide.is_empty() or is_equal_approx(land.building_share(wide[0]), 0.85), "wide ground: cheaper to build")

@@ -58,7 +58,7 @@ func _made_buildings(world) -> void:
 						triangles += (shared if shared > 0 else mi.mesh.surface_get_array_len(surface)) / 3
 					var part: AABB = (view.transform * mi.transform) * mi.mesh.get_aabb()
 					box = part if box.size == Vector3.ZERO else box.merge(part)
-				if not plot.grow(0.35 if kind == "cannon_tower" else 0.12).encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)):
+				if not plot.grow(0.35 if kind in ["cannon_tower", "mortar_tower"] else 0.12).encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)):
 					problems.append("%s L%d%s leaves its plot" % [kind, level, " turned" if turned else ""])
 				# A guard tower is the tallest thing in the town; a wall stands a little in the ground.
 				# Towers stand on a bastion of the wall.

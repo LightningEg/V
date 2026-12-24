@@ -267,7 +267,7 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Two holes** let out Runners and Stompers until the hero, a Guard or a squad stands on them. Several squads may go to the pass; the first two take the holes.
 - **Whoever leaves** finds it whole again. Once beaten it stays beaten and the gate is open. No other reward.
 
-## The second city: Saltmarsh (2026-12-24, never run)
+## The second city: Saltmarsh (2026-12-24, tested on the desktop, not on a phone)
 - **Founding:** once the Warden has fallen, walking into the pass opens a card with what is needed: three Pioneers and a cart of goods. They leave the valley for good.
 - **Walking over:** go through the pass and you stand in the other city. The hero keeps health, weapons, backpack, skills and coins. People, Guards, stores and buildings stay where they are.
 - **Saltmarsh** has yellow land with sulphur, plus stone and fields. It has no Lumber yard, Scrap yard or Trading post, hardly any wood, no villages and no trips.

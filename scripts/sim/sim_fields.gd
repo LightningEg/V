@@ -679,6 +679,7 @@ func restore(data: Dictionary) -> bool:
 		return true
 	nodes = {}
 	order = []
+	_groups = 0 # or the same save would number new groves on from the town before
 	var list: Array = []
 	for row in data["nodes"]:
 		if row[0] in OLD_STARTS:

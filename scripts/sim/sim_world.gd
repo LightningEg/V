@@ -522,6 +522,10 @@ func _let_go() -> void:
 			w.drop_station = ""
 		if not w.route_def.is_empty() and (gone.call(w.route_def.get("from")) or gone.call(w.route_def.get("to"))):
 			w.route_def = {}
+		if w.job.has("more"): # further stops of the load that are gone: the save would be refused as long as he carries it
+			w.job["more"] = w.job["more"].filter(func(part): return not gone.call(part["to"]))
+			if w.job["more"].is_empty():
+				w.job.erase("more")
 		if (w.job.get("type") == "operate" and not stations.has(str(w.job.get("station", "")))) or gone.call(w.job.get("from")) or gone.call(w.job.get("to")):
 			w.job = {}
 			if w.health_status == "healthy" and not w.away and not combat.hides(w):
