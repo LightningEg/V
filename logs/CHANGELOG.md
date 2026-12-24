@@ -1200,3 +1200,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Squads and the Warden, tried with a bot:** logs/18 §4 and §6. Shotgun and rifle did not beat him in four fights each.
 - **Bot:** 40 game minutes without an error, saved. The long bot runs (`--long`) were not run, so the pace of a town with better people is not measured.
 - **Limits:** nothing was tried on a phone. Engine errors of `crowd_marks.gd` in some suites come from two game scenes open at once, which the game never has.
+
+## 2026-12-24 — Guns work on the Warden; brought to `main`
+- **Owner:** "yes make guns work on the warden, and put it into main".
+- **Changed:** the hero's shots crack his shell (every shot of a shotgun, every second one of a rifle) and go deeper while it is broken (rifle x1.6, shotgun x3). Figures: `data/warden.json` `guns`; `sim_warden.shot` and `chipped`. Shots of Guards are as before. The cards say "heavy blows or shots".
+- **Evidence (desktop, headless; `road_probe.gd`, 4 fights each, mark II, skills 2, 4 Guards):** rifle 3/4 in 107 to 158 s, shotgun 4/4 in 125 to 221 s, both 0/4 without the change; hammer 4/4 in 118 to 191 s. Alone: rifle and shotgun 0/4, also with mark III and skills 3. The bot was corrected first: it wandered out of its own reach, so the 0/4 of the big test round were partly its fault.
+- **Suites:** warden 25/25, aggro 64/64, foes 27/27. The quick gate was still running when this was committed; its result follows before the merge.
+- **Limits:** not played on a phone; four fights each are few.

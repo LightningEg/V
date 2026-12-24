@@ -23,6 +23,7 @@ var boss: Unit = null
 var cracks := 0
 var open := 0.0
 var _since := 0.0
+var _chips := 0
 var _alone := 0.0
 var _heal := 0.0
 var _holes: Array = []
@@ -39,6 +40,7 @@ func configure(world) -> void:
 func _whole() -> void:
 	cracks = 0
 	open = 0.0
+	_chips = 0
 	_since = 99.0
 	_alone = 0.0
 	_heal = 0.0
@@ -103,6 +105,20 @@ func through(amount: int, heavy: bool) -> int:
 		if broken:
 			return amount
 	return maxi(1, roundi(float(amount) * lerpf(float(cfg["shell"]["lets"]), 1.0, sim.skills.power("e_crack"))))
+
+## The hero's guns (owner, 2026-12-24: "make guns work on the warden"; data "guns"): so many shots of one crack the
+## shell once, and while it is broken they go deep.
+func shot(kind: String, amount: int) -> int:
+	return roundi(float(amount) * float(cfg["guns"][kind]["hurt"])) if open > 0.0 and cfg["guns"].has(kind) else amount
+
+func chipped(kind: String) -> bool:
+	if open > 0.0 or not cfg["guns"].has(kind):
+		return false
+	_chips += 1
+	if _chips < int(cfg["guns"][kind]["shots"]):
+		return false
+	_chips = 0
+	return true
 
 # --- a step (sim_nests) -----------------------------------------------------------------------------------
 func step(place: Dictionary, delta: float) -> void:
@@ -207,6 +223,9 @@ static func problem_in(content: Dictionary) -> String:
 		return row is Dictionary and keys.all(func(key): return (row.get(key) is float or row.get(key) is int) and float(row[key]) > 0.0)
 	if not above.call(data, ["aggro", "forgets"]) or not above.call(data.get("shell"), ["lets", "blows", "gap", "open", "heals"]) or float(data["shell"]["lets"]) >= 1.0:
 		return "warden: aggro, forgets and shell"
+	var guns: Variant = data.get("guns")
+	if not guns is Dictionary or not guns.keys().all(func(id): return content["combat"]["weapons"].has(id) and above.call(guns[id], ["shots", "hurt"])):
+		return "warden.guns: shots and hurt of a weapon"
 	var rule: Variant = data.get("holes")
 	if not above.call(rule, ["every", "most", "stand", "level"]) or not int(rule["level"]) in [2, 3] or not rule.get("at") is Array or rule["at"].size() > 4 or not rule["at"].all(func(p): return p is Array and p.size() == 2 and absf(float(p[0])) < 11.0 and absf(float(p[1])) < 8.0):
 		return "warden.holes: every, most, stand, level and at"

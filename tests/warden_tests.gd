@@ -1,12 +1,13 @@
 extends "res://tests/squads_tests.gd"
 ## The Warden at the pass (owner, 2026-12-24: "a boss that is very hard to defeat early without good weapons and a team
 ## that unlocks a new city"). Simulation only; desktop / headless.
-##Desktop / headless.
+## Desktop / headless.
 const SaveLand = preload("res://scripts/core/session_save.gd")
 
 func _run() -> void:
 	_stands_there()
 	_shell()
+	_guns()
 	_whole_again()
 	_holes()
 	_squads_there()
@@ -51,6 +52,32 @@ func _shell() -> void:
 	check(before - boss.hp >= 100, "then every blow counts in full")
 	var t := wait_for(sim, 30.0, func(): return sim.warden.whole())
 	check(t > 10.0 and t < 14.0, "for %.0f seconds" % t)
+
+## "make guns work on the warden" (owner, 2026-12-24).
+func _guns() -> void:
+	var sim := town_of([])
+	at_the_pass(sim)
+	var boss = sim.warden.boss
+	var gun := func(kind: String, by: String) -> int:
+		steps(sim, 0.6)
+		var rule: Dictionary = sim.combat.cfg["weapons"][kind].duplicate()
+		rule["kind"] = kind
+		sim.hero.teleport(boss.position + Vector3(0, 0.8, -3.0))
+		var before: int = boss.hp
+		sim.combat._strike(sim.hero.position, Vector3(0, 0, 1), rule, 20, 6.0, boss, 1.0, {"type": by})
+		return before - boss.hp
+	for i in 5:
+		gun.call("rifle", "hero")
+	check(sim.warden.whole() and sim.warden.cracks == 2, "every second shot of a rifle cracks the shell (%d)" % sim.warden.cracks)
+	gun.call("rifle", "hero")
+	check(not sim.warden.whole(), "six break it")
+	var deep: int = gun.call("rifle", "hero")
+	var guard: int = gun.call("rifle", "guard")
+	check(deep == 32 and guard == 20, "then the hero's shots go deeper (%d), those of a Guard do not (%d)" % [deep, guard])
+	sim.warden._whole()
+	for i in 3:
+		gun.call("shotgun", "hero")
+	check(not sim.warden.whole() and gun.call("shotgun", "hero") > 40, "three of a shotgun break it, and it hits hard close by")
 
 func _whole_again() -> void:
 	var sim := town_of([])

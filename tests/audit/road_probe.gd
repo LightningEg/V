@@ -79,10 +79,17 @@ func _warden(weapon: String, asked: Dictionary) -> void:
 		var lost := 0
 		while t < 3000 and not sim.warden.is_open() and sim.hero.hp > 1:
 			var live: Array = sim.combat._enemies.filter(func(e): return e.is_alive() and e.position.distance_to(sim.hero.position) < 9.0)
+			var boss_at: Vector3 = (sim.warden.boss.position - sim.hero.position) * Vector3(1, 0, 1)
 			if live.is_empty():
 				sim.hero.direction = (at - sim.hero.position).normalized() * Vector3(1, 0, 1)
 			else:
-				steer(sim, live, float(sim.gear.weapon()["reach"]), "read")
+				var reach := minf(float(sim.gear.weapon()["reach"]), 5.5)
+				steer(sim, live, reach, "circle")
+				var round_it: Vector3 = sim.hero.direction
+				steer(sim, live, reach, "read")
+				# Whoever shoots goes near enough to hit him as long as nothing is about to land here.
+				if reach > 4.0 and sim.hero.direction == round_it and boss_at.length() > reach + 0.5:
+					sim.hero.direction = boss_at.normalized()
 			var before: int = sim.hero.hp
 			sim.step()
 			sim.drain_events()

@@ -15,7 +15,7 @@ static func model(world, id: int) -> Dictionary:
 		return out
 	if nest.has("pass"):
 		out["badge"] = "Boss"
-		out["lines"].append("Break its shell with heavy blows. Somebody on each hole keeps it shut")
+		out["lines"].append("Break its shell with heavy blows or shots. Somebody on each hole keeps it shut")
 		out["facts"] = [{"icon": "skull", "count": 4, "text": "", "tint": Color("#c0392b")}]
 		return out
 	out["badge"] = "%d infected" % sim.nests.alive(nest)

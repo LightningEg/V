@@ -353,7 +353,11 @@ func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, re
 			hit = maxi(1, int(float(amount) * clampf(1.25 - 0.6 * _gap(e.position, from) / reach, 0.45, 1.0)))
 		elif e != target and str(weapon["look"]) in ["slash", "smash", "thrust"]:
 			hit = maxi(1, roundi(float(amount) * cleave))
-		hit_enemy(e, hit, from, float(weapon["push"]), cracks, by)
+		var goes: bool = cracks
+		if e == sim.warden.boss and str(by.get("type", "")) == "hero":
+			hit = sim.warden.shot(str(weapon.get("kind", "")), hit)
+			goes = cracks or sim.warden.chipped(str(weapon.get("kind", "")))
+		hit_enemy(e, hit, from, float(weapon["push"]), goes, by)
 	return struck.size()
 
 ## `through`: fire and shells do not care for a shield. `by`: whoever did it, so that it can go for them.

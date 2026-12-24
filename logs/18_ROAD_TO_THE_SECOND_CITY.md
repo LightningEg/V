@@ -146,7 +146,7 @@ You will have more kinds of buildings than Engineers. That is the choice. The ga
 
 | Its trick | What it asks for |
 |---|---|
-| **A shell** lets one fifth of the damage through. Three heavy blows or cracking rounds break it for 12 s; then it grows again | **Weapons** |
+| **A shell** lets one fifth of the damage through. Three heavy blows, three shots of a shotgun or six of a rifle break it for 12 s; then it grows again | **Weapons** |
 | **Heals 15 health a second** while the shell is whole | Machete through the shell: 22 x 0.2 = 4 a second. The first weapon can never win |
 | **Two holes** left and right let out Runners and Stompers until somebody stands on them | **A team:** one squad on each side |
 | **Rings, a charge and hooks in turn** | **Moving well** (§3) |
@@ -156,7 +156,7 @@ You will have more kinds of buildings than Engineers. That is the choice. The ga
 
 **What you get:** the pass opens. Bosses of the waves still give no prizes (owner, 2026-12-23); only a boss at a pass opens something.
 
-**Tried with a bot that reads the warnings (100 health, 4 fights each):** machete alone 0 of 4; hammer alone 0 of 4; hammer III with skills, alone 1 of 4; hammer II with skills and 4 Guards 4 of 4 in 2 to 3 minutes; grenades and 6 Guards 2 of 4; shotgun or rifle II with skills and 6 Guards **0 of 4**. The hammer is the weapon for him; whether the guns should do better is open.
+**Tried with a bot that reads the warnings (100 health, 4 fights each):** machete alone 0 of 4; hammer alone 0 of 4; hammer III with skills, alone 1 of 4; hammer II with skills and 4 Guards 4 of 4 in 2 to 3 minutes; grenades and 6 Guards 2 of 4. **Guns work on him (owner, 2026-12-24):** the hero's shots crack the shell and go deeper while it is broken (`data/warden.json` `guns`). With skills and 4 Guards: rifle II 3 of 4 in about 2 minutes, shotgun II 4 of 4 in 2 to 4 minutes, long rifle II 3 of 4 in 1.5 minutes (before this change). A gun without a team never won (0 of 4 each, also mark III).
 
 **Done when:** the machete alone never wins; a bot with mark II and six Guards wins at least 7 of 10; without Guards at most 1 of 10.
 
