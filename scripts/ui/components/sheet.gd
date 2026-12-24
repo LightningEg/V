@@ -15,6 +15,9 @@ const TALL := ["skills"]
 var frame: PanelContainer
 var content: VBoxContainer
 var title: Label
+## The coloured head and its picture.
+var band: PanelContainer
+var badge: TextureRect
 var expand_button: Button
 var close_button: Button
 ## Room between the title and the buttons for what the open view counts (coins); cleared with every view.
@@ -42,7 +45,7 @@ var paused_hint := false
 var empty_hint: Label
 
 ## How much of the screen a sheet takes before it is pulled up.
-const HALF := 0.58
+const HALF := 0.62
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -60,24 +63,29 @@ func _ready() -> void:
 	add_child(frame)
 	# A frame that grew for a long text does not shrink by itself: measure again once the view settled.
 	frame.minimum_size_changed.connect(func(): _refit.call_deferred())
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color("#15231c")
-	skin.border_color = Color("#a9b895")
-	skin.set_border_width_all(0)
-	skin.set_corner_radius_all(18)
-	skin.set_content_margin_all(12.0)
-	frame.add_theme_stylebox_override("panel", skin)
+	frame.add_theme_stylebox_override("panel", Kit.plate(12, Kit.LIP, Kit.PAPER, 22))
 	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
 	frame.add_child(column)
+	# The head wears the colour and the picture of its button in the bottom bar, so it is clear where you are.
+	band = PanelContainer.new()
+	band.mouse_filter = Control.MOUSE_FILTER_STOP
+	band.gui_input.connect(_handle_input)
+	column.add_child(band)
 	var header := HBoxContainer.new()
-	column.add_child(header)
+	header.add_theme_constant_override("separation", 8)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.add_child(header)
+	badge = Kit.picture(header, Kit.texture("house"), 36)
 	title = Label.new()
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.mouse_filter = Control.MOUSE_FILTER_STOP
 	title.tooltip_text = "Drag up or down to resize"
 	title.gui_input.connect(_handle_input)
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color("#ffe1a0"))
+	title.clip_text = true
+	title.custom_minimum_size.x = 60
+	Kit.head(title, 26, Color.WHITE)
+	title.add_theme_constant_override("outline_size", 6)
 	header.add_child(title)
 	header_right = Kit.row(header, 6)
 	header_right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -85,11 +93,9 @@ func _ready() -> void:
 	expand_button.pressed.connect(func():
 		expanded = not expanded
 		_layout(true))
-	close_button = _header_button(header, "Close", "close")
-	close_button.pressed.connect(func(): dismissed.emit())
-	segments = HBoxContainer.new()
-	column.add_child(segments)
-	segments.hide()
+	close_button = Kit.close_button(header, func(): dismissed.emit())
+	segments = Kit.track(column)
+	(segments.get_parent() as Control).hide()
 	content = VBoxContainer.new()
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(content)
@@ -97,7 +103,7 @@ func _ready() -> void:
 	empty_hint.name = "EmptyHint"
 	empty_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	empty_hint.add_theme_font_size_override("font_size", 17)
-	empty_hint.add_theme_color_override("font_color", Color("#c9c5b2"))
+	empty_hint.add_theme_color_override("font_color", Kit.QUIET)
 	empty_hint.hide()
 	content.add_child(empty_hint)
 	frame.hide()
@@ -105,10 +111,10 @@ func _ready() -> void:
 func _header_button(header: Control, caption: String, picture: String) -> Button:
 	var button := Button.new()
 	button.tooltip_text = caption
-	button.icon = Kit.texture(picture)
+	Kit.set_icon(button, Kit.texture(picture), 24)
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.add_theme_constant_override("icon_max_width", 24)
-	button.custom_minimum_size = Vector2(56,48)
+	button.custom_minimum_size = Vector2(52,52)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.focus_mode = Control.FOCUS_NONE
 	header.add_child(button)
 	return button
@@ -129,9 +135,11 @@ func set_segments(labels: Array, selected: int) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.toggle_mode = true
 		button.button_pressed = index == selected
+		Kit.tab(button)
 		button.pressed.connect(func(): segment_selected.emit(index))
 		segments.add_child(button)
 	segments.visible = not labels.is_empty()
+	segments.get_parent().visible = segments.visible
 
 func show_view(key: String, margins: Vector4, bottom_inset: float) -> void:
 	var changed := key != active_view
@@ -154,6 +162,13 @@ func show_view(key: String, margins: Vector4, bottom_inset: float) -> void:
 		_animate_out()
 		return
 	title.text = str(TITLE.get(key, key.capitalize()))
+	var own: Array = Kit.SECTION.get(key, Kit.SECTION["facts"])
+	var skin := Kit.skin(own[0], (own[0] as Color).darkened(0.22), 16, 0, 5)
+	skin.border_width_bottom = 4
+	skin.content_margin_left = 10
+	band.add_theme_stylebox_override("panel", skin)
+	badge.texture = Kit.texture(own[1])
+	title.add_theme_color_override("font_outline_color", (own[0] as Color).darkened(0.4))
 	if not frame.visible:
 		frame.position.y = size.y
 	frame.show()
@@ -174,7 +189,7 @@ func _layout(animated: bool) -> void:
 		_motion.kill()
 	expand_button.visible = active_view not in TALL
 	expand_button.tooltip_text = "Collapse" if expanded else "Expand"
-	expand_button.icon = Kit.texture("shorter" if expanded else "taller")
+	Kit.set_icon(expand_button, Kit.texture("shorter" if expanded else "taller"), 24)
 	var top := _margins.y
 	var bottom := size.y - _margins.w - _bottom_inset
 	var height := bottom - top if expanded else minf(size.y * HALF, bottom - top)

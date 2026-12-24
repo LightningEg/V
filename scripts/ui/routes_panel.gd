@@ -18,7 +18,7 @@ const RoadCard = preload("res://scripts/ui/road_card.gd")
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StallView = preload("res://scripts/ui/neighbor_panel.gd")
 const FLOOR_STEP := 5
-const TRADER_ICON := "res://assets/ui/icons/roles/trader.svg"
+const TRADER_ICON := "res://assets/ui/icons/color/trader.svg"
 const WISHES := [["any","Any price"],["fair","Fair"],["good","Good only"]]
 signal command(cmd: Dictionary)
 signal show_trader(worker_id: int)
@@ -71,11 +71,12 @@ func _ready() -> void:
 	var col:=Kit.column(scroll,10)
 	header=Kit.row(col,8)
 	header.name="TradeHeader"
-	coins_label=Kit.coins(header,"0",Kit.COIN,22).get_child(1)
+	coins_label=Kit.coins(header,"0",Kit.COIN,24).get_child(1)
+	Kit.head(coins_label,24,Kit.COIN)
 	Kit.space(header)
 	crew_box=Kit.row(header,6)
 	crew_box.name="Crew"
-	Kit.amount(crew_box,Art.of(TRADER_ICON),"Traders",Kit.TEXT,16)
+	Kit.amount(crew_box,Art.of(TRADER_ICON),"Traders",Kit.TEXT,17,34)
 	crew_stepper=Stepper.new()
 	crew_box.add_child(crew_stepper)
 	crew_stepper.stepped.connect(func(d): _deal({"action":"crew","value":maxi(0,int(_view.get("traders",0))+d)}))
@@ -189,8 +190,8 @@ func _build_floors(ready: bool) -> void:
 		return
 	var card:=Kit.card(floors_box,6)
 	var top:=Kit.row(card,8)
-	Kit.picture(top,Kit.texture("house"),20,Kit.COIN)
-	Kit.label(top,"Keep in town",16)
+	Kit.picture(top,Kit.texture("house"),28)
+	Kit.title(top,"Keep in town",18)
 	Kit.space(top)
 	# One number for everything; a single good can still have its own.
 	var all:=int(_view["floor_all"])
@@ -213,12 +214,12 @@ func _build_floors(ready: bool) -> void:
 		b.name="Floor_"+good
 		b.mouse_filter=Control.MOUSE_FILTER_PASS
 		for look in ["normal","hover","pressed"]:
-			b.add_theme_stylebox_override(look,Kit.skin(Kit.INK if picked else Kit.CARD,Kit.PRIMARY if picked else Kit.CARD_EDGE,10,2 if picked else 1,4))
+			b.add_theme_stylebox_override(look,Kit.skin(Kit.PICKED,Kit.PICKED_EDGE,13,3,4) if picked else Kit.key(Kit.CARD,Kit.LIP,13,4))
 		var inside:=Kit.row(b,4)
 		inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		inside.alignment=BoxContainer.ALIGNMENT_CENTER
 		# Red: there is less than that now, so nobody takes any.
-		Kit.amount(inside,Kit.good_texture(good),str(int(row["floor"])),Kit.TEXT if int(row["have"])>int(row["floor"]) else Kit.WARN,16,22)
+		Kit.amount(inside,Kit.good_texture(good),str(int(row["floor"])),Kit.TEXT if int(row["have"])>int(row["floor"]) else Kit.WARN,16,26)
 		if picked:
 			_number(card,"Keep",Kit.good_texture(good),Kit.words(good),int(row["floor"]),func(value): _deal({"action":"floor","good":good,"value":value}),0)
 
@@ -269,14 +270,14 @@ func _good_row(row: Dictionary) -> void:
 	var box:=Kit.card(goods_box,6)
 	var frame: PanelContainer=box.get_parent()
 	frame.name="Good_"+good
-	frame.add_theme_stylebox_override("panel",Kit.skin(Kit.CARD if on.is_empty() else Kit.PICKED,Kit.CARD_EDGE if on.is_empty() else Kit.PICKED_EDGE,10,1,6))
+	frame.add_theme_stylebox_override("panel",Kit.skin(Kit.CARD if on.is_empty() else Kit.PICKED,Kit.CARD_EDGE if on.is_empty() else Kit.PICKED_EDGE,14,2,8))
 	var line:=Kit.row(box,8)
-	Kit.picture(line,Kit.good_texture(good),32)
+	Kit.picture(line,Kit.good_texture(good),40)
 	var words:=Kit.column(line,0)
 	words.alignment=BoxContainer.ALIGNMENT_CENTER
 	var name_line:=Kit.row(words,8)
-	Kit.label(name_line,Kit.words(good),16).name="Name"
-	Kit.amount(name_line,Kit.texture("package"),str(int(row["have"])),Kit.TEXT if int(row["have"])>0 else Kit.QUIET,16,16,Kit.QUIET).name="Have"
+	Kit.label(name_line,Kit.words(good),17).name="Name"
+	Kit.amount(name_line,Kit.texture("package"),str(int(row["have"])),Kit.TEXT if int(row["have"])>0 else Kit.QUIET,16,22).name="Have"
 	if not on.is_empty():
 		var state:=Kit.label(words,str(on["state"]),15,Kit.QUIET)
 		state.name="State"
@@ -306,8 +307,8 @@ func _side_button(line: Control,good: String,side: String,row: Dictionary) -> vo
 	price.alignment=BoxContainer.ALIGNMENT_CENTER
 	var tint:=StallView.deal(str(row["deal"]),side=="sell")
 	if on: # on gold
-		tint={Kit.GOOD:Color("#0d5a33"),Kit.WARN:Color("#8f2d10")}.get(tint,Kit.INK)
-	Kit.picture(price,Kit.texture("coins"),16,Kit.INK if on else Kit.COIN)
+		tint={Kit.GOOD:Color("#0b4a2a"),Kit.WARN:Color("#7d2108")}.get(tint,Kit.INK)
+	Kit.picture(price,Kit.texture("coins"),20)
 	Kit.label(price,str(int(row["price"]))+price_mark(str(row["deal"])),16,tint)
 	var fit:=func(): b.custom_minimum_size=Vector2(maxf(94,inside.get_combined_minimum_size().x+12),maxf(48,inside.get_combined_minimum_size().y+6))
 	inside.minimum_size_changed.connect(fit)
@@ -327,8 +328,8 @@ func _wish_line(box: Control,good: String,side: String,row: Dictionary) -> void:
 		b.name="Wish_"+str(wish[0])
 		b.mouse_filter=Control.MOUSE_FILTER_PASS
 		for look in ["normal","hover","pressed"]:
-			b.add_theme_stylebox_override(look,Kit.skin(Kit.INK if picked else Kit.CARD,Kit.PRIMARY if picked else Kit.CARD_EDGE,10,2 if picked else 1,6))
-		b.add_theme_color_override("font_color",Kit.TITLE if picked else Kit.QUIET)
+			b.add_theme_stylebox_override(look,Kit.skin(Color("#ffe7a6"),Kit.PRIMARY_LIP,13,3,6) if picked else Kit.key(Kit.CARD,Kit.LIP,13,6))
+		b.add_theme_color_override("font_color",Kit.INK if picked else Kit.QUIET)
 	if side=="sell":
 		return
 	var more:=Kit.button(line,"",func():
@@ -345,7 +346,7 @@ func _wish_line(box: Control,good: String,side: String,row: Dictionary) -> void:
 func _number(box: Control,title: String,art: Texture2D,words: String,at: int,change: Callable,least: int) -> void:
 	var line:=Kit.row(box,6)
 	line.name=title
-	Kit.picture(line,art,22)
+	Kit.picture(line,art,26)
 	Kit.label(line,words,16)
 	Kit.space(line)
 	var stepper=Stepper.new()
@@ -373,11 +374,11 @@ func _build_people(sim,road: Array) -> void:
 		b.mouse_filter=Control.MOUSE_FILTER_PASS
 		var inside:=Kit.row(b,6)
 		inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,8)
-		Kit.picture(inside,Art.of(TRADER_ICON),20)
+		Kit.picture(inside,Art.of(TRADER_ICON),28)
 		Kit.label(inside,"%s %s" % [_who(sim,id),row[1]],16).name="Doing"
 		if int(row[3])>0:
 			Kit.space(inside)
-			Kit.amount(inside,Kit.good_texture(str(row[2])),str(int(row[3])),Kit.TEXT,16,20)
+			Kit.amount(inside,Kit.good_texture(str(row[2])),str(int(row[3])),Kit.TEXT,16,24)
 		var fit:=func(): b.custom_minimum_size=Vector2(maxf(228,inside.get_combined_minimum_size().x+16),48)
 		inside.minimum_size_changed.connect(fit)
 		fit.call()
@@ -390,23 +391,24 @@ func _build_roads(ways: Array) -> void:
 		var frame: PanelContainer=box.get_parent()
 		frame.name="Road_"+id
 		if row["closed"]:
-			frame.add_theme_stylebox_override("panel",Kit.skin(Color("#4a2620"),Kit.WARN,10,1,6))
+			frame.add_theme_stylebox_override("panel",Kit.skin(Color("#ffe1d6"),Kit.BAD_FILL,14,2,8))
 		var line:=Kit.row(box,6)
 		var words:=Kit.column(line,0)
 		words.alignment=BoxContainer.ALIGNMENT_CENTER
-		Kit.label(words,str(row["name"]),16)
+		Kit.title(words,str(row["name"]),18)
 		var facts:=Kit.row(words,3)
 		for i in int(row["danger"]):
-			Kit.picture(facts,Kit.texture("skull"),15,RoadCard.SKULL)
+			Kit.picture(facts,Kit.texture("skull"),20)
 		if float(row["pay"])>1.0:
 			Kit.space(facts).custom_minimum_size.x=4
 			facts.get_child(-1).size_flags_horizontal=Control.SIZE_FILL
 			Kit.coins(facts,"×%s" % str(row["pay"]),Kit.COIN,15)
 		if row["closed"]:
-			Kit.amount(line,Kit.texture("swords"),str(int(row["raiders"])),Kit.WARN,17,20,Kit.WARN).name="Raiders"
+			Kit.amount(line,Kit.texture("swords"),str(int(row["raiders"])),Kit.WARN,17,26).name="Raiders"
 			for good in row["loot"]:
 				Kit.amount(line,Kit.good_texture(good),str(int(row["loot"][good])),Kit.TEXT,16,20)
-		Kit.picture(line,Kit.texture("shield"),22,[Kit.WARN,Kit.COIN,Kit.GOOD][int(row["kept"])])
+		# How well it is kept: the shield is pale without anybody, a word says the rest.
+		Kit.picture(line,Kit.texture("shield"),30).modulate.a=[0.45,0.8,1.0][int(row["kept"])]
 		var stepper=Stepper.new()
 		stepper.name="Guards"
 		line.add_child(stepper)
@@ -435,7 +437,7 @@ func _build_orders(sim,orders: Dictionary) -> void:
 		var card:=Kit.card(orders_box,6)
 		card.name="Card_"+str(id)
 		var top:=Kit.row(card,8)
-		Kit.label(top,"%s wants" % sim.neighbors.stop_name(id) if not orders[id].is_empty() else sim.neighbors.stop_name(id),18,Kit.TITLE).name="VillageName"
+		Kit.title(top,"%s wants" % sim.neighbors.stop_name(id) if not orders[id].is_empty() else sim.neighbors.stop_name(id),20,Kit.TITLE).name="VillageName"
 		Kit.space(top)
 		Kit.hearts(top,sim.neighbors.friend_level(id)+1)
 		# Friends fight for you: the reason to trade when a wave is coming.
@@ -479,7 +481,7 @@ static func order_choice(parent: Control,sim,view: Dictionary,pick: Callable) ->
 		b.custom_minimum_size.y=54
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		for state in ["normal","hover","pressed","disabled"]:
-			b.add_theme_stylebox_override(state,Kit.skin(Kit.PICKED if chosen else Kit.CARD,Kit.PRIMARY if chosen else Kit.CARD_EDGE,10,3 if chosen else 1,8))
+			b.add_theme_stylebox_override(state,Kit.skin(Kit.PICKED,Kit.PICKED_EDGE,14,3,8) if chosen else Kit.key(Kit.CARD,Kit.LIP,14,8))
 		b.disabled=chosen
 		if not chosen:
 			b.pressed.connect(pick)
@@ -506,10 +508,10 @@ static func order_row(parent: Control,offered: Dictionary) -> HBoxContainer:
 		bar.show_percentage=false
 		bar.max_value=need
 		bar.value=done
-		bar.custom_minimum_size.y=4
+		bar.custom_minimum_size.y=8
 		bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		bar.add_theme_stylebox_override("background",Kit.skin(Kit.INK,Kit.INK,2,0,0))
-		bar.add_theme_stylebox_override("fill",Kit.skin(Kit.GOOD if done>=need else Kit.COIN,Kit.COIN,2,0,0))
+		bar.add_theme_stylebox_override("background",Kit.skin(Kit.WELL,Kit.WELL,4,0,0))
+		bar.add_theme_stylebox_override("fill",Kit.skin(Kit.FINE_FILL if done>=need else Kit.WARN_FILL,Kit.COIN,4,0,0))
 		box.add_child(bar)
 		Kit.label(box,Kit.words(str(row["good"])),15,Kit.QUIET).name="Name"
 	Kit.label(line,"→",20,Kit.QUIET)
@@ -519,7 +521,7 @@ static func order_row(parent: Control,offered: Dictionary) -> HBoxContainer:
 ## What happens for an accepted order now; when something is in the way, the button that fixes it.
 func _order_status(line: Control,sim,view: Dictionary) -> void:
 	var state: Dictionary=view["status"]
-	var trader_icon: Texture2D=Art.of("res://assets/ui/icons/roles/trader.svg")
+	var trader_icon: Texture2D=Art.of("res://assets/ui/icons/color/trader.svg")
 	var words:=""
 	var art: Texture2D=Kit.texture("hourglass")
 	var fix:=func(caption: String,action: Callable,picture: Texture2D):
@@ -553,7 +555,7 @@ func _order_status(line: Control,sim,view: Dictionary) -> void:
 			return
 		_:
 			words="Making it"
-	var shown:=Kit.amount(line,art,words,Kit.TEXT,16,24)
+	var shown:=Kit.amount(line,art,words,Kit.TEXT,16,28)
 	shown.name="OrderStatus"
 	shown.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	if str(state["kind"])=="limit":

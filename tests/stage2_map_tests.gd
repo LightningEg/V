@@ -92,7 +92,10 @@ func _screen_budget(world: World, label: String) -> void:
 	var home: Array = []
 	visible_texts(world.hud.menu, home)
 	world.hud.close_menu()
-	check(home == ["Settings", "Help", "Start over"], "%s: Home is Settings · Help · Start over (%s)" % [label, " · ".join(home)])
+	# Owner, 2026-12-24 ("very hard to navigate"): the menu is the one place with a picture button to everything that
+	# has no button in the bottom bar; Trips joins once there is somebody to send, More when it holds something.
+	home = home.filter(func(t): return t != "" and not t in ["Menu", "Trips", "More"])
+	check(home == ["Map", "Gear", "Storage", "Help", "Settings", "Start over"], "%s: Home is Map · Gear · Storage · Help · Settings · Start over (%s)" % [label, " · ".join(home)])
 	var everywhere: Array = _all_menu_buttons(world)
 	visible_texts(world.hud.tabs, everywhere)
 	var banned := everywhere.filter(func(t): return t in ["Market", "Army", "Explore", "Chains", "Guards", "Risk", "Valley"])
@@ -110,7 +113,7 @@ func _screens() -> void:
 	# opened paused showed "Stranded survivor" over the world and the Map on Relaxed.
 	var captions := world.risk_markers.map(func(m): return m.get_node_or_null("Caption")).filter(func(c): return c != null and c.visible)
 	check(world.risk_markers.size() > 0 and captions.is_empty(), "Relaxed: no find caption shows over the world before the first tick (%d shown)" % captions.size())
-	check(not world.hud.tab_buttons.has("valley") and world.hud.tab_buttons["skills"].text == "Skills" and world.hud.tab_buttons["facts"].text == "Town", "the mini map opens the Map; the bar has Skills and Town")
+	check(not world.hud.tab_buttons.has("valley") and world.hud.tab_buttons["skills"].tooltip_text == "Skills" and world.hud.tab_buttons["facts"].tooltip_text == "Town" and world.hud.tab_buttons.values().all(func(b): return b.text == "" and b.icon != null), "the mini map opens the Map; the bar has Skills and Town, as pictures")
 	await _screen_budget(world, "fresh Relaxed")
 	# Every selection kind renders as the one Card screen.
 	world.inventory.receive_worker("wood", 20)

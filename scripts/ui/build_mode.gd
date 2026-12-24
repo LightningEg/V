@@ -41,13 +41,7 @@ var _cost_key := ""
 func _ready() -> void:
 	layer = 4
 	panel = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.09, 0.14, 0.12, 0.95)
-	style.border_color = Color("#a9b895")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	style.set_content_margin_all(10)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", Kit.plate(12, Kit.LIP, Kit.PAPER, 22))
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -63,16 +57,17 @@ func _ready() -> void:
 	side_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	side_bar.hide()
 	var head := Kit.row(column, 10)
-	title = _label(head, "", 19)
+	title = _label(head, "", 22)
+	Kit.head(title, 22)
 	Kit.space(head)
 	cost_row = Kit.row(head, 8)
 	cost_row.name = "Cost"
 	purpose = _label(column, "", 15)
 	purpose.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	purpose.add_theme_color_override("font_color", Color("#c9d3c4"))
+	purpose.add_theme_color_override("font_color", Kit.QUIET)
 	trip_row = Kit.row(column, 6)
 	trip_row.name = "Trip"
-	Kit.picture(trip_row, Kit.texture("footprints"), 18, Kit.QUIET)
+	Kit.picture(trip_row, Kit.texture("footprints"), 24)
 	trip = _label(trip_row, "", 15)
 	trip_row.hide()
 	info = _label(column, "", 15)
@@ -87,12 +82,16 @@ func _ready() -> void:
 		var b := Kit.button(row, "" if one[1] != "nearest" else str(one[2]), func(): command.emit(one[1]), false, Kit.texture(one[0]), 56)
 		b.name = str(one[1]).capitalize()
 		b.tooltip_text = one[2]
-		b.custom_minimum_size.y = 52
+		b.custom_minimum_size.y = 58
+		if one[1] == "cancel":
+			Kit.painted(b, Color("#e65a47"), Color("#a83526"), Color.WHITE)
+			Kit.set_icon(b, b.icon, 28, Kit.PALE)
 		if one[1] == "rotate":
 			rotate_button = b
 	place_button = Kit.button(row, "Place", func(): command.emit("place"), true, Kit.texture("check"))
 	place_button.name = "Place"
-	place_button.custom_minimum_size.y = 52
+	place_button.custom_minimum_size.y = 58
+	place_button.add_theme_font_size_override("font_size", 20)
 	place_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.visible = false
 	get_viewport().size_changed.connect(_apply_safe_area)
@@ -102,7 +101,7 @@ func _label(parent: Control, text: String, size: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", Color("#e7e7db"))
+	label.add_theme_color_override("font_color", Kit.TEXT)
 	parent.add_child(label)
 	return label
 
@@ -116,12 +115,12 @@ func show_state(name_text: String, cost: Dictionary, have: Dictionary, can_rotat
 		Kit.clear(cost_row)
 		for good in cost:
 			var enough: bool = int(have.get(good, 0)) >= int(cost[good])
-			Kit.amount(cost_row, Kit.good_texture(good), "%d %s" % [int(cost[good]), str(good).replace("_", " ")], Kit.TEXT if enough else Kit.WARN, 15, 20)
+			Kit.amount(cost_row, Kit.good_texture(good), "%d %s" % [int(cost[good]), str(good).replace("_", " ")], Kit.TEXT if enough else Kit.WARN, 15, 26)
 	purpose.text = purpose_text
 	purpose.visible = purpose_text != "" and placed == 0
 	info.text = ("" if funded else "Goods are missing: it waits in line until they are here") if valid else reason
 	info.visible = info.text != ""
-	info.add_theme_color_override("font_color", Kit.COIN if valid else Color("#f0b49a"))
+	info.add_theme_color_override("font_color", Kit.COIN if valid else Kit.BAD)
 	place_button.text = "Place" if funded else "Build later"
 	place_button.disabled = not valid
 	rotate_button.visible = can_rotate
@@ -146,9 +145,9 @@ func show_trip(current: Dictionary, better: Dictionary, compared: bool) -> void:
 	trip.text = "%d s walk" % roundi(seconds) if is_finite(seconds) else "No route"
 	var tint := Kit.QUIET
 	if not is_finite(seconds) or (compared and difference > 8.0):
-		tint = Color("#ef8f78")
+		tint = Kit.BAD
 	elif compared:
-		tint = Color("#8baf83") if difference <= 2.0 else Color("#f0c776")
+		tint = Kit.GOOD if difference <= 2.0 else Kit.WARN
 	trip.add_theme_color_override("font_color", tint)
 
 func hide_bar() -> void:

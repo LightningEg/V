@@ -1,5 +1,6 @@
 extends HBoxContainer
 ## U1 stepper: [−] value [+]. A view only: it emits `stepped(+1|-1)`; the owner sends the command.
+const Kit = preload("res://scripts/ui/kit.gd")
 signal stepped(delta: int)
 var minus: Button
 var plus: Button
@@ -12,7 +13,7 @@ func _init() -> void:
 	value_label.custom_minimum_size = Vector2(56, 0)
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	value_label.add_theme_font_size_override("font_size", 17)
+	value_label.add_theme_font_size_override("font_size", 20)
 	value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(value_label)
 	plus = _button("+", 1)
@@ -22,7 +23,7 @@ func _button(caption: String, delta: int) -> Button:
 	b.text = caption
 	b.custom_minimum_size = Vector2(56, 48)
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 20)
+	Kit.head(b, 24)
 	b.pressed.connect(func(): stepped.emit(delta))
 	add_child(b)
 	return b

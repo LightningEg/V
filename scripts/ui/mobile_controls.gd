@@ -52,32 +52,34 @@ func _ready() -> void:
 func _button(caption: String, action: String, art: String="") -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(120,54)
+	button.custom_minimum_size = Vector2(120,60)
 	if art!="":
-		button.icon=Kit.texture(art)
-		button.add_theme_constant_override("icon_max_width",22)
+		Kit.set_icon(button,Kit.texture(art),30)
 	button.clip_text=true
 	button.add_theme_font_size_override("font_size",18)
 	button.focus_mode = Control.FOCUS_NONE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.13,0.22,0.17,0.94)
-	style.border_color = Color("#a9b895")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(14)
-	style.content_margin_left=12
-	style.content_margin_right=12
-	button.add_theme_stylebox_override("normal",style)
-	var pressed := style.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color("#687d4d")
-	button.add_theme_stylebox_override("pressed",pressed)
+	# What this place is for is gold like every main button; what else you may do here is light.
+	if action in ["","manage","site","deposit"]:
+		Kit.painted(button,Kit.PRIMARY,Kit.PRIMARY_LIP,Kit.INK)
+	else:
+		Kit.painted(button,Kit.CARD,Kit.LIP,Kit.TEXT)
 	_buttons.add_child(button)
 	if not action.is_empty():
 		button.pressed.connect(func(): command.emit(action))
 	return button
 
+## An open page of the menu reaches down to these buttons: they give way.
+var covered := false
+func buttons_top() -> float:
+	var top := INF
+	for b in _buttons.get_children():
+		if b.visible:
+			top = minf(top, b.global_position.y)
+	return top
+
 func refresh(safe: bool, blocked: bool, site: String="", walking: bool=false, fetch: bool=false, deposit: bool=false, supplies: bool=false, order: bool=false) -> void:
 	joystick.set_enabled(not blocked)
-	_buttons.visible = not blocked
+	_buttons.visible = not blocked and not covered
 	if blocked:
 		_touches.clear()
 	# No button walks the hero to a place (owner, 2026-12-17); a walk that runs can be stopped.
@@ -105,15 +107,15 @@ func show_full(full: bool) -> void:
 	if full == (deposit_button.text == "Full"):
 		return
 	deposit_button.text = "Full" if full else "Store"
-	for part in ["font_color", "font_pressed_color", "font_hover_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
-		if full:
-			deposit_button.add_theme_color_override(part, Kit.WARN)
-		else:
-			deposit_button.remove_theme_color_override(part)
+	for part in ["font_color", "font_pressed_color", "font_hover_color"]:
+		deposit_button.add_theme_color_override(part, Kit.BAD if full else Kit.INK)
 
 func show_context(action: String, caption: String, art: String = "", available: bool = true) -> void:
 	return_button.show()
-	return_button.icon = Kit.texture(art) if art != "" else null
+	if art != "":
+		Kit.set_icon(return_button, Kit.texture(art), 30)
+	else:
+		return_button.icon = null
 	return_button.text = caption
 	return_button.disabled = not available
 	_context_action = action
@@ -134,7 +136,7 @@ func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	_buttons.offset_left=-120-m.z
 	_buttons.offset_right=-m.z
-	_buttons.offset_top=-240-m.w-_navigation_inset
+	_buttons.offset_top=-270-m.w-_navigation_inset
 	_buttons.offset_bottom=-m.w-_navigation_inset
 
 # Explicit touch dispatch lets a second finger press a button while the

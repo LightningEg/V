@@ -36,7 +36,7 @@ func model(world, id: String, armed: bool) -> Dictionary:
 	var site = sim.sites.get(id)
 	if site == null:
 		return {}
-	var out := {"title": BuildingInfo.name_of(world.config["content"], str(site.kind)), "facts": [], "lines": [], "chips": [], "steppers": [], "buttons": [],
+	var out := {"title": BuildingInfo.name_of(world.config["content"], str(site.kind)), "about": BuildingInfo.about(world.config["content"], str(site.kind)), "look": "building:" + str(site.kind), "facts": [], "lines": [], "chips": [], "steppers": [], "buttons": [],
 		"bars": [{"label": "Built", "value": site.percent(), "max": 100, "text": "%d%%" % site.percent()}]}
 	for item in world.settlement.sites:
 		if item["id"] == id and item.get("upgrade", false):

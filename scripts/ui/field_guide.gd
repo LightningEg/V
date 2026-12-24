@@ -1,8 +1,17 @@
 extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
+const TouchSizes=preload("res://scripts/ui/touch_sizes.gd")
 const Teaching=preload("res://scripts/ui/ui_teaching.gd")
+const LookUp=preload("res://scripts/ui/look_up.gd")
 signal command(action: String,target: String)
+## The pages about every building and good, over the topics; `trail` is the way back.
+var look: LookUp
+var trail: Array=[]
+var back_button: Button
+var picture: TextureRect
+var home_scroll: ScrollContainer
+var look_scroll: ScrollContainer
 var panel: PanelContainer
 var title: Label
 var subtitle: Label
@@ -15,110 +24,156 @@ var start_button: Button
 var first_launch:=false
 ## Everyone who may come, with a face and one line each; filled at the first opening.
 var enemies: VBoxContainer
+## One topic open at a time: a page of pictures to pick from, not a wall of words (owner, 2026-12-24).
+var topics: Dictionary = {} # caption -> {button, body}
+## [caption, picture, [[picture, line]...]]
+const TOPICS := [
+	["Getting goods","wood",[["axe","Walk up to trees, scrap or bushes"],["package","Store it at HQ, a Warehouse or Drop point"],["tools","Tools and Skills make you faster"]]],
+	["Making things","cog",[["build","Build a machine"],["hauler","Haulers bring what it needs"],["maker","Makers make it faster"]]],
+	["People","people",[["bed","Everybody needs a bed"],["food","Hiring takes food"],["target","Balance for me gives out the jobs"]]],
+	["Your gear","backpack",[["sword","Tap the row above the bottom bar"],["wrench","Repair what is worn"]]],
+	["Trade","trade",[["flag","Build a Trading post"],["coins","Pick what to sell and buy"],["handshake","Big orders bring coins and friends"]]],
+	["Skills","skills",[["star","Learn with goods and coins"],["lock","Some open new things to make"]]],
+	["Land and map","map",[["map","Tap the small map"],["flag","Tap land next to yours to claim it"],["skull","More skulls, more danger"]]],
+	["Attacks","swords",[["shield","A Guard or a tower stops small groups"],["skull","More land draws more attackers"],["coins","Tap the skull: pay them off or hire help"],["brick-wall","Walls hold them, towers shoot"],["sword","You swing by yourself: step in, hit, step back"],["heart","You heal on your own land"]]],
+]
 func _ready() -> void:
 	layer=8
 	var shade:=ColorRect.new()
-	shade.color=Color(0.035,0.065,0.052,0.86)
+	shade.color=Color(0.05,0.12,0.11,0.8)
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.name="Backdrop"
 	panel=PanelContainer.new()
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var skin:=StyleBoxFlat.new()
-	skin.bg_color=Color("#172921")
-	skin.border_color=Color("#9aaa8f")
-	skin.set_border_width_all(1)
-	skin.set_corner_radius_all(15)
-	skin.content_margin_left=16
-	skin.content_margin_right=16
-	skin.content_margin_top=12
-	skin.content_margin_bottom=12
-	panel.add_theme_stylebox_override("panel",skin)
+	panel.add_theme_stylebox_override("panel",Kit.plate(14,Kit.LIP,Kit.PAPER,24))
+	var all:=Kit.column(panel,10)
+	var head:=Kit.row(all,10)
+	back_button=Kit.button(head,"◂",back,false,null,52)
+	back_button.name="Back"
+	back_button.add_theme_font_size_override("font_size",24)
+	picture=Kit.picture(head,Kit.texture("circle-help"),44)
+	title=Kit.title(head,"Help",26,Kit.TITLE,true)
+	Kit.close_button(head,func():command.emit("close",""))
+	subtitle=Kit.label(all,"",16,Kit.QUIET,true)
 	var scroll:=ScrollContainer.new()
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(scroll)
-	var col:=VBoxContainer.new()
-	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation",8)
-	scroll.add_child(col)
-	title=_label(col,"BUILD. DELEGATE. EXPAND.",26,Color("#f1e4c8"))
-	subtitle=_label(col,"A small settlement. A large set of choices.",16)
-	start_button=_button(col,"Enter outpost",func():command.emit("close",""))
-	next_action=_label(col,"",18,Color("#e9ce98"))
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	all.add_child(scroll)
+	home_scroll=scroll
+	look_scroll=ScrollContainer.new()
+	look_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	look_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	all.add_child(look_scroll)
+	look=LookUp.new()
+	look.name="LookUp"
+	look.turned.connect(turn_to)
+	look.build.connect(func(kind: String):command.emit("build",kind))
+	look_scroll.add_child(look)
+	var col:=Kit.column(scroll,8)
+	Kit.title(col,"What does it do? How do I make it?",19,Kit.TITLE,true)
+	var doors:=Kit.row(col,8)
+	for door in [["buildings","house"],["goods","bricks"]]:
+		var page:=str(door[0])
+		var b:=Kit.button(doors,LookUp.LISTS[page],func():turn_to(page,""),true,Kit.texture(door[1]))
+		Kit.set_icon(b,b.icon,36)
+		b.name="Door_"+page
+		b.custom_minimum_size.y=66
+		b.add_theme_font_size_override("font_size",18)
+	next_action=Kit.label(col,"",18,Kit.WARN,true)
 	# Stage 2 (one map): the valley map opens from the mini map; the guide has no second map.
-	context=_label(col,"",15,Color("#b7c9ac"))
+	context=Kit.label(col,"",16,Kit.QUIET,true)
+	context.hide()
 	# The checklist and the next step belong to the guided start; free play has none.
-	guided=Kit.column(col,8)
-	guided.add_child(HSeparator.new())
-	_label(guided,"FIRST STEPS",19,Color("#dec18a"))
-	progress=_label(guided,"",16)
-	col.add_child(HSeparator.new())
-	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
-	_label(col,"Walk to trees, scrap or bushes: you gather by yourself. Store goods at HQ, a Warehouse or a Drop point; a Drop point's cart takes the goods on. You start slow; tools and Skills make you faster.",16)
-	_label(col,"Build shows what goes in, what comes out and the price. Buildings that bring in wood, scrap, food, water, stone or flax run on their own. Most others need a Maker, or you, until level 2. What they make goes into storage by itself; Haulers bring what they need.",16)
-	_label(col,"The row above the bottom bar is what you have: weapons, armour, shoes, backpack, storage. Tap one to use or open it. On a workplace, Keep under More is the amount at which it rests.",16)
-	_label(col,"People → Hire takes 4 food and a free bed; the button says what is missing. Balance for me gives everybody a job once, Auto jobs keeps doing it.",16)
-	_label(col,"Build a Trading post: it finds a village. Then open Trade and tap what to sell and what to buy. Your people do the walking. At a village you can also trade from your bag.",16)
-	_label(col,"Villages ask for a big order. Accept it and your people bring it. You get coins and friendship. Orders never run out.",16)
-	_label(col,"Skills are bought with goods; coins can pay for half. Higher levels need goods from longer chains, and some skills open new things to make.",16)
-	col.add_child(HSeparator.new())
-	_label(col,"ATTACKS",19,Color("#dec18a"))
-	_picture_line(col,"users","Now and then one to five drop by. One Guard or one tower is enough.")
-	_picture_line(col,"skull","The more land you own, the more of them come. New land draws them most. The big wave comes unannounced: look at the Map. Every second one has a boss.")
-	_picture_line(col,"coins","No wish to fight? Tap the skull: pay them off, hire fighters or buy ammo.")
-	_picture_line(col,"handshake","A Friendly village sends a fighter to every wave, a Trusted one two.")
-	_picture_line(col,"brick-wall","Walls hold them, gates let only your people through, towers shoot. Claim land and that side moves out with it.")
-	_picture_line(col,"sword","You swing by yourself when something is in reach: step in, hit, step back. Tap another weapon above the bottom bar to change. Goods repair what is worn.")
-	_picture_line(col,"heart","Outside your land people and guards can die. Inside it everybody heals. If you fall, you wake up at HQ.")
-	enemies=Kit.column(col,8)
+	guided=Kit.card(col,6)
+	Kit.title(guided,"First steps",20)
+	progress=Kit.label(guided,"",16,Kit.TEXT,true)
+	for topic in TOPICS:
+		_topic(col,topic)
+	enemies=Kit.column(topics["Attacks"]["body"],8)
 	enemies.name="Enemies"
-	_label(col,"The game is saved on this phone. Nothing happens while it is closed.",15)
-	_button(col,"Close",func():command.emit("close",""))
+	Kit.label(col,"Saved on this phone. Nothing happens while it is closed.",15,Kit.QUIET,true)
+	start_button=Kit.button(all,"Back to the game",func():command.emit("close",""),true)
+	start_button.custom_minimum_size.y=60
+	start_button.add_theme_font_size_override("font_size",20)
 	get_viewport().size_changed.connect(_safe)
 	_safe()
 	hide()
-func _label(parent: Control,value: String,sz: int,color: Color=Color("#e4e8d9")) -> Label:
-	var l:=Label.new()
-	l.text=value
-	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size",sz)
-	l.add_theme_color_override("font_color",color)
-	parent.add_child(l)
-	return l
+func _topic(parent: Control,topic: Array) -> void:
+	var caption:=str(topic[0])
+	var b:=Kit.button(parent,caption,func():_open(caption),false,Kit.texture(topic[1]))
+	Kit.set_icon(b,b.icon,36)
+	Kit.picks(b)
+	b.name="Topic_"+caption.replace(" ","_")
+	b.toggle_mode=true
+	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size.y=58
+	b.add_theme_font_size_override("font_size",18)
+	b.add_theme_constant_override("h_separation",12)
+	b.mouse_filter=Control.MOUSE_FILTER_PASS
+	var body:=Kit.card(parent,10)
+	for line in topic[2]:
+		_picture_line(body,line[0],line[1])
+	body.get_parent().hide()
+	topics[caption]={"button":b,"body":body}
+## The page of one building or good, or a list of them.
+func turn_to(what: String,id: String) -> void:
+	if trail.is_empty() or trail[-1]!=[what,id]:
+		trail.append([what,id])
+	_show_trail()
+func back() -> void:
+	trail.pop_back()
+	_show_trail()
+func _show_trail() -> void:
+	var inside:=not trail.is_empty()
+	back_button.visible=inside
+	picture.visible=not inside
+	home_scroll.visible=not inside
+	look_scroll.visible=inside
+	subtitle.visible=not inside
+	if not inside:
+		title.text="Help"
+		return
+	var page: Array=trail[-1]
+	title.text=look.caption(page[0],page[1])
+	look.show_page(page[0],page[1])
+	TouchSizes.apply(look,look.world.text_scale())
+	look_scroll.scroll_vertical=0
+## A tap on the open one closes it.
+func _open(caption: String) -> void:
+	for id in topics:
+		var on: bool=id==caption and not topics[id]["body"].get_parent().visible
+		topics[id]["body"].get_parent().visible=on
+		topics[id]["button"].set_pressed_no_signal(on)
 ## A picture and one line beside it.
 func _picture_line(parent: Control,art: String,value: String) -> void:
 	var row:=Kit.row(parent,10)
-	Kit.picture(row,Kit.texture(art),24,Color("#dfc18e"))
-	Kit.label(row,value,16,Color("#e4e8d9"),true)
+	Kit.picture(row,Kit.texture(art),34)
+	Kit.label(row,value,16,Kit.TEXT,true)
 func _fill_enemies(all: Dictionary) -> void:
 	for kind in all:
 		var row:=Kit.row(enemies,10)
-		Kit.picture(row,Kit.enemy_texture(kind),40)
+		Kit.picture(row,Kit.enemy_texture(kind),46)
 		var words:=Kit.column(row,0)
-		Kit.label(words,str(all[kind]["name"])+(" · boss" if all[kind].get("boss",false) else ""),17,Color("#f1e4c8"))
-		Kit.label(words,str(all[kind].get("text","")),15,Color("#b7c9ac"),true)
-func _button(parent: Control,value: String,cb: Callable) -> Button:
-	var b:=Button.new()
-	b.text=value
-	b.clip_text=true
-	b.custom_minimum_size.y=48
-	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	b.focus_mode=Control.FOCUS_NONE
-	b.pressed.connect(cb)
-	parent.add_child(b)
-	return b
+		Kit.label(words,str(all[kind]["name"])+(" · boss" if all[kind].get("boss",false) else ""),17,Kit.TITLE)
+		Kit.label(words,str(all[kind].get("text","")),15,Kit.QUIET,true)
 func open(world,intro: bool=false) -> void:
 	first_launch=intro
+	look.world=world
+	look.content=world.config["content"]
+	trail.clear()
+	_show_trail()
 	title.text="Build. Delegate. Expand." if intro else "Help"
 	subtitle.text="Build a self-sustaining outpost, at your own pace." if intro else "The game is paused while you read."
 	start_button.text="Enter outpost" if intro else "Back to the game"
+	_open("") # all closed
 	if enemies.get_child_count()==0:
 		_fill_enemies(world.config["content"]["combat"]["enemies"])
 	refresh(world)
 	show()
 func refresh(world) -> void:
-	guided.visible=not world.free_play
+	guided.get_parent().visible=not world.free_play
 	next_action.visible=not world.free_play
 	var stock: Dictionary=world.inventory.deposited_snapshot()
 	var goals: Dictionary=world.config["objectives"]["first_deposit"]
@@ -159,7 +214,6 @@ func refresh(world) -> void:
 		recommended="" if world.in_safe_zone() else "hq"
 	else:
 		next_action.text="NEXT · Specialize, automate or explore at your own pace"
-	context.text="Tap the small map to see the valley: your land, what you can claim, villages and nests. Walk with the thumbstick; nothing walks you there."
 func _safe() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	panel.offset_left=m.x

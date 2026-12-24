@@ -28,3 +28,6 @@ Original procedural static mesh combinations and equipment-aware actor presentat
 
 ## KayKit (Kay Lousberg) — CC0, added 2026-12-07
 Characters, sawmill models and props in `assets/models/` are kit-bashed from KayKit Adventurers, Medieval Hexagon and City Builder Bits (CC0 1.0). Attribution is not required but gladly given: Kay Lousberg, https://kaylousberg.itch.io/. Licence text: `assets/models/LICENSE_KayKit_CC0.txt`. Full provenance and changes: `logs/04_ASSETS_PROVENANCE.md`.
+
+## Paper look of all pages — 2026-12-24
+Fonts: Fredoka (The Fredoka Project Authors, https://github.com/hafontia/Fredoka-One) and Lilita One (Juan Montoreano), both SIL Open Font License 1.1, texts in `assets/look/fonts/OFL-Fredoka.txt` and `OFL-LilitaOne.txt`. The 82 coloured pictures in `assets/ui/icons/color/` are original, drawn by `tools/assets/make_color_icons.py`.

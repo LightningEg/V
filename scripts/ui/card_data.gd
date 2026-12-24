@@ -32,7 +32,7 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 	var kind: String = b["kind"]
 	var level := int(b.get("level", 1))
 	var content: Dictionary = world.config["content"]
-	var model := {"title": BuildingInfo.name_of(content, kind), "badge": "L%d" % level, "lines": [], "more_lines": [BuildingInfo.about(content, kind)], "bars": [], "tiles": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": BuildingInfo.name_of(content, kind), "badge": "L%d" % level, "about": BuildingInfo.about(content, kind), "look": "building:" + kind, "lines": [], "more_lines": [], "bars": [], "tiles": [], "steppers": [], "chips": [], "buttons": []}
 	var sid: String = sim.station_id(kind, b["anchor"])
 	var inv = sim.inventory
 	if sim.stations.has(sid):
@@ -268,7 +268,7 @@ static func _parts(model: Dictionary, sim, sid: String) -> void:
 		var rule: Dictionary = trips.part_rules()[id]
 		model["tiles"].append({"id": "part_" + str(id), "icon": str(rule["icon"]), "title": "%s%s" % [rule["name"], " ×%d" % free if free > 0 else ""], "text": str(rule["text"]), "picked": here == id, "more": true})
 	if here != "":
-		model["facts"] = [{"icon": str(trips.part_rules()[here]["icon"]), "text": str(trips.part_rules()[here]["name"]), "tint": Color("#ffe4a8")}]
+		model["facts"] = [{"icon": str(trips.part_rules()[here]["icon"]), "text": str(trips.part_rules()[here]["name"]), "tint": Color("#17403a")}]
 	elif not trips.parts.is_empty():
 		model["buttons"].append({"id": "parts", "caption": "Fit a part"})
 
@@ -348,7 +348,7 @@ static func _house(world, model: Dictionary, b: Dictionary) -> void:
 			model["bars"].append({"label": str(good).capitalize(), "value": housing.supply_count(id, str(good)), "max": room, "text": "%d/%d" % [housing.supply_count(id, str(good)), room], "more": true})
 	var extra := roundi(Comforts.bonus(housing, id) * 100.0)
 	if extra > 0:
-		model["facts"].append({"icon": "hammer", "text": "+%d%%" % extra, "tint": Color("#8fdc8a")})
+		model["facts"].append({"icon": "hammer", "text": "+%d%%" % extra, "tint": Color("#1a7544")})
 	if not missing.is_empty():
 		model["lines"].append({"text": "Missing: " + ", ".join(missing), "id": "why"})
 

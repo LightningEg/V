@@ -16,13 +16,17 @@ func setup() -> void:
 	world.trips_panel = panel
 	world.add_child(panel)
 	panel.command.connect(run)
+	panel.open_page.connect(func(id: String):
+		if id != "trips":
+			world.set_management(true, "gear")
+			world.gear_panel.show_page(id))
 	panel.most_now = func(): return world.sim.trips.most()
 	panel.open_people.connect(func(): world.set_management(true, "gear"); world.gear_panel.show_guards())
 
 func update_view() -> void:
 	panel.refresh(world.sim, world.management_open and world.hud.management_tab == "trips")
 	# In the menu once there is somebody to send.
-	world.hud.menu_buttons["trips"].visible = world.sim.trips.active() or not world.sim.trips.parts.is_empty() or not world.sim.guards.units.is_empty()
+	world.hud.menu_buttons["trips"].visible = TripsPanel.GearPanel.trips_known(world.sim)
 	TripLook.camp(world, world.sim.trips.trip)
 	TripLook.parts(world.sim, world.building_root)
 
@@ -54,7 +58,7 @@ func apply_event(event: Dictionary) -> bool:
 				for part in event["parts"]:
 					var rule: Dictionary = trips.part_rules()[part]
 					words.append("%s +%d" % [rule["name"], int(event["parts"][part])])
-					world.field_feedback.show_picture("+%d %s" % [int(event["parts"][part]), rule["name"]], Kit.texture(str(rule["icon"])), world.sim.hero.position, Kit.TITLE, Kit.TITLE)
+					world.field_feedback.show_picture("+%d %s" % [int(event["parts"][part]), rule["name"]], Kit.texture(str(rule["icon"])), world.sim.hero.position, Kit.GOLD)
 				world.hud.toast.push("%s: %s" % [name, " · ".join(words)], "✦")
 				world.sound.feedback("complete")
 			else:

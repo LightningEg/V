@@ -14,8 +14,8 @@ func _build(title: String) -> void:
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color("#172820")
-	skin.border_color = Color("#798b73")
+	skin.bg_color = Color("#fbf1dc")
+	skin.border_color = Color("#d9c391")
 	skin.set_border_width_all(1)
 	skin.set_corner_radius_all(10)
 	skin.content_margin_left = 12
@@ -35,7 +35,7 @@ func _build(title: String) -> void:
 
 func _make_message() -> void:
 	message = _label(column, "", 15)
-	message.add_theme_color_override("font_color", Color("#e8c681"))
+	message.add_theme_color_override("font_color", Color("#ab4a0c"))
 
 func _label(parent: Control, value: String, size: int) -> Label:
 	var label := Label.new()

@@ -46,6 +46,7 @@ func _run() -> void:
 	_full_bag()
 	_placing()
 	_people()
+	await _look_up()
 	_order_store()
 	world.queue_free()
 	await process_frame
@@ -117,7 +118,7 @@ func _build_cards() -> void:
 	for kind in panel.card_parts:
 		if not world.settlement.spec(kind).is_empty():
 			var parts: Dictionary = panel.card_parts[kind]
-			said = said and parts["details"].text.begins_with(Info.about(content, kind)) and (parts["gives"].text != "" or parts["recipe"].get_child_count() > 0)
+			said = said and parts["about"].text == Info.about(content, kind) and not parts["about"].text.is_empty() and parts["look"] != null and (parts["gives"].text != "" or parts["recipe"].get_child_count() > 0)
 			named = named and parts["title"].text.to_lower().begins_with(Info.name_of(content, kind).to_lower())
 			thumbs = thumbs and ResourceLoader.exists("res://assets/ui/thumbs/%s.png" % kind)
 	check(panel.card_parts.has("warehouse") and panel.card_parts.has("drop_point"), "Warehouse and Drop point can be built")
@@ -129,18 +130,19 @@ func _build_cards() -> void:
 		words += child.text + " "
 	check(words == "3 wood → 2 planks · L3 ", "the Sawmill card shows what goes in and what comes out by name (%s)" % words)
 	var sawmill: Dictionary = panel.card_parts["sawmill"]
-	check(not sawmill["details"].visible, "details stay folded")
-	sawmill["more"].pressed.emit()
-	check(sawmill["details"].visible and sawmill["details"].text.contains("Wood comes from") and sawmill["details"].text.contains("Planks is for") and sawmill["details"].text.contains("Level 2"), "More tells where inputs come from, what the output is for and what levels bring")
-	check(not world.build_mode.active, "opening More does not start placing")
+	sawmill["look"].pressed.emit()
+	var page := _words(world.guide.look)
+	check(world.guide_open and page.contains("3 wood") and page.contains("2 planks") and page.contains("L2"), "its ? opens the page with the recipe and the levels")
+	world.close_guide()
+	check(not world.build_mode.active, "the ? does not start placing")
 	panel._show_view("store")
 	await process_frame
 	await process_frame
 	var inside := true
 	for kind in ["warehouse", "drop_point", "depot"]:
 		var parts: Dictionary = panel.card_parts[kind]
-		var card: Control = parts["more"]
-		while not (card is Button and card != parts["more"]):
+		var card: Control = parts["look"]
+		while not (card is Button and card != parts["look"]):
 			card = card.get_parent()
 		inside = inside and card.get_global_rect().grow(1.0).encloses(parts["chips"].get_global_rect()) and card.get_global_rect().size.x <= 540.0
 	check(inside, "a card is as tall as what it says and fits a 540 px screen")
@@ -218,6 +220,64 @@ func _full_bag() -> void:
 	world._update_dropoff_arrow()
 	check(not world._dropoff_arrow.visible, "the arrow goes once you are there")
 	check(world.deposit() and sim.inventory.holder_total(drop) > 0 and world.notice.contains("cart"), "dropping there says the cart takes it on")
+
+## Owner, 2026-12-24: "I have no idea what does a camp really do or how to create bricks".
+func _look_up() -> void:
+	var content: Dictionary = world.config["content"]
+	var guide = world.guide
+	var look = guide.look
+	world.set_management(false)
+	world.look_up("building", "camp")
+	check(world.guide_open and look.is_visible_in_tree() and guide.title.text == "Camp", "a building has a page of its own in Help")
+	check(_words(look).contains("Gatherers drop") and _words(look).contains("People") and _words(look).contains("L2"), "the Camp's page says what it does, how to use it and what a level brings")
+	world.close_guide()
+	world.look_up("good", "bricks")
+	var said := _words(look)
+	check(guide.title.text == "Bricks" and said.contains("2 stone") and said.contains("1 fuel") and said.contains("2 bricks") and said.contains("Kiln") and said.contains("level 3"), "the page of bricks: 2 stone and 1 fuel become 2 bricks, in a Kiln of level 3")
+	var stone: Array = look.find_children("*", "Button", true, false).filter(func(b): return b.get_meta("page", []) == ["good", "stone"])
+	check(not stone.is_empty(), "what goes in can be tapped")
+	stone[0].pressed.emit()
+	await process_frame
+	check(guide.title.text == "Stone" and _words(look).contains("Quarry"), "and leads to its own page")
+	guide.back()
+	check(guide.title.text == "Bricks", "the arrow goes one page back")
+	guide.back()
+	check(guide.title.text == "Help" and guide.home_scroll.visible and not look.is_visible_in_tree(), "and then to Help")
+	# Every page can be made, says what the thing is for and how one gets it.
+	var told := true
+	for kind in look.kinds():
+		look.show_page("building", kind)
+		told = told and _words(look).contains(Info.about(content, kind)) and not Info.how(content, kind).is_empty()
+	check(told and look.kinds().size() > 20, "every building says what it does and how to use it (%d)" % look.kinds().size())
+	var missing: Array = []
+	for good in look.goods():
+		look.show_page("good", good)
+		if not (_words(look).contains("Make it") or _words(look).contains("Pick it up") or _words(look).contains("Dig it")):
+			missing.append(good)
+	check(missing.is_empty() and look.goods().size() >= 19, "every good says how one gets it (%d, not: %s)" % [look.goods().size(), str(missing)])
+	guide.command.emit("build", "kiln")
+	await process_frame
+	check(not world.guide_open and world.management_open and world.strategy_panel.build_view == "make", "Show it in Build closes Help and opens Build there")
+	# The card on the map, and the Build card.
+	world.strategy_panel.look_requested.emit("building", "well")
+	check(guide.title.text == "Well" and look.is_visible_in_tree(), "a Build card leads to the page")
+	world.close_guide()
+	world.set_management(false)
+	var at := put("camp")
+	if at >= 0:
+		world.selection = {"type": "building", "id": at}
+		world._refresh_selection()
+		check(_words(world.selection_card.card).contains(Info.about(content, "camp")), "a building's card says what it is for without a tap")
+		world._card_action("look:building:camp")
+		check(guide.title.text == "Camp" and world.guide_open, "its ? opens the page")
+		world.close_guide()
+
+func _words(box: Node) -> String:
+	var said := ""
+	for l in box.find_children("*", "Control", true, false):
+		if not l.is_queued_for_deletion() and (l is Label or l is Button):
+			said += str(l.text) + "\n"
+	return said
 
 func _order_store() -> void:
 	# The order's goods lie in another store than the one the hero stands at.

@@ -10,8 +10,10 @@ const Info=preload("res://scripts/ui/building_info.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const AskCard=preload("res://scripts/ui/ask_card.gd")
 const RecentRow=preload("res://scripts/ui/recent_row.gd")
-const CARD_HEIGHT := 112.0
+const CARD_HEIGHT := 118.0
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
+## The page of a building in Help.
+signal look_requested(what: String,id: String)
 signal plans_cancelled(ids: Array)
 class PlanDrag extends Button:
 	var plan_id: String
@@ -58,12 +60,12 @@ var cards: Dictionary={}
 var card_parts: Dictionary={}
 var group_grids: Array=[]
 const BUILD_CATEGORIES := [
-	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house"]},
-	{"id": "defend", "name": "Defend", "icon": "ui/shield", "kinds": ["guard_tower", "fire_tower", "cannon_tower", "wall", "gate"]},
+	{"id": "homes", "name": "Homes", "icon": "house", "kinds": ["shelter", "house"]},
+	{"id": "defend", "name": "Defend", "icon": "tower", "kinds": ["guard_tower", "fire_tower", "cannon_tower", "wall", "gate"]},
 	# Whole chains, each in a frame of its own (ProductionMap.CHAINS); the Camp gathers for all of them.
-	{"id": "make", "name": "Make", "icon": "roles/builder", "chains": true, "kinds": ["lumber_yard", "sawmill", "kiln", "scrap_yard", "ammo_bench", "smelter", "workshop", "electronics_lab", "farm", "well", "herb_garden", "quarry", "flax_field", "loom", "camp"]},
-	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["warehouse", "drop_point", "depot"]},
-	{"id": "trade", "name": "Trade", "icon": "roles/trader", "kinds": ["trading_post"]},
+	{"id": "make", "name": "Make", "icon": "maker", "chains": true, "kinds": ["lumber_yard", "sawmill", "kiln", "scrap_yard", "ammo_bench", "smelter", "workshop", "electronics_lab", "farm", "well", "herb_garden", "quarry", "flax_field", "loom", "camp"]},
+	{"id": "store", "name": "Store", "icon": "package", "kinds": ["warehouse", "drop_point", "depot"]},
+	{"id": "trade", "name": "Trade", "icon": "trade", "kinds": ["trading_post"]},
 ]
 ## Stage 2: Build > Land is gone; claiming lives on the Map's section card.
 var category_buttons: Dictionary = {}
@@ -79,6 +81,7 @@ var shown_plans: Array[Dictionary] = []
 var plan_labels := {}
 ## The last few kinds: one tap instead of a tab and a card. The world says which (used_kinds).
 var recent: RecentRow
+var again_box: VBoxContainer
 var used_kinds: Array = []
 ## Where each tab was left.
 var _scrolled := {}
@@ -93,15 +96,8 @@ func _ready() -> void:
 	build_column=build
 	recent=RecentRow.new()
 	recent.picked.connect(func(kind: String): command.emit("build_mode",kind,Vector2i.ZERO,false))
-	build.add_child(recent)
-	var strip := ScrollContainer.new()
-	strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	strip.custom_minimum_size.y = 56
-	build.add_child(strip)
-	var tabs := HBoxContainer.new()
-	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	strip.add_child(tabs)
+	# First what kind of building, then the cards. What was built last waits below them, with its name.
+	var tabs := Kit.track(build)
 	plans_toggle = _button(build, "Plans", func():
 		plans_rows.visible = not plans_rows.visible
 		_update_plans_caption())
@@ -116,13 +112,13 @@ func _ready() -> void:
 	for category in BUILD_CATEGORIES:
 		var key: String = category["id"]
 		var button := _button(tabs, category["name"], func(): _show_view(key))
-		button.custom_minimum_size = Vector2(56, 54)
+		button.custom_minimum_size = Vector2(56, 66)
 		button.toggle_mode = true
-		UiTheme.style_tab(button)
-		button.icon = Art.of("res://assets/ui/icons/%s.svg" % category["icon"])
+		Kit.tab(button)
+		Kit.set_icon(button, Kit.texture(category["icon"]), 32)
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		button.add_theme_constant_override("icon_max_width", 20)
+		button.add_theme_constant_override("h_separation", 0)
 		# All tabs in one row: narrow sides, so their names are whole at the largest text too.
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			var skin := button.get_theme_stylebox(state).duplicate() as StyleBox
@@ -132,17 +128,20 @@ func _ready() -> void:
 		category_buttons[key] = button
 		var category_grid := GridContainer.new()
 		category_grid.columns = 1
-		category_grid.add_theme_constant_override("h_separation", 6)
-		category_grid.add_theme_constant_override("v_separation", 6)
+		category_grid.add_theme_constant_override("h_separation", 8)
+		category_grid.add_theme_constant_override("v_separation", 8)
 		buildings_box.add_child(category_grid)
 		group_grids.append(category_grid)
 		for kind in category["kinds"]:
 			var card_kind: String = kind
 			# Owner (2026-12-20): a card without its blueprint buys the blueprint from storage; then it builds.
 			cards[kind] = _card(_chain_frame(category_grid, kind) if category.has("chains") else category_grid, card_kind, func(): _open_card(card_kind))
-	more_toggle=_button(buildings_box,"More ▾",func():
+	again_box=Kit.column(buildings_box,4)
+	Kit.label(again_box,"Built last",16,Kit.QUIET)
+	again_box.add_child(recent)
+	more_toggle=_button(buildings_box,"By hand ▾",func():
 		more_box.visible=not more_box.visible
-		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
+		more_toggle.text="By hand ▴" if more_box.visible else "By hand ▾")
 	more_box=VBoxContainer.new()
 	more_box.add_theme_constant_override("separation",6)
 	more_box.visible=false
@@ -210,16 +209,16 @@ func _chain_frame(grid: Control, kind: String) -> Control:
 			frame.name = "Chain_" + raw
 			frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			frame.mouse_filter = Control.MOUSE_FILTER_PASS
-			frame.add_theme_stylebox_override("panel", Kit.skin(Color("#0f1e18"), Color("#0f1e18"), 14, 0, 6))
+			frame.add_theme_stylebox_override("panel", Kit.skin(Color("#f3e3bd"), Color("#e2cd98"), 18, 2, 7))
 			grid.add_child(frame)
 			var col := Kit.column(frame, 6)
 			var head := Kit.row(col, 6)
-			Kit.picture(head, Kit.good_texture(raw), 28)
-			Kit.label(head, Kit.words(raw), 18, Kit.TITLE)
-			Kit.label(head, "→", 18, Color("#ffe4a8"))
+			Kit.picture(head, Kit.good_texture(raw), 32)
+			Kit.title(head, Kit.words(raw), 20)
+			Kit.label(head, "→", 20, Kit.QUIET)
 			var becomes := {}
 			for good in chain["goods"]:
-				becomes[good] = Kit.picture(head, Kit.good_texture(good), 26)
+				becomes[good] = Kit.picture(head, Kit.good_texture(good), 28)
 				becomes[good].tooltip_text = Kit.words(good)
 			chain_frames[raw] = {"frame": frame, "cards": col, "becomes": becomes, "buildings": chain["buildings"]}
 		return chain_frames[raw]["cards"]
@@ -254,7 +253,7 @@ func _show_view(view: String) -> void:
 		group_grids[index].visible = key == view
 		category_buttons[key].set_pressed_no_signal(key == view)
 	more_box.hide()
-	more_toggle.text = "More ▾"
+	more_toggle.text = "By hand ▾"
 	_back_to.call_deferred(view)
 	if settlement != null and build_panel.visible:
 		_refresh_cards()
@@ -272,8 +271,8 @@ func focus_building(kind: String) -> void:
 			return
 
 ## One compact card per building (owner, 2026-12-22: "too much text that explains nothing"): picture, name, what
-## goes in and comes out, and the price. A price in red is short: "3/8 planks" = you have 3 of 8. The small
-## button opens the rest: what it is for, where inputs come from, what each level brings.
+## goes in and comes out, and the price. A price in red is short: "3/8 planks" = you have 3 of 8. The "?"
+## opens its page in Help.
 func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	var b:=Button.new()
 	b.custom_minimum_size=Vector2(128,CARD_HEIGHT)
@@ -281,24 +280,25 @@ func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	b.focus_mode=Control.FOCUS_NONE
 	b.pressed.connect(callback)
 	for state in ["normal","hover"]:
-		b.add_theme_stylebox_override(state,Kit.skin(Kit.CARD,Kit.CARD_EDGE))
-	b.add_theme_stylebox_override("pressed",Kit.skin(Kit.PICKED,Kit.PICKED_EDGE))
-	b.add_theme_stylebox_override("disabled",Kit.skin(Color(Kit.CARD,0.5),Color(Kit.CARD_EDGE,0.5)))
+		b.add_theme_stylebox_override(state,Kit.key(Kit.CARD,Kit.LIP,16,8))
+	b.add_theme_stylebox_override("pressed",Kit.skin(Kit.PICKED,Kit.PICKED_EDGE,16,3,8))
+	b.add_theme_stylebox_override("disabled",Kit.skin(Color("#f3e8cf"),Color("#e2d2a9"),16,2,8))
 	parent.add_child(b)
 	var page:=Kit.column(b,6)
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	page.offset_left=10
 	page.offset_right=-8
 	page.offset_top=8
-	page.offset_bottom=-8
+	page.offset_bottom=-12
 	var row:=Kit.row(page,10)
 	var thumb_path := "res://assets/ui/thumbs/%s.png" % kind
-	Kit.picture(row,Art.of(thumb_path) if ResourceLoader.exists(thumb_path) else Kit.texture("house"),92)
+	Kit.picture(row,Art.of(thumb_path) if ResourceLoader.exists(thumb_path) else Kit.texture("house"),96)
 	var box:=Kit.column(row,3)
 	box.alignment=BoxContainer.ALIGNMENT_CENTER
 	var head:=Kit.row(box)
-	var title:=Kit.label(head,kind.replace("_"," ").capitalize(),18,Kit.TITLE)
+	var title:=Kit.title(head,kind.replace("_"," ").capitalize(),20)
 	var count:=Kit.label(head,"",16,Kit.QUIET)
+	var about:=_card_label(box,15,Kit.QUIET)
 	var recipe:=_card_chips(box)
 	recipe.hide()
 	var gives:=_card_label(box,15,Kit.TEXT)
@@ -306,18 +306,13 @@ func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	land.hide()
 	var why:=_card_label(box,15,Kit.GOOD)
 	var chips:=_card_chips(box)
-	var more:=Kit.button(row,"",func(): pass,false,Kit.texture("shorter"),48)
+	var more:=Kit.button(row,"",func(): look_requested.emit("building",kind),false,Kit.texture("circle-help"),48)
 	more.flat=true
 	more.tooltip_text="More"
-	var details:=_card_label(page,15,Kit.QUIET)
-	details.hide()
-	more.pressed.connect(func():
-		details.visible=not details.visible
-		more.icon=Kit.texture("taller" if details.visible else "shorter"))
 	# Text scaling and longer lines make the card taller; it always fits what it says.
 	page.minimum_size_changed.connect(func():
-		b.custom_minimum_size.y = maxf(CARD_HEIGHT, page.get_combined_minimum_size().y + 16))
-	card_parts[kind]={"title":title,"chips":chips,"why":why,"count":count,"recipe":recipe,"gives":gives,"land":land,"details":details,"more":more}
+		b.custom_minimum_size.y = maxf(CARD_HEIGHT, page.get_combined_minimum_size().y + 20))
+	card_parts[kind]={"title":title,"chips":chips,"why":why,"count":count,"about":about,"recipe":recipe,"gives":gives,"land":land,"look":more}
 	return b
 
 func _card_label(parent: Control, size: int, color: Color) -> Label:
@@ -341,7 +336,7 @@ func _card_chips(parent: Control) -> HFlowContainer:
 ## Icon, then "2 wood" (never a bare picture: every good is named). `have` >= 0 marks a price you cannot pay yet.
 func _good_chip(parent: Control, good: String, amount: int, have: int = -1) -> void:
 	var words: String=ProductionMap.good_name(settlement.cfg["content"],good).to_lower()
-	Kit.amount(parent,Kit.good_texture(good),"%s %s" % [str(amount) if have<0 else "%d/%d" % [have,amount],words],Kit.TEXT if have<0 else Kit.WARN,15,20)
+	Kit.amount(parent,Kit.good_texture(good),"%s %s" % [str(amount) if have<0 else "%d/%d" % [have,amount],words],Kit.TEXT if have<0 else Kit.WARN,15,24)
 
 func _word(parent: Control, text: String, color: Color) -> Label:
 	var label:=_card_label(parent,15,color)
@@ -361,7 +356,7 @@ func _fill_card_facts(kind: String) -> void:
 	if not record.is_empty():
 		for good in record["inputs"]:
 			_good_chip(parts.recipe,str(good),int(record["inputs"][good]))
-		_word(parts.recipe,"→" if not record["inputs"].is_empty() else "Makes",Color("#ffe4a8"))
+		_word(parts.recipe,"→" if not record["inputs"].is_empty() else "Makes",Kit.QUIET)
 		for good in record["outputs"]:
 			_good_chip(parts.recipe,str(good),int(record["outputs"][good]) if not record.has("alone") else roundi(Info.alone_per_minute(record,1,float(Info.pace["alone"]))))
 		if record.has("alone"): # it needs nobody, so what it brings can be told outright
@@ -374,15 +369,19 @@ func _fill_card_facts(kind: String) -> void:
 		parts.recipe.show()
 	var tower:=Info.tower_facts(content,kind)
 	for fact in tower: # how far, how hard, whom, and what it uses
-		Kit.amount(parts.recipe,Kit.good_texture(fact["good"]) if fact.has("good") else Kit.texture(fact["icon"]),str(fact["text"]),Kit.TEXT,15,20)
+		Kit.amount(parts.recipe,Kit.good_texture(fact["good"]) if fact.has("good") else Kit.texture(fact["icon"]),str(fact["text"]),Kit.TEXT,15,24)
 	if not tower.is_empty():
 		parts.recipe.show()
 		parts.recipe.add_theme_constant_override("h_separation",10)
-	parts.gives.text="" if not record.is_empty() or not tower.is_empty() else Info.gives_line(content,kind)
-	if kind=="wall":
-		parts.gives.text="A whole side in one go"
+	if record.is_empty() and tower.is_empty(): # a home, a store: beds, room and daily needs as pictures
+		for fact in Info.level_facts(content,kind,1):
+			Kit.amount(parts.recipe,Kit.good_texture(fact["good"]) if fact.has("good") else Kit.texture(fact["icon"]),str(fact["text"]),Kit.TEXT,15,24)
+		parts.recipe.add_theme_constant_override("h_separation",10)
+		parts.recipe.show()
+	# A wall has no numbers of its own to show.
+	parts.gives.text="A whole side in one go" if kind=="wall" else (Info.gives_line(content,kind) if record.is_empty() and Info.level_facts(content,kind,1).is_empty() else "")
 	parts.gives.visible=parts.gives.text!=""
-	parts.details.text="\n".join(PackedStringArray(([Info.about(content,kind)]+Info.details(content,kind)).map(func(line): return str(line))))
+	parts.about.text=Info.about(content,kind)
 
 ## "Farmland only": say it on the card, before anyone pays for a blueprint they cannot use yet.
 func _land_line(kind: String) -> String:
@@ -404,16 +403,7 @@ func _panel() -> PanelContainer:
 	panel.offset_right=-12
 	panel.offset_top=370
 	panel.offset_bottom=-12
-	var skin:=StyleBoxFlat.new()
-	skin.bg_color=Color(0.09,0.15,0.11,0.97)
-	skin.border_color=Color("#798b73")
-	skin.set_border_width_all(1)
-	skin.set_corner_radius_all(10)
-	skin.content_margin_left=10
-	skin.content_margin_right=10
-	skin.content_margin_top=10
-	skin.content_margin_bottom=10
-	panel.add_theme_stylebox_override("panel",skin)
+	panel.add_theme_stylebox_override("panel",Kit.plate(10))
 	return panel
 
 func _scroll(panel: PanelContainer) -> VBoxContainer:
@@ -466,6 +456,7 @@ func refresh(town: Settlement, tab: String, can_manage: bool, actors: Array, pla
 	_sort_due=_sort_due or not build_panel.visible
 	if build_panel.visible:
 		recent.show_kinds(RecentRow.kinds_of(town,used_kinds,building_shown))
+		again_box.visible=recent.visible
 		_refresh_plans(plans)
 		if plans_rows.visible:
 			for plan in plans:
@@ -517,7 +508,7 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 		var words := Kit.column(row, 0)
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
 		Kit.label(words, str(settlement.spec(plan["kind"]).get("name", str(plan["kind"]).capitalize())) + (" ×%d" % line_row.size() if line_row.size() > 1 else ""), 16)
-		plan_labels[plan["id"]] = Kit.label(words, "", 15, Color("#efcf91"), true)
+		plan_labels[plan["id"]] = Kit.label(words, "", 15, Kit.QUIET, true)
 		var ids: Array = line_row.duplicate() if line else [plan["id"]]
 		line_row.clear()
 		var cancel := _button(row, "Cancel", func(): plans_cancelled.emit(ids))
@@ -628,15 +619,15 @@ func _refresh_grid() -> void:
 			var cell: Vector2i=selected*8+local
 			var b: Button=tiles[local]
 			b.text=""
-			b.modulate=Color("#839879") if settlement.owned.has(selected) else Color("#6d7471")
+			b.modulate=Color("#d5edc9") if settlement.owned.has(selected) else Color("#cfcabb")
 			if settlement.reserved.has(cell):
 				b.text="X"
-				b.modulate=Color("#8e8174")
+				b.modulate=Color("#d8bfa4")
 			if settlement.occupied.has(cell):
 				b.text=str(settlement.occupied[cell]).left(1).to_upper()
-				b.modulate=Color("#c0aa70")
+				b.modulate=Color("#ffdf8f")
 			if cells.has(cell):
-				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")
+				b.modulate=Color("#8fdc9b") if valid_preview else Color("#ff9c86")
 		preview_reason=preview["reason"]+" · "+_cost(settlement.price(kind,anchor))
 	var funded := settlement.can_fund(kind)
 	place_button.disabled=not valid_preview

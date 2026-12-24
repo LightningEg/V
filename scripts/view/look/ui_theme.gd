@@ -1,12 +1,13 @@
 extends RefCounted
-## UI look in one place: fonts, colours, icons. Fonts are Barlow (OFL), icons are Lucide (ISC).
+## UI look in one place: fonts, colours, icons. Fonts are Fredoka and, for titles, Lilita One like the logo (both OFL);
+## the line signs are Lucide (ISC). The light paper look and its colours are in scripts/ui/kit.gd.
 ## Hook (once, at start-up):  get_tree().root.theme = UiTheme.build()
 ## Icons load at runtime from SVG text, so they need no import step:
 ##   UiTheme.icon("tree-pine", UiTheme.COLOR["text"], 24)  -> Texture2D
-const FONT_BODY := "res://assets/look/fonts/barlow-latin-500-normal.woff2"
-const FONT_STRONG := "res://assets/look/fonts/barlow-latin-700-normal.woff2"
-const FONT_HEAD := "res://assets/look/fonts/barlow-semi-condensed-latin-700-normal.woff2"
-## Arrows, stars and marks: Barlow has none, and looking for one in the fonts of the phone takes 2 ms a text.
+const FONT_BODY := "res://assets/look/fonts/fredoka-latin-500-normal.woff2"
+const FONT_STRONG := "res://assets/look/fonts/fredoka-latin-600-normal.woff2"
+const FONT_HEAD := "res://assets/look/fonts/lilita-one-latin-400-normal.woff2"
+## Arrows, stars and marks: the fonts have none, and looking for one in the fonts of the phone takes 2 ms a text.
 const FONT_SIGNS := "res://assets/look/fonts/outpost-signs.woff2"
 const ICON_DIR := "res://assets/look/icons/"
 const COLOR := {
@@ -41,36 +42,61 @@ static func build() -> Theme:
 	if head:
 		theme.set_font("font", "HeaderLarge", head)
 		theme.set_type_variation("HeaderLarge", "Label")
-		theme.set_font_size("font_size", "HeaderLarge", 21)
-	theme.set_color("font_color", "Label", COLOR["text"])
-	theme.set_color("font_color", "Button", COLOR["text"])
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = COLOR["panel"]
-	panel.border_color = COLOR["edge"]
-	panel.set_border_width_all(2)
-	panel.set_corner_radius_all(10)
-	panel.set_content_margin_all(10)
+		theme.set_font_size("font_size", "HeaderLarge", 22)
+	var ink := Color("#2a3a33")
+	theme.set_color("font_color", "Label", ink)
+	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		for kind in ["Button", "OptionButton"]:
+			theme.set_color(state, kind, ink)
+	for kind in ["Button", "OptionButton"]:
+		theme.set_color("font_disabled_color", kind, Color("#6f6a56"))
+	var lip := Color("#d9c391")
+	var panel := _flat(Color("#fbf1dc"), lip, 16, 2, 10)
 	theme.set_stylebox("panel", "PanelContainer", panel)
-	# A button is a soft plate without an outline (owner, 2026-12-24: easier for the eye); only what is picked has one.
-	var button := StyleBoxFlat.new()
-	button.bg_color = Color("#2f4a3d")
-	button.set_corner_radius_all(12)
-	button.set_content_margin_all(8)
-	theme.set_stylebox("normal", "Button", button)
-	var pressed := button.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color("#21483e")
-	pressed.border_color = Color("#8adec0")
-	pressed.set_border_width_all(2)
+	theme.set_stylebox("panel", "PopupMenu", panel)
+	theme.set_color("font_color", "PopupMenu", ink)
+	theme.set_color("font_hover_color", "PopupMenu", ink)
+	theme.set_stylebox("hover", "PopupMenu", _flat(Color("#d8f0de"), lip, 8, 0, 4))
+	# A button is a key: a light face on a thick lower edge, so what can be tapped looks different from what is only
+	# written there (owner, 2026-12-24: the screens are "very hard to navigate").
+	var button := _flat(Color("#fffdf6"), lip, 14, 2, 8)
+	button.border_width_bottom = 5
 	var hover := button.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("#385646")
-	var off := button.duplicate() as StyleBoxFlat
-	off.bg_color = Color("#2f4a3d", 0.35)
-	theme.set_stylebox("pressed", "Button", pressed)
-	theme.set_stylebox("hover_pressed", "Button", pressed)
-	theme.set_stylebox("hover", "Button", hover)
-	theme.set_stylebox("disabled", "Button", off)
-	theme.set_color("font_pressed_color", "Button", Color("#f6fff9"))
+	hover.bg_color = Color("#fff6dd")
+	var pressed := _flat(Color("#d8f0de"), Color("#2f9a66"), 14, 3, 8)
+	var off := _flat(Color("#efe3c6"), Color("#e2d2a9"), 14, 2, 8)
+	for kind in ["Button", "OptionButton"]:
+		theme.set_stylebox("normal", kind, button)
+		theme.set_stylebox("hover", kind, hover)
+		theme.set_stylebox("pressed", kind, pressed)
+		theme.set_stylebox("hover_pressed", kind, pressed)
+		theme.set_stylebox("disabled", kind, off)
+	theme.set_color("font_color", "LineEdit", ink)
+	theme.set_color("caret_color", "LineEdit", ink)
+	theme.set_color("font_uneditable_color", "LineEdit", Color("#6f6a56"))
+	theme.set_stylebox("normal", "LineEdit", _flat(Color("#fffdf6"), lip, 10, 2, 8))
+	theme.set_stylebox("read_only", "LineEdit", _flat(Color("#efe3c6"), lip, 10, 2, 8))
+	# The bar at the side of a list: thin and soft.
+	var track := _flat(Color("#e4d3a8", 0.45), lip, 4, 0, 0)
+	track.content_margin_left = 3
+	track.content_margin_right = 3
+	theme.set_stylebox("scroll", "VScrollBar", track)
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		theme.set_stylebox(state, "VScrollBar", _flat(Color("#b9a06a"), lip, 4, 0, 0))
+	# The theme of the root window stops at a CanvasLayer, and every panel stands in one: the project theme reaches them.
+	var project := ThemeDB.get_project_theme()
+	if project != null:
+		project.merge_with(theme)
 	return theme
+
+static func _flat(fill: Color, edge: Color, radius: int, border: int, pad: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = fill
+	s.border_color = edge
+	s.set_border_width_all(border)
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(pad)
+	return s
 
 static func icon(name: String, color: Color = Color("#ECE6D6"), size: int = 24) -> Texture2D:
 	var img := _icon_image(name, color, size)
@@ -86,8 +112,8 @@ static func _icon_image(name: String, color: Color, size: int) -> Image:
 		return null
 	return img
 
-## Round dark bubble with an icon, for the world (see label_bubbles.gd).
-static func bubble(name: String, color: Color = Color("#E3B261")) -> Texture2D:
+## Round light bubble with an icon, for the world (see label_bubbles.gd).
+static func bubble(name: String, color: Color = Color("#17403a")) -> Texture2D:
 	var size := 64
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var c := Vector2(size, size) * 0.5
@@ -95,9 +121,9 @@ static func bubble(name: String, color: Color = Color("#E3B261")) -> Texture2D:
 		for x in range(size):
 			var d := Vector2(x + 0.5, y + 0.5).distance_to(c)
 			if d <= 29.0:
-				img.set_pixel(x, y, COLOR["edge"] if d > 26.5 else COLOR["panel"])
+				img.set_pixel(x, y, Color("#d9a441") if d > 26.0 else Color("#fffdf6"))
 			elif d <= 30.0:
-				img.set_pixel(x, y, Color(COLOR["edge"], 30.0 - d))
+				img.set_pixel(x, y, Color(Color("#d9a441"), 30.0 - d))
 	var glyph := _icon_image(name, color, 36)
 	if glyph:
 		img.blend_rect(glyph, Rect2i(Vector2i.ZERO, glyph.get_size()), Vector2i((size - glyph.get_width()) / 2, (size - glyph.get_height()) / 2))
@@ -105,13 +131,7 @@ static func bubble(name: String, color: Color = Color("#E3B261")) -> Texture2D:
 
 ## Keep coloured icons readable when a tab or inventory item is selected.
 static func style_tab(button: Button) -> void:
-	var selected := StyleBoxFlat.new()
-	selected.bg_color = Color("#21483e")
-	selected.border_color = Color("#8adec0")
-	selected.set_border_width_all(2)
-	selected.set_corner_radius_all(9)
-	selected.set_content_margin_all(10)
+	var selected := _flat(Color("#d8f0de"), Color("#2f9a66"), 14, 3, 8)
 	for state in ["pressed", "hover_pressed"]:
 		button.add_theme_stylebox_override(state, selected)
-		button.add_theme_color_override("font_" + state + "_color", Color("#f6fff9"))
-		button.add_theme_color_override("icon_" + state + "_color", Color.WHITE)
+		button.add_theme_color_override("font_" + state + "_color", Color("#17403a"))

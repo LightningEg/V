@@ -7,7 +7,7 @@ signal asked(action: String)
 signal closed
 
 const Kit = preload("res://scripts/ui/kit.gd")
-const BOSS := Color("#ff9a80")
+const BOSS := Kit.BAD
 var title: Label
 var purse: Label
 var face: TextureRect
@@ -28,18 +28,18 @@ var _view: Dictionary = {}
 func _init() -> void:
 	add_theme_constant_override("separation", 8)
 	var head := Kit.row(self, 8)
-	face = Kit.picture(head, Kit.texture("skull"), 30, Kit.WARN)
-	title = Kit.label(head, "", 20, Kit.TITLE)
+	face = Kit.picture(head, Kit.texture("skull"), 44)
+	title = Kit.title(head, "", 24)
 	Kit.space(head)
 	purse = Kit.coins(head, "0").get_child(1)
-	Kit.button(head, "", func(): closed.emit(), false, Kit.texture("close"), 48).tooltip_text = "Close"
+	Kit.close_button(head, func(): closed.emit())
 	_party = Kit.flow(self, 5)
 	_party.name = "Party"
 	_about = Kit.card(self, 2)
 	var line := Kit.row(_about, 12)
 	_parts["who"] = Kit.label(line, "", 17, Kit.TITLE)
-	_parts["hp"] = Kit.amount(line, Kit.texture("heart"), "", Kit.TEXT, 16, 18, Kit.HEART).get_child(1)
-	_parts["damage"] = Kit.amount(line, Kit.texture("swords"), "", Kit.TEXT, 16, 18, Kit.QUIET).get_child(1)
+	_parts["hp"] = Kit.amount(line, Kit.texture("heart"), "", Kit.TEXT, 16, 24).get_child(1)
+	_parts["damage"] = Kit.amount(line, Kit.texture("swords"), "", Kit.TEXT, 16, 24).get_child(1)
 	_parts["text"] = Kit.label(_about, "", 15, Kit.QUIET, true)
 	_offer("pay", "coins", Kit.COIN, "Pay them off")
 	_offer("help", "users", Kit.TEXT, "Hire fighters")
@@ -49,25 +49,22 @@ func _init() -> void:
 	bring.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	bring.add_theme_font_size_override("font_size", 15)
 	for state in ["normal", "hover", "pressed"]:
-		bring.add_theme_stylebox_override(state, Kit.skin(Color(0, 0, 0, 0), Color(Kit.CARD_EDGE, 0.8), 10, 1, 6))
+		bring.add_theme_stylebox_override(state, Kit.skin(Color(0, 0, 0, 0), Kit.LIP, 14, 2, 6))
 	for state in ["font_color", "icon_normal_color"]:
 		bring.add_theme_color_override(state, Kit.QUIET)
 
 func _offer(action: String, art: String, tint: Color, caption: String) -> void:
-	var row := Kit.row(self, 10)
+	var row := Kit.row(Kit.card(self, 0), 10)
 	row.name = "Offer_" + action
-	Kit.picture(row, Kit.texture(art) if art != "" else Kit.good_texture(action), 26, tint)
+	Kit.picture(row, Kit.texture(art) if art != "" else Kit.good_texture(action), 40, tint)
 	var words := Kit.column(row, -2)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	var head := Kit.label(words, caption, 17)
 	var text := Kit.label(words, "", 15, Kit.QUIET)
-	var b := Kit.button(row, "", func(): _tap(action), false, Kit.texture("coins"), 150)
+	var b := Kit.button(row, "", func(): _tap(action), true, Kit.texture("coins"), 140)
 	b.name = "Buy_" + action
 	b.add_theme_font_size_override("font_size", 17)
-	b.add_theme_constant_override("icon_max_width", 20)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
-		b.add_theme_color_override(state, Kit.COIN)
 	offers[action] = {"row": row, "name": head, "text": text, "button": b}
 
 func _tap(action: String) -> void:
@@ -96,13 +93,12 @@ func _fill() -> void:
 	var here: bool = _view["here"]
 	var party: Dictionary = _view["party"] if here else {} # nobody knows who comes, or when
 	_party.visible = here
-	offers["pay"]["row"].visible = here
+	offers["pay"]["row"].get_parent().get_parent().visible = here
 	var boss := str(_view["boss"])
 	if not party.has(boss):
 		boss = ""
 	var faces: Dictionary = _view["faces"]
 	face.texture = Kit.enemy_texture(boss) if boss != "" else Kit.texture("skull")
-	face.self_modulate = Color.WHITE if boss != "" else (BOSS if here else Kit.WARN)
 	_put(title, ("%d left" % int(_view["left"])) if here else ("No attack now"))
 	title.add_theme_color_override("font_color", BOSS if boss != "" or here else Kit.TITLE)
 	_put(purse, str(_view["purse"]))
@@ -154,18 +150,18 @@ func _tile(kind: String, about: Dictionary) -> Button:
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
 	for state in ["normal", "hover"]:
-		b.add_theme_stylebox_override(state, Kit.skin(Kit.CARD, BOSS if about["boss"] else Kit.CARD_EDGE, 10, 2 if about["boss"] else 1, 4))
+		b.add_theme_stylebox_override(state, Kit.key(Kit.CARD, Kit.BAD_FILL if about["boss"] else Kit.LIP, 14, 4))
 	for state in ["pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 10, 3, 4))
+		b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 14, 3, 4))
 	var c := Kit.column(b, 0)
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	c.alignment = BoxContainer.ALIGNMENT_CENTER
 	var top := Kit.row(c, 3)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	Kit.picture(top, Kit.enemy_texture(kind), 30)
+	Kit.picture(top, Kit.enemy_texture(kind), 40)
 	b.set_meta("count", Kit.label(top, "", 17))
 	Kit.label(c, str(about["name"]), 15, Kit.QUIET).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var fit := func(): b.custom_minimum_size = Vector2(60, 58).max(c.get_combined_minimum_size() + Vector2(8, 8))
+	var fit := func(): b.custom_minimum_size = Vector2(64, 68).max(c.get_combined_minimum_size() + Vector2(10, 14))
 	c.minimum_size_changed.connect(fit)
 	b.pressed.connect(func():
 		_picked = "" if _picked == kind else kind

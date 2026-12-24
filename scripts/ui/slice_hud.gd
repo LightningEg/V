@@ -27,6 +27,10 @@ signal free_play_command
 signal map_requested
 ## "Build it" on a good nobody makes yet.
 signal build_requested(kind: String)
+## A tile of the menu: "map", "gear", "trips" or "storage".
+signal place_requested(key: String)
+## The page of a good in Help: {what, id}.
+signal look_requested(what: String, id: String)
 ## The chips, right-aligned beside the mini map.
 var top_panel: HBoxContainer
 var mini_map: MiniMap
@@ -35,8 +39,9 @@ var right_stack: VBoxContainer
 var resume_button: Button
 var clock_chip: Button
 var needs_chip: Button
-## What the hero and the town have, above the bottom bar.
+## In the hand's reach above the bottom bar: weapons, wear, backpack and storage.
 var strip: QuickStrip
+## What the town and the backpack have, under the chips: also there while a sheet is open.
 var goods: GoodsStrip
 ## A big wave is beaten: picture and coins, under everything that can be tapped.
 var won: WonMoment
@@ -75,6 +80,9 @@ var inventory_card: VBoxContainer
 var inventory_coins: Label
 ## What a tapped good is: from where, for what.
 var inventory_fact: Label
+## To the pages of Help: how the picked good is made, and the list of all goods, also those you have none of.
+var inventory_look: Button
+var inventory_goods: Button
 ## good -> {lines, build}: set by the world (BuildingInfo).
 var good_info: Callable
 var _inventory_key := ""
@@ -89,6 +97,8 @@ signal goal_requested
 ## The needs line was tapped: open Town → Needs.
 signal needs_requested
 var guide_button: Button
+## Out of the Map without reaching for the corner.
+var map_back: Button
 var tab_buttons: Dictionary={}
 ## A dot on the Skills tab while one can be learned.
 var skills_badge: Label
@@ -106,7 +116,7 @@ var more_buttons: Dictionary = {}
 var _menu_pages: Dictionary = {}
 var _show_legacy := false
 var _menu_page := "home"
-const MENU_WIDTH := 240.0
+const MENU_WIDTH := 344.0
 var clock_label: Label
 var forecast_label: Label
 var season_glyph: Control
@@ -164,29 +174,31 @@ func _ready() -> void:
 	var interaction_content := VBoxContainer.new()
 	interaction_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	interaction_pill.add_child(interaction_content)
-	interaction_line = _line(interaction_content, "", 16, Color("#e9e0bb"))
+	interaction_line = _line(interaction_content, "", 16, Kit.TITLE)
 
 	tabs = PanelContainer.new()
 	add_child(tabs)
 	tabs.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	tabs.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	tabs.add_theme_stylebox_override("panel", _skin())
+	tabs.add_theme_stylebox_override("panel", Kit.plate(6, Kit.LIP, Kit.PAPER, 20))
 	var choices := HBoxContainer.new()
 	tabs.add_child(choices)
-	for item in [["faction", "People", "tabs/people"], ["build", "Build", "tabs/build"], ["routes", "Trade", "tabs/trade"], ["skills", "Skills", "ui/star"], ["facts", "Town", "ui/house"]]:
+	for item in [["faction", "People"], ["build", "Build"], ["routes", "Trade"], ["skills", "Skills"], ["facts", "Town"]]:
 		var key: String = item[0]
-		var button := _button(choices, item[1], func(): panel_requested.emit(key), 62)
-		button.add_theme_font_size_override("font_size", 15)
-		button.icon = Art.of("res://assets/ui/icons/%s.svg" % item[2])
+		# Pictures only (owner, 2026-12-24): the name is on the head of the page it opens, and on a long press.
+		var button := _button(choices, "", func(): panel_requested.emit(key), 60)
+		button.tooltip_text = item[1]
+		Kit.set_icon(button, Kit.texture(Kit.SECTION[key][1]), 46)
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		button.add_theme_constant_override("icon_max_width", 24)
 		button.toggle_mode = true
-		UiTheme.style_tab(button)
 		var plain := StyleBoxEmpty.new() # the bar itself is the plate
-		plain.set_content_margin_all(8)
+		plain.set_content_margin_all(5)
 		for state in ["normal", "hover"]:
 			button.add_theme_stylebox_override(state, plain)
+		# The open one wears the colour of its sheet.
+		for state in ["pressed", "hover_pressed"]:
+			button.add_theme_stylebox_override(state, Kit.skin(Kit.SECTION[key][0], Kit.SECTION[key][0].darkened(0.25), 15, 2, 5))
+			button.add_theme_color_override("font_%s_color" % state, Color.WHITE)
 		tab_buttons[key] = button
 	won = WonMoment.new()
 	add_child(won)
@@ -208,8 +220,8 @@ func _ready() -> void:
 	goods = GoodsStrip.new()
 	goods.name = "GoodsStrip"
 	add_child(goods)
-	goods.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	goods.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	goods.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	goods.resized.connect(position_tabs)
 	goods.tapped.connect(func():
 		if inventory_open():
 			close_menu()
@@ -217,8 +229,8 @@ func _ready() -> void:
 			open_inventory("stock" if strip.storage_shown else "cargo"))
 	skills_badge = Label.new()
 	skills_badge.add_theme_font_size_override("font_size", 15)
-	skills_badge.add_theme_color_override("font_color", Kit.INK)
-	skills_badge.add_theme_stylebox_override("normal", Kit.skin(Kit.PRIMARY, Kit.PRIMARY, 10, 0, 0))
+	skills_badge.add_theme_color_override("font_color", Color.WHITE)
+	skills_badge.add_theme_stylebox_override("normal", Kit.skin(Kit.BAD, Color.WHITE, 11, 2, 0))
 	skills_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	skills_badge.custom_minimum_size = Vector2(22, 0)
 	skills_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -226,6 +238,14 @@ func _ready() -> void:
 	skills_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 3)
 	skills_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	skills_badge.hide()
+	map_back = Kit.button(self, "Back to town", func(): map_requested.emit(), true, Kit.texture("house"), 200)
+	map_back.name = "MapBack"
+	map_back.custom_minimum_size.y = 60
+	map_back.add_theme_font_size_override("font_size", 20)
+	map_back.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	map_back.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	map_back.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	map_back.hide()
 	_build_menu()
 	cache_panel = PanelContainer.new()
 	add_child(cache_panel)
@@ -240,7 +260,7 @@ func _ready() -> void:
 	var cache_column := VBoxContainer.new()
 	cache_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(cache_column)
-	cache_line = _line(cache_column,"",18,Color("#e8c681"))
+	cache_line = _line(cache_column,"",18,Kit.TITLE)
 	display_button=_button(cache_column,"Display: balanced",func():display_command.emit(),48)
 	_line(cache_column,"Battery: 30 FPS, reduced detail. Balanced: up to 60 FPS, adapts to the phone. Detail: 60 FPS, everything drawn.",14)
 	kind_select = OptionButton.new()
@@ -268,14 +288,12 @@ func _chip(width: float, tip: String, callback: Callable) -> HBoxContainer:
 	chip.tooltip_text = tip
 	chip.custom_minimum_size.x = width
 	chip.size_flags_horizontal = Control.SIZE_SHRINK_END
-	var fill := Color(0.09, 0.18, 0.14, 0.92)
-	chip.add_theme_stylebox_override("normal", Kit.skin(fill, Color("#71856d"), 10, 1, 6))
-	chip.add_theme_stylebox_override("hover", Kit.skin(fill, Color("#a9b895"), 10, 1, 6))
-	chip.add_theme_stylebox_override("pressed", Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 10, 2, 6))
+	Kit.picks(chip, 6)
 	var line := Kit.row(chip, 5)
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	line.minimum_size_changed.connect(func(): chip.custom_minimum_size.x = maxf(width, ceilf(line.get_combined_minimum_size().x) + 14.0))
+	line.offset_bottom = -4 # the thick edge below
+	line.minimum_size_changed.connect(func(): chip.custom_minimum_size.x = maxf(width, ceilf(line.get_combined_minimum_size().x) + 18.0))
 	return line
 
 func _build_chips() -> void:
@@ -293,16 +311,22 @@ func _build_chips() -> void:
 	season_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	season_glyph.draw.connect(_draw_clock)
 	clock.add_child(season_glyph)
-	_pause_picture = Kit.picture(clock, Kit.texture("pause"), 22, Kit.COIN)
+	_pause_picture = Kit.picture(clock, Kit.texture("pause"), 22, Kit.WARN)
 	_pause_picture.hide()
-	_clock_text = Kit.label(clock, "1", 17)
+	_clock_text = Kit.label(clock, "1", 18)
+	attack_button = _chip(48, "The next attack", func(): _open_page("attack")).get_parent()
+	attack_button.name = "Attack"
+	var threat: HBoxContainer = attack_button.get_child(0)
+	_attack_labels["icon"] = Kit.picture(threat, Kit.texture("skull"), 28)
+	_attack_labels["when"] = Kit.label(threat, "", 18, Color.WHITE)
+	attack_button.hide()
 	var needs := _chip(64, "What your town needs", func(): needs_requested.emit())
 	needs_chip = needs.get_parent()
-	Kit.picture(needs, Kit.texture("triangle-alert"), 22, Kit.WARN)
-	_needs_text = Kit.label(needs, "", 17)
+	Kit.picture(needs, Kit.texture("triangle-alert"), 26)
+	_needs_text = Kit.label(needs, "", 18)
 	var more := _chip(48, "Menu", toggle_menu)
 	menu_button = more.get_parent()
-	Kit.picture(more, Kit.texture("menu"), 24)
+	Kit.picture(more, Kit.texture("menu"), 26)
 	needs_chip.hide()
 
 func _build_stack() -> void:
@@ -311,37 +335,25 @@ func _build_stack() -> void:
 	right_stack.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	right_stack.add_theme_constant_override("separation", 6)
 	right_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	attack_button = Kit.button(right_stack, "", func(): _open_page("attack"), false, null, 60)
-	attack_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	attack_button.name = "Attack"
-	var threat := Kit.row(attack_button, 6)
-	threat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	threat.alignment = BoxContainer.ALIGNMENT_CENTER
-	_attack_labels["icon"] = Kit.picture(threat, Kit.texture("skull"), 22, Kit.WARN)
-	_attack_labels["when"] = Kit.label(threat, "", 18)
-	threat.minimum_size_changed.connect(func(): attack_button.custom_minimum_size.x = ceilf(threat.get_combined_minimum_size().x) + 22.0)
-	attack_button.hide()
 	health_row = Kit.row(right_stack, 6)
 	health_row.alignment = BoxContainer.ALIGNMENT_END
-	Kit.picture(health_row, Kit.texture("heart"), 16, Kit.HEART)
-	health = _bar(health_row, Color("#5fa37c"))
-	health.custom_minimum_size = Vector2(200, 14)
+	Kit.picture(health_row, Kit.texture("heart"), 28)
+	health = _bar(health_row, Kit.FINE_FILL)
+	health.custom_minimum_size = Vector2(200, 20)
 	health.size_flags_horizontal = Control.SIZE_SHRINK_END
 	health.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	health_row.hide()
 	# The whole goal row is the button.
 	goal_row = _button(right_stack, "", func(): goal_requested.emit(), 48)
 	goal_row.tooltip_text = "Goal details"
-	goal_row.add_theme_stylebox_override("normal", _skin())
-	goal_row.add_theme_stylebox_override("hover", _skin())
 	var goal_progress := Kit.column(goal_row, 3)
 	goal_progress.alignment = BoxContainer.ALIGNMENT_CENTER
 	goal_progress.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	goal_progress.offset_left = 12
 	goal_progress.offset_right = -12
-	objective_line = _line(goal_progress, "", 17, Color("#e8c681"))
-	goal_bar = _bar(goal_progress,Color("#e2bc78"))
-	goal_bar.custom_minimum_size=Vector2(0,6)
+	objective_line = _line(goal_progress, "", 17, Kit.TITLE)
+	goal_bar = _bar(goal_progress,Kit.WARN_FILL)
+	goal_bar.custom_minimum_size=Vector2(0,9)
 	goal_bar.max_value=1.0
 	goal_bar.hide()
 	resume_button = Kit.button(right_stack, "Resume", func(): pause_command.emit(), true, Kit.texture("play"), 160)
@@ -357,10 +369,9 @@ func _build_stack() -> void:
 	right_stack.add_child(_toast_room)
 	toast = Toast.new()
 	right_stack.add_child(toast)
-	save_line=_line(right_stack,"",15,Color("#f0c776"))
+	save_line=_line(right_stack,"",15,Kit.GOLD)
 	save_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	save_line.add_theme_color_override("font_outline_color", Color("#0d201b"))
-	save_line.add_theme_constant_override("outline_size", 5)
+	Kit.over_world(save_line, Kit.GOLD)
 	save_line.hide()
 
 ## Cards and side panels start below this.
@@ -383,9 +394,7 @@ func _build_menu() -> void:
 	# collapsed the panel to its margins and every button rendered blank.
 	menu.custom_minimum_size.x = MENU_WIDTH
 	menu.add_to_group("blocks_joystick")
-	var skin := _skin()
-	skin.bg_color.a = 1.0 # messages behind it must not shine through
-	menu.add_theme_stylebox_override("panel", skin)
+	menu.add_theme_stylebox_override("panel", Kit.plate(12))
 	var pages := VBoxContainer.new()
 	menu.add_child(pages)
 	for key in ["home", "settings", "more", "inventory", "clock", "attack"]:
@@ -393,18 +402,24 @@ func _build_menu() -> void:
 		pages.add_child(page)
 		_menu_pages[key] = page
 	var home: VBoxContainer = _menu_pages["home"]
-	menu_buttons["trips"] = _button(home, "Trips", func(): close_menu(); panel_requested.emit("trips"), 48)
+	home.add_theme_constant_override("separation", 10)
+	_page_head(home, "Menu")
+	# Every place that has no button in the bottom bar, as tiles: nothing hides behind another page.
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	home.add_child(grid)
+	for item in [["map", "Map", "map"], ["gear", "Gear", "gear"], ["trips", "Trips", "trips"], ["storage", "Storage", "package"]]:
+		var key: String = item[0]
+		menu_buttons[key] = _menu_tile(grid, item[1], item[2], func(): close_menu(); place_requested.emit(key))
 	menu_buttons["trips"].hide()
-	menu_buttons["settings"] = _button(home, "Settings", func(): _show_menu_page("settings"), 48)
-	guide_button = _button(home, "Help", func(): close_menu(); guide_command.emit(), 48)
-	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)
+	guide_button = _menu_tile(grid, "Help", "circle-help", func(): close_menu(); guide_command.emit())
+	menu_buttons["settings"] = _menu_tile(grid, "Settings", "cog", func(): _show_menu_page("settings"))
+	menu_buttons["more"] = _menu_tile(grid, "More", "plus", func(): _show_menu_page("more"))
 	menu_buttons["start_over"] = _button(home, "Start over", func(): close_menu(); restart_command.emit(), 48)
-	for pair in [[menu_buttons["trips"], "compass"], [menu_buttons["settings"], "cog"], [guide_button, "circle-help"], [menu_buttons["more"], "plus"], [menu_buttons["start_over"], "flag"]]:
-		pair[0].icon = Kit.texture(pair[1])
-		pair[0].expand_icon = false
-		pair[0].add_theme_constant_override("icon_max_width", 22)
-		pair[0].add_theme_constant_override("h_separation", 10)
-		pair[0].alignment = HORIZONTAL_ALIGNMENT_LEFT
+	menu_buttons["start_over"].add_theme_color_override("font_color", Kit.BAD)
+	menu_buttons["start_over"].add_theme_color_override("font_hover_color", Kit.BAD)
 	_build_inventory(_menu_pages.inventory)
 	_build_clock(_menu_pages.clock)
 	attack_page = AttackPage.new()
@@ -413,25 +428,47 @@ func _build_menu() -> void:
 	attack_page.asked.connect(func(action: String): raid_requested.emit(action))
 	attack_page.minimum_size_changed.connect(_fit_attack)
 	var settings: VBoxContainer = _menu_pages["settings"]
+	_page_head(settings, "Settings", func(): _show_menu_page("home"))
 	sound_button = _button(settings, "Sound: on", func(): sound_command.emit(), 48)
 	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
 	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
 	dawn_button = _button(settings, "Morning report: on", func(): dawn_command.emit(), 48)
 	free_play_button = _button(settings, "Free play: on", func(): free_play_command.emit(), 48)
 	menu_buttons["save"] = _button(settings, "Save", func(): _menu_action("save"), 48)
-	_button(settings, "Back", func(): _show_menu_page("home"), 48)
+	for item in [[sound_button, "bell"], [display_button, "sun"], [text_button, "search"], [dawn_button, "clock"], [free_play_button, "play"], [menu_buttons["save"], "download"]]:
+		Kit.set_icon(item[0], Kit.texture(item[1]), 28, Kit.TITLE)
+		item[0].alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var more: VBoxContainer = _menu_pages["more"]
+	_page_head(more, "More", func(): _show_menu_page("home"))
 	# Stage 2: only sheets this release shows (ReleaseGate) and, on Standard/Challenge, Cache and Auto.
 	for item in [["army", "Army"], ["explore", "Explore"], ["chains", "Chains"], ["cache", "Cache"], ["auto", "Auto"]]:
 		var key: String = item[0]
 		more_buttons[key] = _button(more, item[1], func(): close_menu(); panel_requested.emit(key), 48)
-	_button(more, "Back", func(): _show_menu_page("home"), 48)
 	set_legacy_tabs(false)
 	close_menu()
 
+## The head of a pop-up: its name and a big way out; `back` leads to the page before it.
+func _page_head(page: VBoxContainer, title: String, back: Callable = Callable()) -> Label:
+	var line := Kit.row(page, 8)
+	if back.is_valid():
+		Kit.button(line, "", back, false, Kit.texture("undo-2"), 52).tooltip_text = "Back"
+	var name_label := Kit.title(line, title, 24)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Kit.close_button(line, close_menu)
+	return name_label
+
+func _menu_tile(parent: Control, caption: String, art: String, action: Callable) -> Button:
+	var b := _button(parent, caption, action, 92)
+	Kit.set_icon(b, Kit.texture(art), 44)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.add_theme_constant_override("h_separation", 2)
+	return b
+
 ## Time: the date, the winter, pause and speed.
 func _build_clock(page: VBoxContainer) -> void:
-	clock_label = _line(page, "", 20, Color("#e8c681"))
+	page.add_theme_constant_override("separation", 8)
+	clock_label = _page_head(page, "")
 	forecast_label = Kit.label(page, "", 16, Kit.QUIET, true)
 	var row := Kit.row(page, 6)
 	pause_button = Kit.button(row, "", func(): close_menu(); pause_command.emit(), false, Kit.texture("pause"))
@@ -453,17 +490,15 @@ func update_attack(view: Dictionary) -> void:
 	attack_button.visible = view["on"]
 	_attack_labels["when"].visible = here
 	_attack_labels["when"].text = "%d left" % int(view["left"])
-	attack_button.modulate.a = 1.0 if here else 0.75
 	var look := "%s%s" % [here, boss]
 	if str(attack_button.get_meta("state", "")) != look:
 		attack_button.set_meta("state", look)
-		var fill := Color("#7a2f24") if here else Color(0.09, 0.18, 0.14, 0.92)
-		var edge := Color("#ff9a80") if here else Color("#71856d")
-		for kind in ["normal", "hover", "pressed"]:
-			attack_button.add_theme_stylebox_override(kind, Kit.skin(fill, edge, 10, 2 if here else 1, 6))
-		_attack_labels["icon"].texture = Kit.enemy_texture(boss) if boss != "" else Kit.texture("skull")
-		_attack_labels["icon"].custom_minimum_size = Vector2(28, 28) if boss != "" else Vector2(22, 22)
-		_attack_labels["icon"].self_modulate = Color.WHITE if here else Kit.QUIET
+		if here:
+			for kind in ["normal", "hover", "pressed"]:
+				attack_button.add_theme_stylebox_override(kind, Kit.key(Kit.BAD, Kit.BAD.darkened(0.35), 14, 6))
+		else:
+			Kit.picks(attack_button, 6)
+		Kit.repaint(_attack_labels["icon"], Kit.enemy_texture(boss) if boss != "" else Kit.texture("skull"))
 
 ## Where the coins are: behind the storage tile (the backpack while there is none yet).
 func _purse() -> Button:
@@ -490,17 +525,17 @@ func _build_inventory(page: VBoxContainer) -> void:
 	var header := Kit.row(page, 6)
 	for source in ["stock","cargo"]:
 		var tab := _button(header, "Storage" if source=="stock" else "Backpack", func(): open_inventory(source), 48)
-		tab.icon = Kit.texture("package" if source=="stock" else "backpack")
-		tab.add_theme_constant_override("icon_max_width", 22)
+		Kit.set_icon(tab, Kit.texture("package" if source=="stock" else "backpack"), 28)
 		inventory_tabs[source]=tab
 		tab.toggle_mode=true
 		UiTheme.style_tab(tab)
+		tab.add_theme_font_size_override("font_size", 16)
 	inventory_coins = Kit.coins(header, "0").get_child(1)
-	Kit.button(header, "", close_menu, false, Kit.texture("close"), 48).tooltip_text = "Close"
+	Kit.close_button(header, close_menu)
 	var amount_row := Kit.row(page, 10)
 	inventory_capacity = Kit.label(amount_row, "", 17)
-	inventory_meter = _bar(amount_row, Kit.GOOD)
-	inventory_meter.custom_minimum_size.y = 10
+	inventory_meter = _bar(amount_row, Kit.FINE_FILL)
+	inventory_meter.custom_minimum_size.y = 16
 	inventory_meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	inventory_scroll = ScrollContainer.new()
 	inventory_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -517,8 +552,9 @@ func _build_inventory(page: VBoxContainer) -> void:
 	var title_row := Kit.row(inventory_card, 8)
 	var words := Kit.column(title_row, 2)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	inventory_title = _line(words,"",18,Color("#ffe2a2"))
-	inventory_detail = _line(words,"",15,Color("#d4e5d9"))
+	inventory_title = _line(words,"",20,Kit.TITLE)
+	Kit.head(inventory_title, 20)
+	inventory_detail = _line(words,"",15,Kit.QUIET)
 	inventory_build = Kit.button(title_row, "Build it", func():
 		var kind := str(inventory_build.get_meta("kind", ""))
 		close_menu()
@@ -528,6 +564,8 @@ func _build_inventory(page: VBoxContainer) -> void:
 		inventory_requested.emit(), false, Kit.texture("trash-2"), 48)
 	inventory_bin.tooltip_text = "Delete"
 	inventory_fact = Kit.label(inventory_card, "", 15, Kit.QUIET, true)
+	inventory_look = Kit.button(inventory_card, "How to get it", func(): look_requested.emit("good", inventory_good), false, Kit.texture("circle-help"))
+	inventory_goods = Kit.button(page, "All goods and how to get them", func(): look_requested.emit("goods", ""), false, Kit.texture("circle-help"))
 	var amounts := HBoxContainer.new()
 	inventory_card.add_child(amounts)
 	inventory_amount=SpinBox.new()
@@ -540,7 +578,7 @@ func _build_inventory(page: VBoxContainer) -> void:
 		if inventory_amount.get_line_edit().has_focus():
 			inventory_amount.apply()
 		discard_requested.emit(inventory_good,inventory_source,int(inventory_amount.value)),48)
-	inventory_delete.add_theme_color_override("font_color",Color("#ffb794"))
+	inventory_delete.add_theme_color_override("font_color",Kit.BAD)
 
 func _inventory_item(good: String) -> Button:
 	if inventory_items.has(good):
@@ -622,6 +660,8 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dict
 	inventory_detail.visible = picked
 	inventory_bin.visible = picked and not fighting
 	inventory_fact.visible = picked
+	inventory_look.visible = picked
+	inventory_goods.visible = not picked
 	inventory_amount.get_parent().visible = picked and _deleting
 	inventory_build.visible = false
 	if not picked:
@@ -644,13 +684,13 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dict
 	_fit_inventory()
 
 static func _fill_color(used: int, cap: int) -> Color:
-	return Color("#ff947e") if used >= cap else (Color("#f0c776") if used * 10 >= cap * 9 else Color("#78c7a3"))
+	return Kit.BAD_FILL if used >= cap else (Kit.WARN_FILL if used * 10 >= cap * 9 else Kit.FINE_FILL)
 
 ## Measure the fixed rows at the current text scale. Only the goods list scrolls.
 func _fit_inventory() -> void:
 	if not inventory_open():
 		return
-	var lower := get_viewport().get_visible_rect().size.y - SafeArea.margins(get_viewport()).w - navigation_height() - 228.0
+	var lower := get_viewport().get_visible_rect().size.y - SafeArea.margins(get_viewport()).w - navigation_height() - 178.0
 	var height := menu.get_combined_minimum_size().y
 	if inventory_scroll.visible:
 		_fit_tiles()
@@ -667,7 +707,7 @@ func _fit_tiles() -> void:
 	for good in inventory_items:
 		if inventory_items[good].visible:
 			need = need.max((inventory_items[good].get_child(0) as Control).get_combined_minimum_size() + Vector2(4, 12))
-	var room := menu.offset_right - menu.offset_left - 24.0
+	var room := menu.offset_right - menu.offset_left - 28.0
 	inventory_grid.columns = clampi(int((room + 5.0) / (need.x + 5.0)), 2, 5)
 	var side := Vector2(floorf((room + 5.0) / inventory_grid.columns) - 5.0, need.y)
 	for good in inventory_items:
@@ -721,17 +761,13 @@ func _place_menu_horizontally() -> void:
 func navigation_height() -> float:
 	if not tabs.visible:
 		return 0.0
-	return tabs.get_combined_minimum_size().y + 8.0 + (strip.get_combined_minimum_size().y + goods.get_combined_minimum_size().y + STRIP_GAP + GOODS_GAP if strip.visible else 0.0)
+	return tabs.get_combined_minimum_size().y + 8.0 + (strip.get_combined_minimum_size().y + STRIP_GAP if strip.visible else 0.0)
 
 const STRIP_GAP := 6.0
-const GOODS_GAP := 4.0
+const GOODS_GAP := 6.0
 
 func _skin() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color=Color(0.06,0.115,0.09,0.96)
-	style.set_corner_radius_all(16)
-	style.content_margin_left=12
-	style.content_margin_right=12
+	var style := Kit.plate(12)
 	style.content_margin_top=7
 	style.content_margin_bottom=7
 	return style
@@ -796,7 +832,7 @@ func update_top(state: Dictionary) -> void:
 	health.max_value = int(state["max_hp"])
 	health.value = int(state["hp"])
 	health.tooltip_text = "Health %d/%d" % [state["hp"], state["max_hp"]]
-	(health.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color("#dc927b") if int(state["hp"]) <= int(state["max_hp"]) * 0.35 else Color("#5fa37c")
+	(health.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Kit.BAD_FILL if int(state["hp"]) <= int(state["max_hp"]) * 0.35 else Kit.FINE_FILL
 	needs_chip.visible = calm and int(state["needs"]) > 0
 	_needs_text.text = str(state["needs"])
 
@@ -808,20 +844,20 @@ func update_skills_badge(on: bool) -> void:
 func _draw_clock() -> void:
 	var center := season_glyph.size * 0.5
 	if _night:
-		season_glyph.draw_circle(center, 9, Color("#bddafa"), true, -1, true)
-		season_glyph.draw_circle(center + Vector2(4,-3), 8, Color("#102019"), true, -1, true)
+		season_glyph.draw_circle(center, 10, Color("#5a7fc0"), true, -1, true)
+		season_glyph.draw_circle(center + Vector2(4,-3), 8, Kit.CARD, true, -1, true)
 	else:
-		season_glyph.draw_circle(center, 5, Color("#ffda8c"), true, -1, true)
+		season_glyph.draw_circle(center, 6, Color("#f0a31c"), true, -1, true)
 		for i in 8:
 			var ray := Vector2.RIGHT.rotated(i * TAU / 8.0)
-			season_glyph.draw_line(center + ray * 7.5, center + ray * 11, Color("#ffda8c"), 2, true)
+			season_glyph.draw_line(center + ray * 8, center + ray * 12, Color("#f0a31c"), 2.5, true)
 
 ## Day and season on the chip; the words are on the clock page.
 func update_clock(season: String, day: int, night: bool) -> void:
 	if _night != night:
 		_night = night
 		season_glyph.queue_redraw()
-	var colors := {"spring": Color("#84dbab"), "summer": Color("#e8c681"), "autumn": Color("#efaa74"), "winter": Color("#9dc9ee")}
+	var colors := {"spring": Kit.GOOD, "summer": Kit.COIN, "autumn": Kit.WARN, "winter": Color("#1f5fa8")}
 	var text := "%s %d" % [season.capitalize(), day]
 	if clock_label.text != text:
 		clock_label.text = text
@@ -835,7 +871,7 @@ func update_goal_progress(fraction: float) -> void:
 	goal_bar.visible = fraction >= 0.0
 	goal_bar.value = clampf(fraction,0.0,1.0)
 
-func _line(parent: Control, caption: String, font_size: int, color: Color = Color("#e7e7db")) -> Label:
+func _line(parent: Control, caption: String, font_size: int, color: Color = Kit.TEXT) -> Label:
 	var label := Label.new()
 	label.text=caption
 	label.add_theme_font_size_override("font_size",font_size)
@@ -854,11 +890,13 @@ func _bar(parent: Control, color: Color) -> ProgressBar:
 	bar.show_percentage=false
 	var fill := StyleBoxFlat.new()
 	fill.bg_color=color
-	fill.set_corner_radius_all(5)
+	fill.set_corner_radius_all(8)
 	bar.add_theme_stylebox_override("fill",fill)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color=Color("#334239")
-	bg.set_corner_radius_all(5)
+	bg.bg_color=Kit.WELL
+	bg.border_color=Kit.LIP
+	bg.set_border_width_all(1)
+	bg.set_corner_radius_all(8)
 	bar.add_theme_stylebox_override("background",bg)
 	parent.add_child(bar)
 	return bar
@@ -873,7 +911,7 @@ func set_paused_state(value: bool) -> void:
 	resume_button.visible = value
 	season_glyph.visible = not value
 	_pause_picture.visible = value
-	pause_button.icon = Kit.texture("play" if value else "pause")
+	Kit.set_icon(pause_button, Kit.texture("play" if value else "pause"))
 	pause_button.tooltip_text = "Resume" if value else "Pause"
 
 func set_sound_state(value: bool) -> void:
@@ -931,8 +969,9 @@ func _apply_safe_area() -> void:
 	tabs.offset_bottom = -m.w
 	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
 	cache_panel.offset_bottom = -m.w
-	goods.offset_left = m.x
+	goods.offset_left = m.x + STACK_LEFT
 	goods.offset_right = -m.z
+	goods.offset_top = m.y + 48.0 + GOODS_GAP
 	strip.offset_left = m.x
 	strip.offset_right = -m.z
 	strip.room = get_viewport().get_visible_rect().size.x - m.x - m.z
@@ -959,13 +998,16 @@ func set_legacy_tabs(show_legacy: bool) -> void:
 	menu_buttons["more"].visible = any_more
 
 func position_tabs() -> void:
-	menu.offset_top = top_panel.offset_top + 54.0
+	menu.offset_top = top_panel.offset_top + 56.0
 	var m := SafeArea.margins(get_viewport())
 	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
 	strip.offset_bottom = -m.w - tabs.get_combined_minimum_size().y - STRIP_GAP
 	strip.offset_top = strip.offset_bottom - strip.get_combined_minimum_size().y
-	goods.offset_bottom = strip.offset_top - GOODS_GAP
-	goods.offset_top = goods.offset_bottom - goods.get_combined_minimum_size().y
+	goods.offset_bottom = goods.offset_top + goods.get_combined_minimum_size().y
+	right_stack.offset_top = goods.offset_top + (goods.get_combined_minimum_size().y + GOODS_GAP if goods.visible else 0.0)
+	map_back.offset_bottom = -m.w - navigation_height() - 10.0
+	map_back.offset_top = map_back.offset_bottom - map_back.get_combined_minimum_size().y
+	map_back.visible = map_open and not menu.visible
 	interaction_pill.offset_left = m.x
 	_fit_pill()
 	interaction_pill.offset_bottom = -m.w - navigation_height() - 176.0

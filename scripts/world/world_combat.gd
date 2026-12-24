@@ -1025,7 +1025,7 @@ func apply_event(event: Dictionary) -> bool:
 			world._save_soon()
 		"band_beaten":
 			if int(event["coins"]) > 0:
-				world.field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), event["position"], Kit.COIN, Kit.COIN)
+				world.field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), event["position"], Kit.GOLD)
 			world.news.after_group()
 		"walls_moved":
 			world._sync_buildings()

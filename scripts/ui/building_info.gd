@@ -21,6 +21,42 @@ static func name_of(content: Dictionary, kind: String) -> String:
 static func about(content: Dictionary, kind: String) -> String:
 	return str(spec(content, kind).get("about", ""))
 
+## How to use it, step by step: [[picture, a few words]].
+static func how(content: Dictionary, kind: String) -> Array:
+	if spec(content, kind).has("how"):
+		return spec(content, kind)["how"]
+	var record := recipe(content, kind)
+	if record.is_empty():
+		return []
+	if record.has("alone"):
+		return [["cog", "Works by itself, nobody needed"], ["package", "Goods go into storage"]]
+	return [["hauler", "Haulers bring what it needs"], ["cog", "Runs slowly by itself"], ["maker", "Faster with Makers, or you beside it"]]
+
+## What a level has, as pictures with a number: [{icon | good, text}]. On the Build card and in the list of levels.
+static func level_facts(content: Dictionary, kind: String, at: int) -> Array:
+	var l := level(content, kind, at)
+	var out: Array = []
+	for id in spec(content, kind).get("recipes", []):
+		var r := Content.recipe(content, str(id))
+		if int(r.get("line", 0)) == at:
+			out.append({"good": str(r["outputs"].keys()[0]), "text": "new"})
+	var first := recipe(content, kind)
+	if first.has("alone"):
+		out.append({"good": str(first["outputs"].keys()[0]), "text": "%s a minute" % _number(alone_per_minute(first, at, level_speed(content, kind, at) * float(pace["alone"])))})
+	elif float(l.get("auto", 0.0)) > 0.0:
+		out.append({"icon": "cog", "text": "×%s" % _number(float(l["auto"]) * level_speed(content, kind, at))})
+	for row in [["beds", "bed"], ["slots", "gatherer"], ["spots", "maker"], ["routes", "trader"], ["capacity", "package"]]:
+		if int(l.get(row[0], 0)) > 0 and not (row[0] == "spots" and first.has("alone")):
+			out.append({"icon": row[1], "text": str(int(l[row[0]]))})
+	if l.has("range"):
+		out.append({"icon": "target", "text": "%s m" % _number(float(l["range"]))})
+		out.append({"icon": "swords", "text": str(int(l["damage"]))})
+	if int(l.get("hp", 0)) > 0:
+		out.append({"icon": "shield", "text": str(int(l["hp"]))})
+	for good in supplies(content, kind, at) if str(spec(content, kind).get("role", "")) == "house" else {}:
+		out.append({"good": str(good), "text": "−%d" % int(supplies(content, kind, at)[good])})
+	return out
+
 static func level(content: Dictionary, kind: String, at: int) -> Dictionary:
 	var levels: Array = spec(content, kind).get("levels", [])
 	return levels[at - 1] if at >= 1 and at <= levels.size() else {}
@@ -187,34 +223,6 @@ static func use_words(content: Dictionary, good: String, most: int = 3, sim = nu
 	if not made.is_empty():
 		parts.insert(0, "making " + ", ".join(made))
 	return " · ".join(parts) if not parts.is_empty() else "keeping"
-
-## The lines behind "More" on a Build card: inputs, output, workers, levels.
-static func details(content: Dictionary, kind: String) -> Array:
-	var out: Array = []
-	var record := recipe(content, kind)
-	for good in record.get("inputs", {}):
-		out.append("%s comes from: %s" % [ProductionMap.good_name(content, str(good)), source_words(content, str(good))])
-	for good in record.get("outputs", {}):
-		out.append("%s is for: %s" % [ProductionMap.good_name(content, str(good)), use_words(content, str(good))])
-	for id in spec(content, kind).get("recipes", []):
-		var further := Content.recipe(content, str(id))
-		if further.has("line"):
-			var from: PackedStringArray = []
-			for good in further["inputs"]:
-				from.append(ProductionMap.good_name(content, str(good)).to_lower())
-			out.append("Level %d adds a line: %s from %s" % [int(further["line"]), ProductionMap.good_name(content, str(further["outputs"].keys()[0])).to_lower(), " and ".join(from)])
-	if not record.is_empty():
-		out.append(rate_line(content, kind))
-	var who := worker_line(content, kind)
-	if who != "":
-		out.append(who)
-	if kind == "drop_point":
-		out.append("No Warehouse yet? The cart uses the nearest Depot or HQ")
-	if kind in STORES or kind == "camp":
-		out.append("Everyone shares all storage, wherever it stands")
-	for at in range(2, spec(content, kind).get("levels", []).size() + 1):
-		out.append("Level %d: %s" % [at, gain_line(content, kind, at)])
-	return out
 
 ## What a level brings over the one before: "holds 350 (+150)", "2 Makers at once", ...
 ## For one that stands somewhere `faster` is its ground, season and part, `extra` what it is worth on top of its level.

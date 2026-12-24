@@ -181,7 +181,7 @@ func _run() -> void:
 	world._update_hud()
 	await process_frame
 	var people = world.faction_panel
-	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and not people.job_rows["gatherer"]["help"].visible and not people.people_rows.is_visible_in_tree(), "the People tab shows a picture, a name and a number per job; people, pins and targets wait behind More")
+	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and people.job_rows["gatherer"]["help"].text.length() < 24 and not people.people_rows.is_visible_in_tree(), "the People tab shows a picture, a name, a few words and a number per job; people, pins and targets wait behind More")
 	check(not people.injured_line.visible, "no hurt line while nobody is hurt")
 	world.set_management(false)
 

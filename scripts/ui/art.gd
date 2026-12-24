@@ -2,7 +2,7 @@ extends RefCounted
 ## The game's pictures, each read once and kept (2026-12-24, owner: "without any dropped frames"). The engine forgets a
 ## picture nobody shows any more, so a page that was built anew read all its icons from the storage again.
 ## `read_ahead` has a thread read every one of them during the first moments of a game.
-const FOLDERS := ["icons/ui", "icons/goods", "icons/enemies", "icons/facts", "icons/gifts", "icons/orders", "icons/roles", "icons/skills", "icons/tabs", "icons/tiers", "thumbs"]
+const FOLDERS := ["icons/color", "icons/ui", "icons/goods", "icons/enemies", "icons/facts", "icons/gifts", "icons/orders", "icons/roles", "icons/skills", "icons/tabs", "icons/tiers", "thumbs"]
 static var _kept: Dictionary = {}
 static var _asked: Dictionary = {}
 

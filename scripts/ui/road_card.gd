@@ -2,7 +2,7 @@ extends RefCounted
 ## The card of a trade road (a tap on its line on the Map) and the same lines on a village's card: how dangerous it is,
 ## what the town at its end pays, who sits on it, and the one thing to decide: how many Guards walk it up and down.
 const Kit = preload("res://scripts/ui/kit.gd")
-const SKULL := Color("#ff9a84")
+const SKULL := Color("#c0392b")
 
 static func model(world, id: String) -> Dictionary:
 	var sim = world.sim

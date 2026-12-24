@@ -17,7 +17,9 @@ const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
 ## The signs and their words: [picture, words].
 const LEGEND := [["plus", "Can claim"], ["flag", "Village"], ["biohazard", "Nest"], ["skull", "How dangerous"], ["search", "Something to find"], ["package", "Storage"], ["star", "Special place"], ["shield", "Guards on a road"]]
-const RING := {"shield": Color("#9fe08f"), "plus": Color("#e6cf8c"), "flag": Color("#f1dca2"), "skull": Color("#ff9a80"), "biohazard": Color("#ff9a80"), "search": Color("#8fd3ff"), "package": Color("#c9d6c2"), "house": Color("#c9d6c2"), "star": Color("#ffe4a8")}
+## The rim of a sign; a line sign (plus) is drawn in it too.
+const RING := {"shield": Color("#2f9a66"), "plus": Color("#1f8f55"), "flag": Color("#2f7fd1"), "skull": Color("#c0392b"), "biohazard": Color("#8a3fae"), "swords": Color("#c0392b"), "search": Color("#2f7fd1"), "package": Color("#a86a26"), "house": Color("#d9701a"), "star": Color("#e09a1a")}
+const PLATE := Color("#fffdf6")
 const OWNED := Color(0.91, 0.78, 0.45, 0.2)
 const OWNED_EDGE := Color("#e6cf8c")
 const FOG := Color(0.03, 0.05, 0.04, 0.72)
@@ -39,24 +41,16 @@ func _ready() -> void:
 	legend = PanelContainer.new()
 	legend.name = "Legend"
 	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color(0.06, 0.115, 0.09, 0.9)
-	skin.border_color = Color("#71856d")
-	skin.set_border_width_all(1)
-	skin.set_corner_radius_all(10)
-	skin.content_margin_left = 10
-	skin.content_margin_right = 10
-	skin.content_margin_top = 4
-	skin.content_margin_bottom = 4
-	legend.add_theme_stylebox_override("panel", skin)
+	legend.add_theme_stylebox_override("panel", Kit.plate(8))
 	add_child(legend)
 	legend.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	legend.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	legend_box = Kit.flow(legend, 12)
 	legend_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for row in LEGEND:
-		Kit.amount(legend_box, Kit.texture(row[0]), row[1], TEXT, 15, 18, RING[row[0]])
-	help_button = Kit.button(self, "", func(): legend_folded = not legend_folded, false, Kit.texture("circle-help"), 48)
+		Kit.amount(legend_box, Kit.texture(row[0]), row[1], Kit.TEXT, 15, 22, RING[row[0]])
+	help_button = Kit.button(self, "", func(): legend_folded = not legend_folded, false, Kit.texture("circle-help"), 60)
+	Kit.set_icon(help_button, help_button.icon, 36)
 	help_button.tooltip_text = "Map signs"
 	help_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	hide()
@@ -68,14 +62,16 @@ func refresh(session, shown: bool, bottom_inset: float) -> void:
 	if not shown:
 		return
 	var m := SafeArea.margins(get_viewport())
+	# Beside the button back to town; the signs themselves above both.
 	legend.offset_left = m.x + 8.0
-	help_button.offset_left = -m.z - 56.0
+	help_button.offset_left = -m.z - 68.0
 	help_button.offset_right = -m.z - 8.0
-	help_button.offset_bottom = -m.w - bottom_inset - 6.0
-	help_button.offset_top = help_button.offset_bottom - 48.0
-	legend.visible = not legend_folded
-	legend.offset_right = -m.z - 64.0
-	legend.offset_bottom = -m.w - bottom_inset - 6.0
+	help_button.offset_bottom = -m.w - bottom_inset - 10.0
+	help_button.offset_top = help_button.offset_bottom - 60.0
+	# A card stands in the same place.
+	legend.visible = not legend_folded and world.selection.is_empty()
+	legend.offset_right = -m.z - 8.0
+	legend.offset_bottom = -m.w - bottom_inset - 80.0
 	legend.offset_top = legend.offset_bottom - legend.get_combined_minimum_size().y
 	queue_redraw()
 
@@ -102,10 +98,11 @@ func _fill(quad: PackedVector2Array, color: Color) -> void:
 	if not quad.is_empty():
 		draw_colored_polygon(quad, color)
 
+## Light letters with a dark rim: they stand on every ground.
 func _text(at: Vector2, value: String, size: int = 15, color: Color = TEXT) -> void:
 	var font := get_theme_default_font()
 	var width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	draw_string_outline(font, at - Vector2(width * 0.5, -size * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(0.05, 0.08, 0.06, 0.85))
+	draw_string_outline(font, at - Vector2(width * 0.5, -size * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 6, Color(0.05, 0.12, 0.1, 0.95))
 	draw_string(font, at - Vector2(width * 0.5, -size * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 func _picture(name: String) -> Texture2D:
@@ -113,13 +110,14 @@ func _picture(name: String) -> Texture2D:
 		_art[name] = Kit.good_texture(name) if name in ["wood", "scrap", "food"] else Kit.texture(name)
 	return _art[name]
 
-## A sign on the map: a dark round plate with a picture, big enough to be seen on a phone.
+## A sign on the map: a light round plate with a picture, big enough to be seen on a phone.
 func _sign(at: Vector2, name: String, strong: bool = true, radius: float = 14.0) -> void:
 	var tint: Color = RING.get(name, TEXT)
-	draw_circle(at, radius + 1.5, Color(tint, 0.95 if strong else 0.35))
-	draw_circle(at, radius, Color(0.063, 0.122, 0.106, 0.95 if strong else 0.6))
-	var half := radius * 0.68
-	draw_texture_rect(_picture(name), Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), false, Color(tint, 1.0 if strong else 0.5))
+	draw_circle(at + Vector2(0, 2), radius + 2.5, Color(0.05, 0.1, 0.08, 0.35 if strong else 0.15), true, -1.0, true)
+	draw_circle(at, radius + 2.5, Color(tint, 1.0 if strong else 0.5), true, -1.0, true)
+	draw_circle(at, radius, Color(PLATE, 1.0 if strong else 0.6), true, -1.0, true)
+	var half := radius * 0.78
+	draw_texture_rect(_picture(name), Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), false, Kit.tint_of(_picture(name), Color(tint, 1.0 if strong else 0.55)))
 
 ## What a section holds, as one small picture: the good it gives.
 static func holds_icon(town, section: Vector2i) -> String:
@@ -130,26 +128,25 @@ func _draw_place(town, p: Dictionary) -> void:
 	var rule: Dictionary = town.land.rule(p)
 	var at := _screen(town.land.spot(town, p))
 	var side := absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x)
-	draw_circle(at, 15.5, RING["star"])
-	draw_circle(at, 14.0, Color("#101f1b"))
-	draw_texture_rect(_picture(rule["icon"]), Rect2(at - Vector2(9.5, 9.5), Vector2(19, 19)), false, RING["star"])
+	draw_circle(at, 17.5, RING["star"], true, -1.0, true)
+	draw_circle(at, 15.0, PLATE, true, -1.0, true)
+	draw_texture_rect(_picture(rule["icon"]), Rect2(at - Vector2(11, 11), Vector2(22, 22)), false, Kit.tint_of(_picture(rule["icon"]), Kit.TITLE))
 	if side >= 76.0:
-		_text(at + Vector2(0, 27), str(rule["name"]), 14, RING["star"])
+		_text(at + Vector2(0, 27), str(rule["name"]), 15)
 
 ## How dangerous a land is: small skulls side by side round the point (here and on the mini map).
-static func draw_skulls(canvas: Control, art: Texture2D, at: Vector2, count: int, side: float) -> void:
+static func draw_skulls(canvas: Control, art: Texture2D, at: Vector2, count: int, side: float, shown: float = 1.0) -> void:
 	for i in count:
 		var c := at + Vector2((i - (count - 1) * 0.5) * side * 1.05, 0)
-		canvas.draw_texture_rect(art, Rect2(c + Vector2(1, 1) - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, Color(0, 0, 0, 0.7))
-		canvas.draw_texture_rect(art, Rect2(c - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, Color("#ff9a80"))
+		canvas.draw_texture_rect(art, Rect2(c - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, Color(1, 1, 1, shown))
 
 ## One to three small skulls in the upper right of a land that is not yours: how dangerous it is there. Also over the fog.
-func _danger(s: Vector2i, r: Rect2) -> void:
+func _danger(s: Vector2i, r: Rect2, shown: float = 1.0) -> void:
 	var count := Valley.depth(s)
 	if count == 0:
 		return
-	var side := clampf(absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x) * 0.19, 9.0, 20.0)
-	draw_skulls(self, _picture("skull"), _screen(Vector3(r.end.x - 1.0, 0, r.position.y + 1.0)) + Vector2(-side * 0.53 * count, side * 0.6), count, side)
+	var side := clampf(absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x) * 0.22, 11.0, 24.0)
+	draw_skulls(self, _picture("skull"), _screen(Vector3(r.end.x - 1.0, 0, r.position.y + 1.0)) + Vector2(-side * 0.53 * count, side * 0.6), count, side, shown)
 
 func _draw() -> void:
 	if world == null or world.camera == null:
@@ -164,7 +161,7 @@ func _draw() -> void:
 		var centre := _screen(Valley.section_center(s))
 		if not town.is_revealed(s):
 			_fill(quad, FOG)
-			_danger(s, r)
+			_danger(s, r, 0.45) # faint: what you know stands out
 			continue
 		if town.owned.has(s):
 			if not quad.is_empty():
@@ -185,7 +182,7 @@ func _draw() -> void:
 				draw_polyline(far_edge, FAR_EDGE, 2.0)
 		var icon := holds_icon(town, s)
 		if icon != "":
-			draw_texture_rect(_picture(icon), Rect2(_screen(Vector3(r.position.x + 2.0, 0, r.position.y + 2.0)) - Vector2(8, 8), Vector2(16, 16)), false, Color(1, 1, 1, 0.85))
+			draw_texture_rect(_picture(icon), Rect2(_screen(Vector3(r.position.x + 2.0, 0, r.position.y + 2.0)) - Vector2(8, 8), Vector2(20, 20)), false, Color(1, 1, 1, 0.85))
 	for id in sim.roads.villages():
 		_draw_road(sim, id)
 	for p in town.land.places:
@@ -206,7 +203,7 @@ func _draw() -> void:
 		if nb.found(id):
 			_sign(at, "flag", nb.opened(id))
 			var far := snappedf(nb.pay(id), 0.1)
-			_text(at + Vector2(0, 27), str(nb.def(id)["name"]) + ("  ×%s" % str(far) if far > 1.0 else ""), 15, RING["flag"])
+			_text(at + Vector2(0, 27), str(nb.def(id)["name"]) + ("  ×%s" % str(far) if far > 1.0 else ""), 15)
 		elif nb.hint_active() and nb.hint_target() == id:
 			_sign(at, "search")
 	# Open finds (opportunity sites) you can walk to.
@@ -280,11 +277,11 @@ func _draw_road(sim, id: String) -> void:
 	if out.is_empty():
 		return
 	var at := _screen(out[out.size() / 2])
-	var shield: Color = [Color("#ff9a80"), Color("#f1c75b"), Color("#9fe08f")][row["kept"]]
-	draw_circle(at, 17.5, shield)
-	draw_circle(at, 16.0, Color("#101f1b"))
-	draw_texture_rect(_picture("shield"), Rect2(at - Vector2(16, 8), Vector2(16, 16)), false, shield)
-	_text(at + Vector2(7, 0), str(row["guards"]), 17, shield)
+	var shield: Color = [Color("#e65a47"), Color("#f2a93b"), Color("#43b377")][row["kept"]]
+	draw_circle(at, 19.5, shield, true, -1.0, true)
+	draw_circle(at, 17.0, PLATE, true, -1.0, true)
+	draw_texture_rect(_picture("shield"), Rect2(at - Vector2(17, 9), Vector2(18, 18)), false)
+	_text(at + Vector2(8, 0), str(row["guards"]), 17)
 
 ## Always to be seen: outside the picture it stands at the edge toward them.
 func _skull(at: Vector3) -> void:

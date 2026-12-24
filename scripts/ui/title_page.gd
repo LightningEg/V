@@ -13,7 +13,7 @@ const AskCard = preload("res://scripts/ui/ask_card.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
 const LOGO := "res://assets/ui/logo/outpost_logo.svg"
-const DARK := Color("#0d1a14")
+const DARK := Color("#12302b")
 const WIDTH := 330.0
 ## Where the camera looks from, and how far it wanders (m).
 const PITCH := 40.0
@@ -97,7 +97,8 @@ func _big(parent: Control, caption: String, told: Signal, main: bool = false) ->
 	return b
 
 func _line(parent: Control, caption: String) -> void:
-	var l := Kit.label(parent, caption, 17, Kit.TEXT)
+	var l := Kit.label(parent, caption, 18, Kit.CREAM)
+	Kit.over_world(l)
 	l.name = "Summary"
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 

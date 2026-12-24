@@ -28,10 +28,11 @@ const NODE := 34.0          # radius of a perk
 const NAME_GAP := 8.0
 const PAD := 8.0             # air above the top row and below the bottom one
 const NAME_HEIGHT := 22.0
-const GROUND := Color("#0e1a15")
-const DARK := Color("#1b2b23")
-const DARK_EDGE := Color("#3a5144")
-const CREAM := Color("#fff3d2")
+## The tree itself stands in the night, so that what is learned can glow; the tabs and the card are paper like the rest.
+const GROUND := Kit.NIGHT
+const DARK := Color("#274a43")
+const DARK_EDGE := Color("#4a7468")
+const CREAM := Kit.CREAM
 const BURST_SECONDS := 0.7
 const SPARK_SPEED := 0.45
 
@@ -100,7 +101,7 @@ func _init() -> void:
 	tree = Control.new()
 	tree.name = "Tree"
 	tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tree.custom_minimum_size = Vector2(0, 420)
+	tree.custom_minimum_size = Vector2(0, 330)
 	tree.clip_contents = true
 	tree.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.add_child(tree)
@@ -115,7 +116,7 @@ func _init() -> void:
 	_pulse.material = light
 	tree.add_child(_pulse)
 	_pulse.draw.connect(_draw_pulse)
-	gear_button = Kit.button(tree, "", func(): open_gear.emit(), false, Kit.texture("backpack"), 48)
+	gear_button = Kit.button(tree, "", func(): open_gear.emit(), false, Kit.texture("backpack"), 52)
 	gear_button.name = "Gear"
 	gear_button.tooltip_text = "Gear"
 	gear_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -125,7 +126,7 @@ func _init() -> void:
 	gear_button.offset_bottom = -6
 	card = Kit.card(page, 6)
 	card.name = "PerkCard"
-	card.custom_minimum_size.y = 200
+	card.custom_minimum_size.y = 190
 	hide()
 	set_process(false)
 
@@ -135,9 +136,9 @@ func _show_purse(sheet) -> void:
 		return
 	purse = Kit.row(sheet.header_right, 12)
 	# How much dearer everything is by now for what you own already.
-	dearer = Kit.amount(purse, art("star"), "", Kit.WARN, 18, 20, Kit.WARN)
+	dearer = Kit.amount(purse, Kit.texture("star"), "", Kit.PALE, 18, 24)
 	dearer.name = "Dearer"
-	var coins := Kit.coins(purse, "", Kit.COIN, 20)
+	var coins := Kit.coins(purse, "", Kit.PALE, 20)
 	purse.name = "Purse"
 	purse.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_purse_label = coins.get_child(1)
@@ -149,40 +150,40 @@ func _make_tab(strip: Control, id: String) -> void:
 	b.name = "Tab_" + id
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 52)
+	b.custom_minimum_size = Vector2(0, 62)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.tooltip_text = look["name"]
 	for state in ["normal", "hover"]:
-		b.add_theme_stylebox_override(state, Kit.skin(Kit.CARD, Kit.CARD_EDGE))
+		b.add_theme_stylebox_override(state, Kit.key())
 	for state in ["pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(state, Kit.skin(Kit.CARD.lerp(look["color"], 0.22), look["color"], 10, 2))
-	var line := Kit.row(b, 5)
+		b.add_theme_stylebox_override(state, Kit.skin(Kit.CARD.lerp(look["color"], 0.38), look["color"].darkened(0.25), 14, 3))
+	var line := Kit.row(b, 3)
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	line.offset_bottom = -6
+	line.offset_bottom = -14
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	Kit.picture(line, art(look["icon"]), 20, look["color"])
+	Kit.picture(line, Kit.texture(look["icon"]), 24)
 	var caption := Kit.label(line, look["name"], 16)
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.max_value = 1.0
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override("background", Kit.skin(GROUND, GROUND, 2, 0, 0))
-	bar.add_theme_stylebox_override("fill", Kit.skin(look["color"], look["color"], 2, 0, 0))
+	bar.add_theme_stylebox_override("background", Kit.skin(Kit.WELL, Kit.WELL, 4, 0, 0))
+	bar.add_theme_stylebox_override("fill", Kit.skin(look["color"].darkened(0.12), look["color"], 4, 0, 0))
 	b.add_child(bar)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.offset_left = 10
 	bar.offset_right = -10
-	bar.offset_top = -10
-	bar.offset_bottom = -6
+	bar.offset_top = -17
+	bar.offset_bottom = -10
 	var dot := Panel.new()
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dot.add_theme_stylebox_override("panel", Kit.skin(Kit.COIN, GROUND, 7, 2, 0))
+	dot.add_theme_stylebox_override("panel", Kit.skin(Kit.BAD, Color.WHITE, 8, 2, 0))
 	b.add_child(dot)
 	dot.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	dot.offset_left = -12
+	dot.offset_left = -14
 	dot.offset_right = 2
-	dot.offset_top = -2
-	dot.offset_bottom = 12
+	dot.offset_top = -3
+	dot.offset_bottom = 13
 	b.pressed.connect(func(): _show_branch(id))
 	strip.add_child(b)
 	tabs[id] = {"button": b, "bar": bar, "label": caption, "dot": dot}
@@ -341,7 +342,7 @@ func _place_nodes() -> void:
 		var l: Label = _names[p["id"]]
 		l.position = c + Vector2(-74, NODE + NAME_GAP)
 		l.size = Vector2(148, NAME_HEIGHT)
-		l.add_theme_color_override("font_color", CREAM if p["learned"] or p["twin"] else (Kit.TEXT if _open(p) else Color("#8b9c8f")))
+		l.add_theme_color_override("font_color", CREAM if p["learned"] or p["twin"] else (CREAM if _open(p) else Color("#9fb8ad")))
 	_lines.clear()
 	for p in _view["perks"]:
 		for need in p["needs"]:
@@ -380,7 +381,7 @@ func _draw_tree() -> void:
 		return
 	var color: Color = LOOK[branch]["color"]
 	var size := tree.size
-	tree.draw_style_box(Kit.skin(GROUND, DARK_EDGE.lerp(color, 0.25), 14, 1, 0), Rect2(Vector2.ZERO, size))
+	tree.draw_style_box(Kit.skin(GROUND, DARK_EDGE.lerp(color, 0.25), 18, 2, 0), Rect2(Vector2.ZERO, size))
 	# The branch glows from its root; more of the tree lights up as it grows.
 	var middle := (size.x + GUTTER) / 2.0
 	var reach := size.y * lerpf(0.55, 1.05, _grown)
@@ -391,7 +392,7 @@ func _draw_tree() -> void:
 			tree.draw_polyline(line["points"], Color(color, 0.16), 12.0, true)
 			tree.draw_polyline(line["points"], color if line["live"] else color.darkened(0.45), 4.0, true)
 		else:
-			tree.draw_polyline(line["points"], Color("#2c4035"), 3.0, true)
+			tree.draw_polyline(line["points"], Color("#3d6158"), 3.0, true)
 	for p in _view["perks"]:
 		# A dark plate keeps the name readable where a link passes behind it.
 		var l: Label = _names[p["id"]]
@@ -432,14 +433,14 @@ func _draw_node(p: Dictionary, c: Vector2, color: Color) -> void:
 	if p["id"] == picked.get(branch, ""):
 		tree.draw_circle(c, NODE + 6.0, CREAM, false, 3.0, true)
 	if owned and _ready_now(p):
-		_draw_badge(c, "plus", Kit.COIN)
+		_draw_badge(c, "plus", Kit.GOLD)
 	elif p["learned"] and p["done"]:
 		_draw_badge(c, "check", color)
 	elif p["twin"]:
 		_draw_badge(c, "link", color)
 	elif not owned and not open:
-		_draw_badge(c, "lock", Color("#8b9c8f"))
-	_draw_levels(p, c + Vector2(0, NODE), color if owned or open else Color("#6d7f73"))
+		_draw_badge(c, "lock", Color("#9fb8ad"))
+	_draw_levels(p, c + Vector2(0, NODE), color if owned or open else Color("#7f9a8e"))
 
 ## The levels at the foot of a skill: a dot for each, lit when you have it; without an end a number (at first the
 ## lying eight).
@@ -532,13 +533,13 @@ func _build_card() -> void:
 	medal.add_theme_stylebox_override("panel", Kit.skin(color if owned else DARK.lerp(color, 0.26), color, 24, 2, 9))
 	medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(medal)
-	Kit.picture(medal, art(p["icon"]), 28, Kit.INK if owned else Color.WHITE)
+	Kit.picture(medal, art(p["icon"]), 28, Kit.INK if owned else Kit.PALE)
 	var words := Kit.column(head, 0)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	var title := Kit.row(words, 8)
-	Kit.label(title, p["name"], 20, Kit.TITLE).name = "PerkName"
+	Kit.title(title, p["name"], 22).name = "PerkName"
 	if int(p["last"]) != 1 and int(p["level"]) > 0:
-		Kit.label(title, "%d/%d" % [int(p["level"]), int(p["last"])] if int(p["last"]) > 0 else str(int(p["level"])), 16, color).name = "PerkLevel"
+		Kit.label(title, "%d/%d" % [int(p["level"]), int(p["last"])] if int(p["last"]) > 0 else str(int(p["level"])), 16, color.darkened(0.55)).name = "PerkLevel"
 	Kit.label(words, p["text"], 16, Kit.TEXT, true).name = "PerkText"
 	if not p["gains"].is_empty():
 		_gains(p, color)
@@ -559,7 +560,7 @@ func _build_card() -> void:
 	main.name = "Act"
 	main.disabled = not say[1]
 	if main.disabled:
-		main.add_theme_stylebox_override("disabled", Kit.skin(DARK, DARK_EDGE, 10, 1))
+		main.add_theme_stylebox_override("disabled", Kit.skin(Kit.WELL, Kit.LIP, 14, 2))
 		main.add_theme_color_override("font_disabled_color", Kit.QUIET)
 	if _world != null and _world.has_method("text_scale"):
 		preload("res://scripts/ui/touch_sizes.gd").apply(card, _world.text_scale())
@@ -589,9 +590,9 @@ func _gains(p: Dictionary, color: Color) -> void:
 	for g in p["gains"]:
 		var one := Kit.row(line, 7)
 		var good: bool = _world.sim.inventory.KINDS.has(g["icon"])
-		Kit.picture(one, Kit.good_texture(g["icon"]) if good else art(g["icon"]), 24, Color.WHITE if good else color)
+		Kit.picture(one, Kit.good_texture(g["icon"]) if good else art(g["icon"]), 28, Color.WHITE)
 		if p["done"] or is_equal_approx(g["now"], g["next"]):
-			Kit.label(one, written(g["form"], g["now"]), 20 if p["done"] else 18, CREAM if p["done"] else Kit.QUIET)
+			Kit.label(one, written(g["form"], g["now"]), 20 if p["done"] else 18, Kit.TITLE if p["done"] else Kit.QUIET)
 			continue
 		Kit.label(one, written(g["form"], g["now"]), 18, Kit.QUIET)
 		Kit.label(one, "→", 17, Kit.QUIET)
@@ -636,7 +637,7 @@ func _price(p: Dictionary, color: Color) -> void:
 		b.tooltip_text = Kit.words(g)
 		b.add_theme_color_override("font_color", Kit.WARN)
 		b.add_theme_constant_override("icon_max_width", 30)
-		b.add_theme_stylebox_override("normal", Kit.skin(DARK, Color(Kit.WARN, 0.55), 10, 1, 6))
+		b.add_theme_stylebox_override("normal", Kit.key(Color("#fff0e2"), Color("#e5a878"), 13, 6))
 	if p["short"]:
 		_chip(line, Kit.texture("coins"), "max %d%%" % roundi(float(p["coin_share"]) * 100.0), Kit.QUIET, Color(Kit.COIN, 0.5))
 	elif int(p["coins"]) > 0:
@@ -644,17 +645,17 @@ func _price(p: Dictionary, color: Color) -> void:
 
 	var bar := Control.new()
 	bar.name = "PriceBar"
-	bar.custom_minimum_size.y = 8
+	bar.custom_minimum_size.y = 13
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(bar)
 	var goods := float(p["paid"])
 	var coins := minf(1.0 - goods, float(p["coin_share"])) if int(p["coins"]) > 0 else 0.0
 	bar.draw.connect(func():
-		bar.draw_style_box(Kit.skin(DARK, DARK_EDGE, 4, 1, 0), Rect2(Vector2.ZERO, bar.size))
+		bar.draw_style_box(Kit.skin(Kit.WELL, Kit.LIP, 6, 1, 0), Rect2(Vector2.ZERO, bar.size))
 		if goods > 0.0:
-			bar.draw_style_box(Kit.skin(color, color, 4, 0, 0), Rect2(0, 0, bar.size.x * goods, bar.size.y))
+			bar.draw_style_box(Kit.skin(color.darkened(0.12), color, 6, 0, 0), Rect2(0, 0, bar.size.x * goods, bar.size.y))
 		if coins > 0.0:
-			bar.draw_style_box(Kit.skin(Color(Kit.COIN, 0.55 if p["short"] else 1.0), Kit.COIN, 4, 0, 0), Rect2(bar.size.x * goods, 0, bar.size.x * coins, bar.size.y)))
+			bar.draw_style_box(Kit.skin(Color(Kit.PRIMARY, 0.55 if p["short"] else 1.0), Kit.PRIMARY, 6, 0, 0), Rect2(bar.size.x * goods, 0, bar.size.x * coins, bar.size.y)))
 
 func _chip(parent: Control, picture: Texture2D, text: String, color: Color, tint: Color = Color.WHITE) -> void:
 	var line := Kit.amount(parent, picture, text, color, 17, 26, tint)

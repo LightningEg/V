@@ -293,7 +293,7 @@ func _jobs_default_and_balance(world: World) -> void:
 	check(people.balance_button.is_visible_in_tree() and not people.balance_button.disabled, "Balance for me is visible and enabled")
 	check(people.balance_button.custom_minimum_size.y >= 48.0 and people.balance_button.size.y >= 48.0, "Balance for me is at least 48 px tall (%.0f)" % people.balance_button.size.y)
 	var skin = people.balance_button.get_theme_stylebox("normal")
-	check(skin is StyleBoxFlat and (skin as StyleBoxFlat).bg_color == Color("#d6b04a"), "Balance for me has the primary (accent) style")
+	check(skin is StyleBoxFlat and (skin as StyleBoxFlat).bg_color == preload("res://scripts/ui/kit.gd").PRIMARY, "Balance for me has the primary (accent) style")
 	check(people.auto_jobs_button.is_visible_in_tree() and not people.more_box.is_ancestor_of(people.auto_jobs_button), "automatic staffing is visible beside Balance")
 	people.more_toggle.pressed.emit()
 	await process_frame

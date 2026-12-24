@@ -3,7 +3,7 @@ extends HBoxContainer
 ## the gear is also hard to reach because I have to click twice. Same thing with the backpack. I want a strip that
 ## has at least the icons of what we have"). Always there, everything one tap away: the weapons you own (a tap takes
 ## one in hand), armour and shoes, the backpack and the storage.
-## What lies in both stands on goods_strip.gd above it.
+## What lies in both stands on goods_strip.gd at the top.
 ## The tiles are made once; a refresh that finds nothing changed costs one comparison.
 signal weapon_picked(item: int)
 signal gear_requested(slot: String)
@@ -15,14 +15,12 @@ const MOST_WEAPONS := 4
 const WEAR := {"armour": "shield", "shoes": "footprints"}
 const NONE := {"armour": "No armour", "shoes": "Barefoot"}
 const GAP := 4
-const SIDE := Vector2(54, 56)
+const SIDE := Vector2(54, 62)
 ## The narrowest tile: with four weapons at the largest text there is no room for more.
 const LEAST := 48.0
-const FILL := Color(0.09, 0.18, 0.14, 0.92)
-const EDGE := Color("#71856d")
-const FINE := Color("#5fa37c")
-const WORN := Color("#e0b14a")
-const BAD := Color("#ef7a62")
+const FINE := Kit.FINE_FILL
+const WORN := Kit.WARN_FILL
+const BAD := Kit.BAD_FILL
 ## Width of the row (the HUD sets it).
 var room := 516.0
 var storage_shown := true
@@ -43,7 +41,7 @@ var _side := SIDE
 func _init() -> void:
 	add_theme_constant_override("separation", GAP)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_skins = {"plain": Kit.skin(FILL, EDGE, 10, 1, 4), "held": Kit.skin(Kit.PICKED, Kit.PRIMARY, 10, 3, 4), "none": Kit.skin(Color(FILL, 0.55), Color(EDGE, 0.5), 10, 1, 4), "down": Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 10, 2, 4)}
+	_skins = {"plain": Kit.key(Kit.CARD, Kit.LIP, 14, 4), "held": Kit.key(Color("#ffe7a6"), Kit.PRIMARY_LIP, 14, 4), "none": Kit.key(Color(Kit.PAPER, 0.7), Color(Kit.LIP, 0.6), 14, 4), "down": Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 14, 3, 4)}
 	for i in MOST_WEAPONS:
 		var b := _tile("Weapon%d" % i, "sword")
 		b.pressed.connect(func(): _tap_weapon(b))
@@ -69,20 +67,20 @@ func _tile(id: String, art: String) -> Button:
 	var row := Kit.row(b, 6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_bottom = -5
+	row.offset_bottom = -10
 	row.minimum_size_changed.connect(func(): _fit(b))
-	var c := _cell(row, Kit.texture(art), 26)
+	var c := _cell(row, Kit.texture(art), 34)
 	b.set_meta("icon", c.get_child(0))
 	b.set_meta("text", c.get_child(1))
 	var back := ColorRect.new()
-	back.color = Kit.INK
+	back.color = Kit.WELL
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(back)
 	back.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	back.offset_left = 8
 	back.offset_right = -8
-	back.offset_top = -8
-	back.offset_bottom = -4
+	back.offset_top = -13
+	back.offset_bottom = -8
 	var bar := ColorRect.new()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	back.add_child(bar)
@@ -169,7 +167,7 @@ func refresh(sim, scale: float) -> void:
 	var cap := maxi(1, key[6])
 	store.visible = storage_shown
 	store.tooltip_text = "Storage %d/%d" % [used, cap]
-	_text(store, str(used), BAD if used >= cap else Kit.TEXT)
+	_text(store, str(used), Kit.BAD if used >= cap else Kit.TEXT)
 	_line(store, float(used) / cap, BAD if used >= cap else (WORN if used * 10 >= cap * 9 else FINE))
 	_fill_bag(key[3], key[4])
 
@@ -194,13 +192,12 @@ func _show_weapon(b: Button, rule: Dictionary, row: Array, ammo: int) -> void:
 	b.set_meta("item", row[0])
 	b.set_meta("held", row[3])
 	_look(b, "held" if row[3] else "plain", str(rule["icon"]), str(rule["name"]))
-	b.get_meta("icon").self_modulate = Kit.TITLE if row[3] else Color.WHITE
-	_text(b, str(ammo) if int(rule["ammo"]) > 0 else "", Kit.TEXT if ammo > 0 else BAD)
+	_text(b, str(ammo) if int(rule["ammo"]) > 0 else "", Kit.TEXT if ammo > 0 else Kit.BAD)
 	_line(b, row[2] / 16.0, _wear_color(row[2]))
 
 func _look(b: Button, skin: String, art: String, tip: String) -> void:
 	b.tooltip_text = tip
-	b.get_meta("icon").texture = Kit.item_texture(art)
+	Kit.repaint(b.get_meta("icon"), Kit.item_texture(art))
 	if b.get_meta("skin", "plain") != skin:
 		b.set_meta("skin", skin)
 		b.add_theme_stylebox_override("normal", _skins[skin])
@@ -224,10 +221,10 @@ static func _line(b: Button, share: float, color: Color) -> void:
 	bar.anchor_right = clampf(share, 0.0, 1.0)
 	bar.offset_right = 0.0
 	bar.color = color if share > 0.0 else BAD
-	bar.get_parent().color = Kit.INK if share > 0.0 else Color(BAD, 0.45)
+	bar.get_parent().color = Kit.WELL if share > 0.0 else Color(BAD, 0.45)
 
-## What is in it stands on the goods strip above (goods_strip.gd).
+## What is in it stands on the goods strip (goods_strip.gd).
 func _fill_bag(total: int, cap: int) -> void:
 	bag.tooltip_text = "Backpack %d/%d" % [total, cap]
-	_text(bag, "%d/%d" % [total, cap], WORN if total >= cap else (Kit.TEXT if total > 0 else Kit.QUIET))
+	_text(bag, "%d/%d" % [total, cap], Kit.WARN if total >= cap else (Kit.TEXT if total > 0 else Kit.QUIET))
 	_line(bag, float(total) / maxi(1, cap) if total > 0 else -1.0, WORN if total >= cap else FINE)

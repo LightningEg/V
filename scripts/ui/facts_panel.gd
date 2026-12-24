@@ -89,10 +89,10 @@ static func forecast_text(f: Dictionary) -> String:
 ## A tappable card: picture, name, amount, and on the right whatever `tail` adds. `source` is the snapshot row.
 func _row(parent: Control,art: Texture2D,title: String,amount: String,source: Dictionary) -> HBoxContainer:
 	var b:=Button.new()
-	b.custom_minimum_size.y=50
+	b.custom_minimum_size.y=58
 	b.focus_mode=Control.FOCUS_NONE
 	for state in ["normal","hover"]:
-		b.add_theme_stylebox_override(state,Kit.skin(Kit.CARD,Kit.CARD_EDGE))
+		b.add_theme_stylebox_override(state,Kit.key(Kit.CARD,Kit.LIP,14,6))
 	b.set_meta("source",source)
 	b.pressed.connect(func(): _tapped(source))
 	parent.add_child(b)
@@ -100,13 +100,14 @@ func _row(parent: Control,art: Texture2D,title: String,amount: String,source: Di
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	line.offset_left=10
 	line.offset_right=-10
+	line.offset_bottom=-4
 	if art!=null:
-		Kit.picture(line,art,26)
-	Kit.label(line,title,16)
+		Kit.picture(line,art,36)
+	Kit.label(line,title,17)
 	if amount!="":
-		Kit.label(line,amount,18,Kit.TITLE)
+		Kit.title(line,amount,20)
 	Kit.space(line)
-	line.minimum_size_changed.connect(func(): b.custom_minimum_size.y=maxf(50,line.get_combined_minimum_size().y+12))
+	line.minimum_size_changed.connect(func(): b.custom_minimum_size.y=maxf(58,line.get_combined_minimum_size().y+16))
 	return line
 
 ## Tapping a row reaches its source: a point to look at, or the tab that owns it.
@@ -150,18 +151,18 @@ func _build_storage(world) -> void:
 	var data:=FactsData.storage(world.sim)
 	var full:=bool(data["full"])
 	var head:=Kit.row(storage_box)
-	Kit.picture(head,Kit.texture("package"),26)
-	Kit.label(head,"%d/%d" % [int(data["used"]),int(data["capacity"])],20,Kit.WARN if full else Kit.TITLE)
+	Kit.picture(head,Kit.texture("package"),36)
+	Kit.title(head,"%d/%d" % [int(data["used"]),int(data["capacity"])],24,Kit.BAD if full else Kit.TITLE)
 	if full:
-		Kit.label(head,"FULL",18,Kit.WARN)
+		Kit.title(head,"FULL",20,Kit.BAD)
 	var meter:=ProgressBar.new()
 	meter.name="StorageMeter"
 	meter.show_percentage=false
 	meter.max_value=maxf(1.0,float(data["capacity"]))
 	meter.value=float(data["used"])
-	meter.custom_minimum_size=Vector2(0,14)
-	meter.add_theme_stylebox_override("background",Kit.skin(Kit.INK,Kit.INK,5,0,0))
-	meter.add_theme_stylebox_override("fill",Kit.skin(Kit.WARN if full else Kit.GOOD,Kit.INK,5,0,0))
+	meter.custom_minimum_size=Vector2(0,18)
+	meter.add_theme_stylebox_override("background",Kit.skin(Kit.WELL,Kit.LIP,8,1,0))
+	meter.add_theme_stylebox_override("fill",Kit.skin(Kit.BAD_FILL if full else Kit.FINE_FILL,Kit.LIP,8,0,0))
 	storage_box.add_child(meter)
 	if full:
 		Kit.button(storage_box,"Build more storage",func(): build_store.emit(),true).name="BuildStorage"
@@ -208,9 +209,12 @@ func _ammo_button(line: HBoxContainer) -> void:
 	words.alignment=BoxContainer.ALIGNMENT_CENTER
 	var ink:=Kit.QUIET if b.disabled else Kit.INK
 	Kit.label(words,"+%d" % lot,17,ink)
-	Kit.picture(words,Kit.good_texture("ammo"),20,Color.WHITE if b.disabled else ink)
+	Kit.picture(words,Kit.good_texture("ammo"),24)
 	Kit.label(words,str(price),17,Kit.WARN if b.disabled else ink)
-	Kit.picture(words,Kit.texture("coins"),18,Kit.WARN if b.disabled else ink)
+	Kit.picture(words,Kit.texture("coins"),24)
+	var fit:=func(): b.custom_minimum_size.x=maxf(116.0,words.get_combined_minimum_size().x+22.0)
+	words.minimum_size_changed.connect(fit)
+	fit.call()
 
 ## The town in six pictures under what is stuck: people and beds, food, storage, machines at work, coins, guards.
 func _build_glance(world,rows: Array) -> void:
@@ -230,7 +234,7 @@ func _build_glance(world,rows: Array) -> void:
 		t.name=str(row["title"])
 		t.custom_minimum_size=Vector2(120,124)
 		t.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		var ink: Color=Kit.WARN if row["bad"] else Kit.TITLE
+		var ink: Color=Kit.BAD if row["bad"] else Kit.TITLE
 		if str(row.get("days",""))=="":
 			Kit.label(t.get_child(0),str(row["text"]),19,ink).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			continue
@@ -239,7 +243,7 @@ func _build_glance(world,rows: Array) -> void:
 		line.alignment=BoxContainer.ALIGNMENT_CENTER
 		line.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		Kit.label(line,str(row["text"]),19,ink)
-		Kit.amount(line,Kit.texture("clock"),str(row["days"]),ink,15,15,Kit.QUIET).mouse_filter=Control.MOUSE_FILTER_IGNORE
+		Kit.amount(line,Kit.texture("clock"),str(row["days"]),ink,15,20).mouse_filter=Control.MOUSE_FILTER_IGNORE
 
 static func glance(sim) -> Array:
 	var people: int=sim.workers.filter(func(w): return w.health_status!="dead").size()

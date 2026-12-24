@@ -32,7 +32,7 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 8)
 	var head := Kit.row(self)
-	title = Kit.label(head, "", 20, Kit.TITLE)
+	title = Kit.title(head, "", 22)
 	title.name = "StallTitle"
 	pips = Kit.row(head, 2)
 	Kit.space(head)
@@ -49,7 +49,7 @@ func _init() -> void:
 	hide()
 
 func _section(caption: String) -> VBoxContainer:
-	Kit.label(self, caption, 17, Kit.QUIET)
+	Kit.title(self, caption, 18)
 	return Kit.column(self, 6)
 
 func set_message(text: String) -> void:
@@ -70,7 +70,7 @@ static func defence(sim, id: String) -> Dictionary:
 func _line(parent: Control, art: Texture2D, caption: String, price: int, color: Color) -> HBoxContainer:
 	var card := Kit.card(parent, 0)
 	var line := Kit.row(card, 8)
-	Kit.picture(line, art, 30)
+	Kit.picture(line, art, 38)
 	var name_label := Kit.label(line, caption, 16)
 	name_label.name = "Good"
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -110,7 +110,7 @@ func refresh(snapshot: Dictionary, sim = null) -> void:
 	Kit.clear(fighters)
 	fighters.visible = not help.is_empty()
 	if not help.is_empty():
-		Kit.picture(fighters, Kit.texture(help["icon"]), 20, Kit.GOOD if help["on"] else Kit.QUIET)
+		Kit.picture(fighters, Kit.texture(help["icon"]), 26)
 		Kit.label(fighters, help["text"], 15, Kit.TEXT if help["on"] else Kit.QUIET)
 	bag.text = "%d/%d" % [snapshot["pack"], snapshot["capacity"]]
 	for box in [sells, buys, blueprints, order_box]:

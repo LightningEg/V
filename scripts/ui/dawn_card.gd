@@ -2,6 +2,7 @@ extends PanelContainer
 ## U31 dawn card (M5-06): one calm line in the right stack under the chips, "Yesterday: +2 people · 34 planks made".
 ## It hides itself after SHOW_SECONDS; a tap opens the details (made, used, people, coins, what's new, the
 ## season), and a second tap closes it. A view only: the lines come from scripts/ui/day_rhythm.gd.
+const Kit = preload("res://scripts/ui/kit.gd")
 const SHOW_SECONDS := 6.0
 var line: Label
 var details_box: VBoxContainer
@@ -13,13 +14,7 @@ var shown_for := 0.0
 func _ready() -> void:
 	name = "DawnCard"
 	add_to_group("blocks_joystick")
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color("#1f2f27ee")
-	skin.border_color = Color("#e0c872")
-	skin.set_border_width_all(1)
-	skin.set_corner_radius_all(12)
-	skin.set_content_margin_all(8)
-	add_theme_stylebox_override("panel", skin)
+	add_theme_stylebox_override("panel", Kit.plate(9, Kit.PRIMARY_LIP))
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 3)
@@ -28,7 +23,7 @@ func _ready() -> void:
 	line.name = "Line"
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_font_size_override("font_size", 16)
-	line.add_theme_color_override("font_color", Color("#f0e2b6"))
+	line.add_theme_color_override("font_color", Kit.TITLE)
 	# Two lines when one is not enough: a cut number says nothing.
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.max_lines_visible = 2

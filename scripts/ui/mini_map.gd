@@ -41,12 +41,16 @@ const HURT := Color("#ef8f78")
 const ENEMY := Color("#e0584a")
 const TROUBLE := Color("#f0b04a")
 const BACK := Color(0.06, 0.1, 0.08, 0.85)
+const PLATE := Color("#fffdf6")
 
 var land: TextureRect
 var marks: Control
 var edge_marks: Control
 var hero: TextureRect
 var close_icon: TextureRect
+var close_plate: Panel
+var ground: ColorRect
+var border: Panel
 var _image: Image
 var _texture: ImageTexture
 var _key: Array = []
@@ -75,7 +79,7 @@ func _init() -> void:
 	tooltip_text = "Map"
 
 func _ready() -> void:
-	var ground := ColorRect.new()
+	ground = ColorRect.new()
 	ground.color = UNKNOWN
 	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ground)
@@ -91,16 +95,24 @@ func _ready() -> void:
 	hero.pivot_offset = hero.size * 0.5
 	hero.self_modulate = Color("#ffcf4a")
 	edge_marks = _layer(self, _draw_edges)
+	# While the big Map is open: the same red key that closes everything else. The large way back is at the bottom,
+	# under the thumb (slice_hud.map_back).
+	close_plate = Panel.new()
+	close_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	close_plate.add_theme_stylebox_override("panel", Kit.key(Color("#e65a47"), Color("#a83526"), 14, 0))
+	add_child(close_plate)
+	close_plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	close_plate.hide()
 	close_icon = _picture(self, Kit.texture("close"), Vector2(28, 28))
 	close_icon.position = Vector2(SIDE_MAP_OPEN, SIDE_MAP_OPEN) * 0.5 - Vector2(14, 14)
 	close_icon.hide()
-	var border := Panel.new()
+	border = Panel.new()
 	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var frame := StyleBoxFlat.new()
 	frame.draw_center = false
-	frame.border_color = Color("#e6dfc4")
-	frame.set_border_width_all(2)
-	frame.set_corner_radius_all(4)
+	frame.border_color = Kit.PAPER
+	frame.set_border_width_all(4)
+	frame.set_corner_radius_all(0)
 	border.add_theme_stylebox_override("panel", frame)
 	add_child(border)
 	border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -141,6 +153,9 @@ func set_open(on: bool) -> void:
 	hero.visible = not on
 	edge_marks.visible = not on
 	close_icon.visible = on
+	close_plate.visible = on
+	ground.visible = not on
+	border.visible = not on
 	custom_minimum_size = Vector2.ONE * (SIDE_MAP_OPEN if on else SIDE)
 	size = custom_minimum_size
 
@@ -317,7 +332,7 @@ static func order_ready(sim, id: String) -> bool:
 
 func _draw_marks() -> void:
 	for w in _wild:
-		MapLayer.draw_skulls(marks, _skull_art(), (w[0] + ORIGIN + Vector2(0, -5)) * VIEW, w[1], 10.0)
+		MapLayer.draw_skulls(marks, _skull_art(), (w[0] + ORIGIN + Vector2(0, -5)) * VIEW, w[1], 12.0)
 	for d in _dots:
 		var c: Vector2 = (d[0] + ORIGIN) * VIEW
 		draw_on(marks, c, d[1] + 2.0, BACK)
@@ -339,8 +354,9 @@ static func draw_on(canvas: Control, c: Vector2, side: float, color: Color) -> v
 func _draw_icon(canvas: Control, c: Vector2, art: String, tint: Color) -> void:
 	if not _art.has(art):
 		_art[art] = Kit.texture(art)
-	canvas.draw_circle(c, 9.5, BACK)
-	canvas.draw_texture_rect(_art[art], Rect2(c - Vector2(7, 7), Vector2(14, 14)), false, tint)
+	canvas.draw_circle(c, 11.0, tint.darkened(0.2), true, -1.0, true)
+	canvas.draw_circle(c, 9.5, PLATE, true, -1.0, true)
+	canvas.draw_texture_rect(_art[art], Rect2(c - Vector2(8, 8), Vector2(16, 16)), false, Kit.tint_of(_art[art], Kit.TITLE))
 
 ## Things outside the window stand at its edge, in their direction.
 func _draw_edges() -> void:

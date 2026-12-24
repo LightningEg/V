@@ -9,7 +9,7 @@ const Kit = preload("res://scripts/ui/kit.gd")
 
 class LandPicture extends Control:
 	signal tapped(id: String)
-	const COLORS := {"": Color("#ffd75e"), "waits": Color("#e09a55"), "stands": Color("#d9ded0")}
+	const COLORS := {"": Color("#ffc13d"), "waits": Color("#ee8a3c"), "stands": Color("#7f8c94")}
 	var land: Array = []
 	var sides: Array = [] # sim_walls.list
 	var states: Dictionary = {}
@@ -39,8 +39,8 @@ class LandPicture extends Control:
 		var l := _layout()
 		var step: float = l["step"]
 		for s in land:
-			draw_rect(Rect2(l["corner"] + Vector2(s - l["low"]) * step, Vector2(step, step)).grow(-1.0), Color("#55704f"))
-		draw_circle(l["corner"] + (Vector2(Vector2i(1, 1) - l["low"]) + Vector2(0.5, 0.5)) * step, maxf(3.0, step * 0.1), Color("#ffe4a8"))
+			draw_rect(Rect2(l["corner"] + Vector2(s - l["low"]) * step, Vector2(step, step)).grow(-1.0), Color("#a5d38f"))
+		draw_circle(l["corner"] + (Vector2(Vector2i(1, 1) - l["low"]) + Vector2(0.5, 0.5)) * step, maxf(3.0, step * 0.1), Color("#c0392b"))
 		for one in sides:
 			var e := ends(one)
 			if one["id"] == picked:
@@ -71,11 +71,11 @@ var _shown: Array = []
 
 func _init() -> void:
 	name = "SideBar"
-	add_theme_stylebox_override("panel", Kit.skin(Color(0.09, 0.14, 0.12, 0.95), Color("#a9b895"), 12, 2))
+	add_theme_stylebox_override("panel", Kit.plate(12, Kit.LIP, Kit.PAPER, 22))
 	var column := Kit.column(self, 8)
 	var head := Kit.row(column, 10)
-	Kit.picture(head, Kit.texture("brick-wall"), 24, Kit.TITLE)
-	count = Kit.label(head, "", 19, Kit.TITLE)
+	Kit.picture(head, Kit.texture("brick-wall"), 34)
+	count = Kit.title(head, "", 22)
 	price_row = Kit.flow(head, 10)
 	price_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	price_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -86,9 +86,7 @@ func _init() -> void:
 	picture.tapped.connect(func(id: String): side_picked.emit(id))
 	column.add_child(picture)
 	var foot := Kit.row(column, 8)
-	var close := Kit.button(foot, "", func(): command.emit("close"), false, Kit.texture("close"), 52)
-	close.name = "Close"
-	close.tooltip_text = "Close"
+	Kit.close_button(foot, func(): command.emit("close"), 56)
 	for one in ["wall", "gate"]:
 		var b := Kit.button(foot, "", func(): command.emit(one), false, Art.of("res://assets/ui/thumbs/%s.png" % one), 60)
 		b.name = "One_" + one
@@ -100,7 +98,7 @@ func _init() -> void:
 	go = Kit.button(foot, "Build", func(): command.emit("place"), true, Kit.texture("check"))
 	go.name = "Go"
 	for b in foot.get_children():
-		b.custom_minimum_size.y = 52
+		b.custom_minimum_size.y = 58
 
 ## `v`: sim_walls.view of the picked side; `have`: good -> what can be spent.
 func show_side(id: String, v: Dictionary, sides: Array, states: Dictionary, land: Array, have: Dictionary, can_undo: bool) -> void:
@@ -131,6 +129,6 @@ func show_side(id: String, v: Dictionary, sides: Array, states: Dictionary, land
 			Kit.amount(price_row, Kit.texture("check"), "Done", Kit.GOOD, 17, 22, Kit.GOOD)
 	go.visible = many > 0
 	go.text = "Upgrade" if raising else ("Build later" if price.keys().all(func(g): return int(have.get(g, 0)) < 2) else "Build")
-	go.icon = Kit.texture("taller" if raising else "check")
+	Kit.set_icon(go, Kit.texture("taller" if raising else "check"))
 	go.disabled = raising and price.keys().any(func(g): return int(have.get(g, 0)) < ceili(float(price[g]) / float(maxi(1, many))))
 	undo.visible = can_undo

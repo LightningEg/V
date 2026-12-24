@@ -1,6 +1,6 @@
 extends Control
 ## U2 state bar: one coloured segment per state share (working, waiting, ...). Facts only.
-const COLORS := {"working": Color("#7fb069"), "waiting_input": Color("#e0b44c"), "output_full": Color("#d98c4a"), "no_operator": Color("#c0584a"), "stock_reached": Color("#6f93b5")}
+const COLORS := {"working": Color("#43b377"), "waiting_input": Color("#f2c33b"), "output_full": Color("#ee8a3c"), "no_operator": Color("#e65a47"), "stock_reached": Color("#5f9fe0")}
 const ORDER := ["working", "waiting_input", "output_full", "no_operator", "stock_reached"]
 var shares: Dictionary = {}
 var order: Array = ORDER
@@ -35,7 +35,7 @@ func segments() -> Array:
 	return out
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.09, 0.07, 0.9))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#eddfbd"))
 	var x := 0.0
 	for seg in segments():
 		var w := size.x * float(seg["share"])

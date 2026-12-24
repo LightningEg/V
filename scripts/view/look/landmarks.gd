@@ -56,7 +56,7 @@ static func _mark(icon: String, height: float) -> Node3D:
 	var mark := Node3D.new()
 	mark.name = "Mark"
 	mark.position.y = height
-	for row in [[_disc, 0.0145, 0], [Kit.texture(icon), 0.022, 1]]:
+	for row in [[_disc, 0.0145, 0], [_line_sign(icon), 0.022, 1]]:
 		var s := Sprite3D.new()
 		s.texture = row[0]
 		s.pixel_size = row[1]
@@ -67,6 +67,11 @@ static func _mark(icon: String, height: float) -> Node3D:
 			s.modulate = GOLD
 		mark.add_child(s)
 	return mark
+
+## A line sign: it is drawn in gold on the dark disc.
+static func _line_sign(icon: String) -> Texture2D:
+	var art := Kit.glyph(icon)
+	return art if art != null else Kit.texture(icon)
 
 static func draw(kind: String) -> Mesh:
 	var k := MeshKit.new()
