@@ -320,6 +320,7 @@ func tick_workers(delta: float, crew := -1) -> void:
 	var finds := skills.has("g_finds")
 	var ground := {} # what the land and the season make of gathering each kind: the same for everybody
 	var aura := float(config["hero"]["aura_radius"])
+	var on_way := {} # a copy of `carried` for everybody who carries none of it; made again after it changed
 	for i in range(maxi(crew, 0), workers.size(), CREWS if crew >= 0 else 1):
 		var worker = workers[i]
 		if worker.health_status != "healthy":
@@ -337,16 +338,11 @@ func tick_workers(delta: float, crew := -1) -> void:
 			override[kind] = worker.gather_until
 			worker.target_policy = override
 			worker.production_target = worker.gather_until
-		if not ground.has(kind):
-			ground[kind] = [settlement.regional_factor(kind), daynight.gather_factor(kind)]
-		worker.work_factor = ground[kind][0] / housing.work_bonus(worker, "gather") / ground[kind][1] / pace
-		# Hero perk: workers near the hero work a little faster (balance: hero.aura_*).
-		if Rules.planar_delta(hero.position, worker.position).length() <= aura:
-			worker.work_factor *= float(config["hero"]["aura_interval_factor"])
-		if strong and (worker.requested_role == "gatherer" or carried.has(worker.requested_role)):
-			worker.work_factor /= crew_pace
-		var others := carried.duplicate()
-		if others.has(worker.cargo_kind):
+		if on_way.is_empty():
+			on_way = carried.duplicate()
+		var others := on_way
+		if worker.cargo > 0 and carried.has(worker.cargo_kind):
+			others = carried.duplicate()
 			others[worker.cargo_kind] -= worker.cargo
 		worker.in_flight_by_kind = others
 		worker.in_flight_other = int(others.get(kind, 0))
@@ -366,6 +362,15 @@ func tick_workers(delta: float, crew := -1) -> void:
 		elif JobRunner.active(worker):
 			JobRunner.step(worker, self, delta)
 		else:
+			# How fast this one gathers: only asked for people who may be gathering.
+			if not ground.has(kind):
+				ground[kind] = [settlement.regional_factor(kind), daynight.gather_factor(kind)]
+			worker.work_factor = ground[kind][0] / housing.work_bonus(worker, "gather") / ground[kind][1] / pace
+			# Hero perk: workers near the hero work a little faster (balance: hero.aura_*).
+			if Rules.planar_delta(hero.position, worker.position).length() <= aura:
+				worker.work_factor *= float(config["hero"]["aura_interval_factor"])
+			if strong and (worker.requested_role == "gatherer" or carried.has(worker.requested_role)):
+				worker.work_factor /= crew_pace
 			worker.step(delta, inventory)
 		if worker.requested_role == "trader" or combat.hides(worker):
 			job_board.drop_list()
@@ -379,10 +384,12 @@ func tick_workers(delta: float, crew := -1) -> void:
 		_account_time(worker, delta, before_position)
 		# Keep totals live so later workers see this worker's updated cargo, exactly
 		# as the per-worker recount did.
-		if carried.has(before_kind):
-			carried[before_kind] -= before_cargo
-		if carried.has(worker.cargo_kind):
-			carried[worker.cargo_kind] += worker.cargo
+		if worker.cargo != before_cargo or worker.cargo_kind != before_kind:
+			if carried.has(before_kind):
+				carried[before_kind] -= before_cargo
+			if carried.has(worker.cargo_kind):
+				carried[worker.cargo_kind] += worker.cargo
+			on_way = {}
 	job_board.share_list(null)
 
 ## Next entry in the configured speed table, wrapping to 1x.

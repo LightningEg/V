@@ -6,7 +6,15 @@ var ticks_per_day := 1200
 var daylight_ticks := 900
 var days_per_season := 3
 ## Days in each season (spring 3, summer 3, autumn 2, winter 3: an 11-day year).
-var season_days: Array = [3, 3, 2, 3]
+var season_days: Array = [3, 3, 2, 3]:
+	set(value):
+		season_days = value
+		_by_day.clear()
+		_cold_day = -1
+## Day -> index of its season, kept: this is asked more than a hundred times in every step.
+var _by_day := {}
+var _cold_day := -1
+var _cold := 0
 var season_names: Array = ["spring", "summer", "autumn", "winter"]
 var ticks := 0
 
@@ -18,6 +26,8 @@ func configure(clock_cfg: Dictionary) -> void:
 	season_days = []
 	for count in clock_cfg["season_days"]:
 		season_days.append(int(count))
+	_by_day.clear()
+	_cold_day = -1
 	season_names = clock_cfg["seasons"].duplicate()
 
 func advance(count: int = 1) -> void:
@@ -40,6 +50,15 @@ func year() -> int:
 
 ## Season of any absolute day index (forecasts use the next day).
 func season_index_at(day: int) -> int:
+	var kept: int = _by_day.get(day, -1)
+	if kept < 0:
+		if _by_day.size() > 400:
+			_by_day.clear()
+		kept = _season_index_at(day)
+		_by_day[day] = kept
+	return kept
+
+func _season_index_at(day: int) -> int:
 	var in_year := day % days_per_year()
 	var passed := 0
 	for i in range(season_days.size()):
@@ -53,6 +72,16 @@ func season_index() -> int:
 
 func season_at(day: int) -> String:
 	return str(season_names[season_index_at(day)])
+
+## 2 when it is winter today, plus 1 when it is winter today or tomorrow (kept for the day).
+func cold() -> int:
+	var day := day_index()
+	if day != _cold_day:
+		_cold_day = day
+		_cold = (2 if season_at(day) == "winter" else 0)
+		if _cold > 0 or season_at(day + 1) == "winter":
+			_cold += 1
+	return _cold
 
 func season() -> String:
 	return season_at(day_index())

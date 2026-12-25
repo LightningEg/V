@@ -49,6 +49,7 @@ func _run() -> void:
 	await _hud_in_turn(sim)
 	_one_tree(sim)
 	_puffs()
+	_kept_answers(sim)
 	_pacer()
 	_toast()
 	Save.clear(PATH)
@@ -340,7 +341,7 @@ func _movements(_sim) -> void:
 			best = id
 	var view = world.resource_view
 	# (Without a screen the engine keeps no instance transforms, so the pose itself is checked.)
-	var still: Transform3D = view._where[best][1][2]
+	var still: Transform3D = view._where[best][0][2]
 	view.hit(best)
 	view.animate(0.03)
 	check(view._shaking.has(best) and not view.shaken(still, float(view._shaking[best])).is_equal_approx(still), "a hit tree shakes")
@@ -420,7 +421,7 @@ func _even_steps() -> void:
 	person.sim.position = Vector3(40, 0, 40)
 	person.bind(person.sim)
 	person.sim.state = "outbound"
-	var ticks: int = world.Recruit.tick
+	var ticks: int = world.Recruit.ticks[0]
 	var least := INF
 	var most := 0.0
 	var turned := 0.0
@@ -429,9 +430,9 @@ func _even_steps() -> void:
 	for frame in 180:
 		var time := float(frame) / 60.0
 		if frame % 6 == 0:
-			world.Recruit.tick += 1
+			world.Recruit.ticks[0] += 1
 			person.sim.position += Vector3(0.25, 0, 0) if frame < 90 else Vector3(0, 0, 0.25)
-		world.Recruit.part = fposmod(time, 0.1) / 0.1 if frame % 6 != 0 else 0.0
+		world.Recruit.parts[0] = fposmod(time, 0.1) / 0.1 if frame % 6 != 0 else 0.0
 		person._process(1.0 / 60.0)
 		var way: float = person._shown.distance_to(before)
 		if frame > 7 and absi(frame - 92) > 8:
@@ -452,7 +453,7 @@ func _even_steps() -> void:
 	person._figure.set_awake(true)
 	person._process(1.0 / 60.0)
 	check(clip_unseen != "sleep" and person._figure.clip == "sleep", "who fell asleep off the screen lies there when the map shows him (%s)" % person._figure.clip)
-	world.Recruit.tick = ticks
+	world.Recruit.ticks[0] = ticks
 	person.free()
 	# The hero runs ahead of the last step; a new one that brings nothing unexpected may not hold him back.
 	var hero = world.sim.hero
@@ -573,6 +574,59 @@ func _puffs() -> void:
 	check(holder.get_node("Puffs").get_child_count() == Fx.MOST and first.visible and first.amount == 9, "a finished one is used again")
 	holder.queue_free()
 
+## What is kept instead of worked out again says the same as working it out, also after what it follows from changed.
+func _kept_answers(sim) -> void:
+	var homes = sim.housing
+	var ticks: int = sim.clock.ticks
+	var wrong := 0
+	var seasons := {}
+	for day in sim.clock.days_per_year() + 1:
+		sim.clock.ticks = day * sim.clock.ticks_per_day
+		seasons[sim.clock.season()] = true
+		var today: bool = sim.clock.season_at(day) == "winter"
+		if homes.heating_today() != today or homes.heating_soon() != (today or sim.clock.season_at(day + 1) == "winter"):
+			wrong += 1
+		for id in homes.house_ids():
+			var home: Dictionary = homes.building_of(id)
+			if homes.daily_need(home) != homes._daily_need(home) or homes.takes(home) != homes._takes(home) or homes.wanted_goods(home) != homes._wanted_goods(home):
+				wrong += 1
+			for good in homes.takes(home):
+				wrong += 1 if homes.buffer_cap(home, good) != homes._buffer_cap(home, good) else 0
+	sim.clock.ticks = ticks
+	check(wrong == 0 and seasons.size() == 4 and not homes.house_ids().is_empty(), "what a House takes is right on every day of a year (%d wrong)" % wrong)
+	var skills = sim.skills
+	var coins: int = sim.neighbors.coins
+	wrong = 0
+	var could := 0
+	for purse in [0, 40, 100000]:
+		sim.neighbors.coins = purse
+		for branch in skills.BRANCHES:
+			var long: bool = skills._defs.keys().any(func(id): return skills._defs[id]["branch"] == branch and not skills._on_people(id) and not skills.finished(id) and skills.problem(id) == "")
+			wrong += 1 if long != skills.can_learn_any(branch) else 0
+			could += 1 if long else 0
+	sim.neighbors.coins = coins
+	check(wrong == 0 and could > 0, "the badge on Skills is right for an empty and a full purse (%d wrong)" % wrong)
+	wrong = 0
+	for row in sim.fields.rows():
+		var mine: Array = sim.fields.order.map(func(id): return sim.fields.nodes[id]).filter(func(node): return node["kind"] == row["kind"])
+		var live: Array = mine.filter(func(node): return int(node["units"]) > 0)
+		if row["total"] != mine.size() or row["live"] != live.size() or row["left"] != live.reduce(func(sum, node): return sum + int(node["units"]), 0):
+			wrong += 1
+	check(wrong == 0, "the trees and piles are counted right")
+	var paths = sim.paths
+	var from := Vector3(9.0, 0, 9.0)
+	var cell: Vector2i = sim.settlement.cell_at(from)
+	var walked := func(): return int(paths.walks.get(cell, 0))
+	paths.count_step(9999, from + Vector3(6, 0, 0))
+	var before: int = walked.call()
+	for i in 5:
+		paths.count_step(9999, from)
+	var stood: int = walked.call()
+	paths.count_step(9999, from + Vector3(6, 0, 0))
+	paths.count_step(9999, from)
+	check(stood == before + 1 and walked.call() == before + 2, "standing still wears no path, coming back does")
+	paths._last.erase(9999)
+
 func _pacer() -> void:
 	var pacer := Pacer.new()
 	pacer.start(true)
@@ -590,6 +644,25 @@ func _pacer() -> void:
 	pacer.judge(30.0)
 	pacer.judge(29.8)
 	check(pacer.scale == 1.0 and pacer.goal == 30, "when fewer pixels do not help the picture stays sharp at an even 30")
+	# A town that takes 19-20 ms a picture, or 30, whatever the resolution: the picture must not keep changing.
+	for row in [[19.8, 60], [30.0, 30]]:
+		pacer.start(true)
+		var changes := 0
+		for i in 400: # ten minutes
+			var was := [pacer.scale, pacer.goal]
+			pacer.judge(maxf(float(row[0]), 1000.0 / pacer.goal))
+			changes += 1 if was != [pacer.scale, pacer.goal] else 0
+		check(pacer.scale == 1.0 and pacer.goal == int(row[1]) and changes <= 8, "at %.1f ms a picture it settles instead of twitching (%d changes in ten minutes)" % [row[0], changes])
+	pacer.start(true)
+	for ms in [30.0, 29.8]:
+		pacer.judge(ms)
+	for i in 40: # a minute at an even 30, then 60 is tried
+		pacer.judge(33.3)
+	var tried: int = pacer.goal
+	pacer.judge(30.0)
+	check(tried == 60 and pacer.goal == 60 and pacer.scale == 1.0, "one late moment does not end the try")
+	pacer.judge(30.0)
+	check(pacer.goal == 30 and pacer.scale == 1.0, "two do, without another try of fewer pixels")
 	pacer.free()
 
 func _toast() -> void:

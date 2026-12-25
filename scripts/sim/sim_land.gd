@@ -447,7 +447,18 @@ static func home_work(kind: String) -> float:
 	return YARD_WORK if YARDS.has(kind) else HOME_WORK
 
 ## 1.0 and more: how much faster a good is gathered for the lands owned.
+## Kept until a land is claimed or this land changes: every person asks in every step.
+var _bonus := {}
+var _bonus_of := []
 func gather_bonus(role: String, owned: Dictionary) -> float:
+	if _bonus_of.is_empty() or _bonus_of[0] != owned.size() or _bonus_of[1] != number or _bonus_of[2] != city or not is_same(_bonus_of[3], regions) or not is_same(_bonus_of[4], owned) or _bonus_of[5] != regions.size():
+		_bonus_of = [owned.size(), number, city, regions, owned, regions.size()]
+		_bonus = {}
+	if not _bonus.has(role):
+		_bonus[role] = _gather_bonus(role, owned)
+	return _bonus[role]
+
+func _gather_bonus(role: String, owned: Dictionary) -> float:
 	var many := 0
 	for s in owned:
 		if s != HQ and str(LAND_GOOD.get(type_of(s), "")) == role:

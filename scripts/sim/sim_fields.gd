@@ -324,9 +324,14 @@ func nearest_by_kind(from: Vector3, center: Vector3 = Vector3.INF, radius: float
 func nearest_gatherable_distance(kind: String, from: Vector3, center: Vector3 = Vector3.INF, radius: float = INF) -> float:
 	return float(nearest_by_kind(from, center, radius).get(kind, INF))
 
+var _alive := {} # kind -> one that had something the last time: looked at first
 func has_any(kind: String) -> bool:
+	var last: Dictionary = nodes.get(_alive.get(kind, ""), {})
+	if not last.is_empty() and last["kind"] == kind and int(last["units"]) > 0:
+		return true
 	for id in order:
 		if nodes[id]["kind"] == kind and int(nodes[id]["units"]) > 0:
+			_alive[kind] = id
 			return true
 	return false
 
@@ -587,29 +592,28 @@ func _sync_blocking() -> void:
 # --- facts --------------------------------------------------------------------------
 ## Facts rows, one per kind: [{id, kind, left, max, regrow, point, live, total}].
 func rows() -> Array:
-	var out: Array = []
+	var by_kind := {}
 	for kind in KINDS:
-		var left := 0
-		var most := 0
-		var live := 0
-		var total := 0
-		var point := Vector3.INF
-		var best := INF
-		for id in order:
-			var node: Dictionary = nodes[id]
-			if node["kind"] != kind:
-				continue
-			total += 1
-			most += int(node["max"])
-			left += int(node["units"])
-			if int(node["units"]) > 0:
-				live += 1
-				var d: float = Rules.planar_delta(sim.settlement.HQ, node["point"]).length()
-				if d < best:
-					best = d
-					point = node["point"]
-		out.append({"id": kind, "kind": kind, "left": left, "max": most, "regrow": int(cfg[kind].get("regrow_days", 0)), "point": point if point != Vector3.INF else sim.settlement.HQ, "live": live, "total": total})
-	return out
+		by_kind[kind] = {"id": kind, "kind": kind, "left": 0, "max": 0, "regrow": int(cfg[kind].get("regrow_days", 0)), "point": sim.settlement.HQ, "live": 0, "total": 0}
+	var best := {}
+	var hq: Vector3 = sim.settlement.HQ
+	for id in order:
+		var node: Dictionary = nodes[id]
+		var kind: String = node["kind"]
+		if not by_kind.has(kind):
+			continue
+		var row: Dictionary = by_kind[kind]
+		var units: int = node["units"]
+		row["total"] += 1
+		row["max"] += int(node["max"])
+		row["left"] += units
+		if units > 0:
+			row["live"] += 1
+			var d: float = Rules.planar_delta(hq, node["point"]).length()
+			if d < best.get(kind, INF):
+				best[kind] = d
+				row["point"] = node["point"]
+	return by_kind.values()
 
 # --- save --------------------------------------------------------------------------
 ## "rim": the lands around the old valley have their trees and piles; a save without it gets them when it is loaded.
@@ -617,13 +621,13 @@ const MOST := 1600
 
 func snapshot() -> Dictionary:
 	var list: Array = []
-	for id in order:
-		var node: Dictionary = nodes[id]
-		list.append([id, node["kind"], snappedf(node["point"].x, 0.01), snappedf(node["point"].z, 0.01), int(node["units"]), int(node["max"]), int(node["regrow"])])
 	var groups := {}
 	for id in order:
-		if int(nodes[id].get("group", 0)) > 0:
-			groups[id] = int(nodes[id]["group"])
+		var node: Dictionary = nodes[id]
+		var group: int = node.get("group", 0)
+		if group > 0:
+			groups[id] = group
+		list.append([id, node["kind"], snappedf(node["point"].x, 0.01), snappedf(node["point"].z, 0.01), int(node["units"]), int(node["max"]), int(node["regrow"])])
 	return {"cut": cut.keys().filter(func(id): return nodes.has(id) and int(nodes[id]["units"]) > 0), "nodes": list, "spawned": spawned, "replant": replant.duplicate(), "planted": planted, "wild": wild.duplicate(true), "groups": groups, "rim": true}
 
 ## Saves before Phase 3 hold the WO-06 field amounts (a dictionary of ints): accepted, and the
