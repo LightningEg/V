@@ -23,10 +23,10 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 5)
 
-## Rebuilds only when the model changed, so a refresh never eats a tap.
+## Rebuilds only when the model changed, and never the same card under a finger, so a refresh never eats a tap.
 func show_model(data: Dictionary) -> void:
 	var key := var_to_str(data)
-	if key == _key:
+	if key == _key or (str(data.get("title", "")) == str(model.get("title", "")) and TouchScroll.finger_on(self)):
 		return
 	_key = key
 	model = data

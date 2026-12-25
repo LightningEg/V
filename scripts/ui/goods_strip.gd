@@ -1,7 +1,7 @@
 extends ScrollContainer
 ## Every good at a glance beside the mini map (owner, 2026-12-23: "a strip that just tells me how much is in the city
-## stock and how much is in my inventory without me clicking"): a picture, under it what the town has, and on an
-## amber mark what the backpack holds. Goods nobody has take no room; what does not fit is a swipe away.
+## stock and how much is in my inventory without me clicking"): a picture, under it what the town can spend (the number
+## every price goes by; a small +N is there too, but kept for sites or as reserve), and on an amber mark what the backpack holds. Goods nobody has take no room; what does not fit is a swipe away.
 ## Made once per good; a refresh that finds nothing changed costs one comparison.
 signal tapped
 
@@ -47,16 +47,22 @@ func _make(good: String) -> Dictionary:
 	var bag := Kit.label(top, "", 15, Kit.INK)
 	bag.add_theme_stylebox_override("normal", Kit.skin(BAG, BAG, 7, 0, 3))
 	bag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var town := Kit.label(box, "", 16)
-	town.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var under := Kit.row(box, 2)
+	under.alignment = BoxContainer.ALIGNMENT_CENTER
+	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var town := Kit.label(under, "", 16)
+	var kept := Kit.label(under, "", 15, Kit.QUIET)
 	_row.add_child(both)
 	TouchSizes.apply(both, _scale)
-	return {"box": both, "line": line, "bag": bag, "town": town}
+	return {"box": both, "line": line, "bag": bag, "town": town, "kept": kept}
 
 func refresh(sim, text: float) -> void:
 	var stock: Dictionary = sim.inventory.stock_snapshot()
 	var cargo: Dictionary = sim.inventory.cargo_snapshot()
-	var key := [stock, cargo, text]
+	var free := {}
+	for good in stock:
+		free[good] = sim.inventory.available(good)
+	var key := [stock, free, cargo, text]
 	if key == _key:
 		return
 	_key = key
@@ -68,6 +74,7 @@ func refresh(sim, text: float) -> void:
 	for good in ProductionMap.by_chain():
 		var has := int(stock.get(good, 0))
 		var mine := int(cargo.get(good, 0))
+		var spend := int(free.get(good, 0))
 		if has + mine <= 0:
 			if _cells.has(good):
 				_cells[good]["box"].hide()
@@ -82,15 +89,17 @@ func refresh(sim, text: float) -> void:
 		var mine_is := ProductionMap.chain_of(good)
 		c["line"].visible = chain >= 0 and mine_is != chain
 		chain = mine_is
-		if c.get("shows") == [has, mine]: # only the numbers that changed
+		if c.get("shows") == [has, spend, mine]: # only the numbers that changed
 			continue
-		c["shows"] = [has, mine]
-		c["town"].text = str(has)
-		c["town"].add_theme_color_override("font_color", Kit.TEXT if has > 0 else Kit.QUIET)
+		c["shows"] = [has, spend, mine]
+		c["town"].text = str(spend)
+		c["kept"].text = "+%d" % (has - spend)
+		c["kept"].visible = has > spend
+		c["town"].add_theme_color_override("font_color", Kit.TEXT if spend > 0 else Kit.QUIET)
 		c["bag"].text = str(mine)
 		c["bag"].visible = mine > 0
 
-## [town, backpack] as shown, for tests.
+## [what the town can spend, backpack] as shown, for tests.
 func shown(good: String) -> Array:
 	if not _cells.has(good) or not _cells[good]["box"].visible:
 		return [0, 0]

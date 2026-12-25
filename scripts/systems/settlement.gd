@@ -212,6 +212,26 @@ func _claim_gate_problems(section: Vector2i,_assigned: bool) -> Array:
 		out.append("It must touch land you own.")
 	return out
 
+## What a price is short of, and where the rest is: "Short: metal 3/5 (2 kept for building sites)".
+func short_words(cost: Dictionary) -> String:
+	var out: PackedStringArray=[]
+	for good in cost:
+		var free:=ledger.available(good)
+		if free>=int(cost[good]):
+			continue
+		var why: PackedStringArray=[]
+		var sites:=mini(ledger.stock_of(good),ledger.site_reserved_total(good))
+		if sites>0:
+			why.append("%d kept for building sites" % sites)
+		var reserve:=mini(ledger.stock_of(good)-sites,int(ledger.reserves.get(good,0)))
+		if reserve>0:
+			why.append("%d kept as reserve" % reserve)
+		var bag:=int(ledger.cargo_snapshot().get(good,0))
+		if bag>0:
+			why.append("%d in your backpack" % bag)
+		out.append("%s %d/%d%s" % [str(good).replace("_"," "),free,int(cost[good])," (%s)" % ", ".join(why) if not why.is_empty() else ""])
+	return "Short: "+", ".join(out) if not out.is_empty() else "Insufficient surplus resources."
+
 ## Stage 1 (G1): the goods side of the claim checklist, one fact line per short good
 ## ("Wood 14/30 spendable (24 stored, 10 kept as reserve)"), plus what fills storage when the
 ## missing goods cannot fit. Empty when the claim is affordable.
@@ -1280,7 +1300,7 @@ func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> b
 		fallen.erase(anchor)
 	var needs:=price(kind,anchor)
 	if not ledger.reserve_for_site(id,needs):
-		last_result="Insufficient surplus resources."
+		last_result=short_words(needs)
 		return false
 	var item: Dictionary={"price":needs,"id":id,"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal"}
 	sites.append(item)
@@ -1296,7 +1316,7 @@ func _start_on_wall(kind: String,anchor: Vector2i) -> bool:
 		return false
 	var id:=upgrade_site_id(kind,anchor,1)
 	if not ledger.reserve_for_site(id,price(kind,anchor)):
-		last_result="Insufficient surplus resources."
+		last_result=short_words(price(kind,anchor))
 		return false
 	sites.append(_on_wall_item(kind,buildings[building_at(anchor)]))
 	_rebuild_nav()
@@ -1525,7 +1545,7 @@ func place_paving_site(cell: Vector2i) -> bool:
 		return false
 	var id:="pave_%d_%d" % [cell.x,cell.y]
 	if not ledger.reserve_for_site(id,cost("paving")):
-		last_result="Insufficient surplus resources."
+		last_result=short_words(cost("paving"))
 		return false
 	sites.append(_paving_item(cell))
 	revision+=1
@@ -1558,7 +1578,7 @@ func place_upgrade_site(cell: Vector2i) -> bool:
 	var id:=upgrade_site_id(kind,item["anchor"],target)
 	var needs:=price(kind,item["anchor"],target)
 	if not ledger.reserve_for_site(id,needs):
-		last_result="Insufficient surplus resources."
+		last_result=short_words(needs)
 		return false
 	sites.append({"price":needs,"id":id,"kind":kind,"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"upgrade":true,"level_to":target})
 	_rebuild_nav()
@@ -1621,7 +1641,7 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 		last_result="The wall below is not finished."
 		return false
 	if not ledger.transact(base_cost(kind),{}):
-		last_result="Insufficient surplus resources."
+		last_result=short_words(base_cost(kind))
 		return false
 	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal","level":kind_level(kind) if level_together(kind) else 1}
 	if str(occupied.get(anchor,""))=="wall": # on top of it

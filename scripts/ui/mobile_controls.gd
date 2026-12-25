@@ -1,4 +1,5 @@
 extends CanvasLayer
+const TouchScroll = preload("res://scripts/ui/touch_scroll.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const AskCard=preload("res://scripts/ui/ask_card.gd")
@@ -123,6 +124,7 @@ func show_context(action: String, caption: String, art: String = "", available: 
 func cancel() -> void:
 	joystick.cancel()
 	_touches.clear()
+	TouchScroll.second=null
 
 func set_navigation_inset(value: float) -> void:
 	if _navigation_inset == value:
@@ -155,19 +157,39 @@ func _button_at(point: Vector2) -> Button:
 			return b
 	return null
 
+## Android turns only the first finger into a mouse: while that one walks, the buttons of these cards take the second.
+var cards: Array[Control] = []
+func _card_button(point: Vector2) -> Button:
+	if AskCard.front(get_tree())!=null:
+		return null
+	for card in cards:
+		if card.is_visible_in_tree() and card.get_global_rect().has_point(point):
+			for b in card.find_children("*","Button",true,false):
+				if b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(point):
+					return b
+	return null
+
 func touch_action(index: int,point: Vector2,pressed: bool) -> bool:
 	if pressed:
 		if _touches.has(index):
 			return true
 		var b:=_button_at(point)
+		if b==null and joystick.finger!=-1 and joystick.finger!=index:
+			b=_card_button(point)
+			TouchScroll.second=b
 		if b==null:
 			return false
 		_touches[index]=b
 		return true
 	if not _touches.has(index):
 		return false
-	var b: Button=_touches[index]
+	var held: Variant=_touches[index]
 	_touches.erase(index)
+	if not is_instance_valid(held):
+		return true
+	var b: Button=held
+	if TouchScroll.second==b:
+		TouchScroll.second=null
 	if b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(point):
 		b.pressed.emit()
 	return true
@@ -176,6 +198,7 @@ func cancel_touch(index: int) -> bool:
 	if not _touches.has(index):
 		return false
 	_touches.erase(index)
+	TouchScroll.second=null
 	return true
 
 func _input(event: InputEvent) -> void:

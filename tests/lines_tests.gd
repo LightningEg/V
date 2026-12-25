@@ -9,6 +9,7 @@ func _run() -> void:
 	_open()
 	_side_by_side()
 	_off_and_on()
+	_all_of_a_kind()
 	_limits()
 	_crew()
 	_lands()
@@ -75,6 +76,45 @@ func _off_and_on() -> void:
 	check(sim.job_board.limit_reached(second), "nobody brings it goods or works for it")
 	check(sim.lines(t[1])[0].can_work() == sim.lines(t[1])[0].has_inputs(), "the other line goes on")
 	check(sim.apply({"cmd": "jobs", "action": "line", "station": second.id, "off": false})["ok"] and not second.paused, "and on again")
+
+## Owner, 2026-12-25: "if I stop the metal production ... it stops across all of the same machine type".
+func _all_of_a_kind() -> void:
+	var t := town_with("smelter", 3)
+	var sim = t[0]
+	var spots := [t[2]]
+	for at in [Vector3(-10, 0, 14), Vector3(-10, 0, -14)]:
+		var b := built(sim, "smelter", at)
+		b["level"] = 3
+		spots.append(b)
+	built(sim, "sawmill", Vector3(12, 0, -12))["level"] = 3
+	sim.sync_stations()
+	var ids: Array = spots.map(func(b): return sim.station_id("smelter", b["anchor"]))
+	var others: Array = sim.stations.values().filter(func(st): return st.kind != "smelter")
+	var firsts: Array = ids.map(func(id): return sim.stations[id])
+	var seconds: Array = ids.map(func(id): return sim.lines(id)[1])
+	firsts[0].accept_input("scrap", 2)
+	firsts[1].accept_input("scrap", 3)
+	var before: int = sim.inventory.stock_of("scrap")
+	var off: Dictionary = sim.apply({"cmd": "jobs", "action": "line", "station": ids[1], "off": true})
+	check(off["ok"] and firsts.size() == 3 and firsts.all(func(l): return l.paused), "metal off at one Smelter is off at all three")
+	check(str(off["reason"]).contains("×3") and str(off["reason"]).ends_with("off"), "and it says so (%s)" % off["reason"])
+	check(sim.inventory.stock_of("scrap") == before + 5 and firsts.all(func(l): return l.input_total() == 0), "what lay in all of them is back in store")
+	check(seconds.all(func(l): return not l.paused) and not others.is_empty() and others.all(func(l): return not l.paused), "steel and other machines go on")
+	var fourth := built(sim, "smelter", Vector3(14, 0, 2))
+	fourth["level"] = 3
+	sim.sync_stations()
+	var newest: Array = sim.lines(sim.station_id("smelter", fourth["anchor"]))
+	check(newest.size() == 2 and newest[0].paused and not newest[1].paused, "a new Smelter starts like the others")
+	firsts[0].paused = false # an older save: some on, some off
+	check(sim.apply({"cmd": "jobs", "action": "line", "station": ids[0], "off": true})["ok"] and firsts.all(func(l): return l.paused), "a mixed town becomes one again")
+	check(sim.apply({"cmd": "jobs", "action": "line", "station": ids[2], "off": false})["ok"] and firsts.all(func(l): return not l.paused) and not newest[0].paused, "and one tap turns all on")
+	# No room for what lies in all of them: nothing changes anywhere.
+	firsts[0].accept_input("scrap", 2)
+	firsts[1].accept_input("scrap", 2)
+	for id in sim.inventory.holder_ids():
+		sim.inventory.set_holder_capacity(id, sim.inventory.holder_total(id))
+	var full: Dictionary = sim.apply({"cmd": "jobs", "action": "line", "station": ids[0], "off": true})
+	check(not full["ok"] and firsts.all(func(l): return not l.paused) and int(firsts[0].input["scrap"]) == 2, "with a full store none of them changes (%s)" % full["reason"])
 
 func _limits() -> void:
 	var t := town_with("sawmill", 3)

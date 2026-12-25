@@ -275,6 +275,9 @@ var start_land := -1
 ## The Gear sheet (gear_panel.gd) and its glue (world_gear.gd).
 var gear_panel
 var world_gear
+const WorldTake=preload("res://scripts/world/world_take.gd")
+## What the hero takes out of a store.
+var world_take
 ## HQ as a ruin, the moment it falls, and the card a run ends with (world_hq.gd).
 var world_hq
 ## A building in front of the hero is drawn see-through.
@@ -517,6 +520,7 @@ func _ready() -> void:
 	world_gear = WorldGear.new(self)
 	world_gear.setup()
 	world_hq = WorldHq.new(self)
+	world_take = WorldTake.new(self)
 	world_hq.setup()
 	army_panel = ArmyPanel.new()
 	explore_panel = ExplorePanel.new()
@@ -582,6 +586,7 @@ func _ready() -> void:
 	mobile = Mobile.new()
 	mobile.name = "MobileControls"
 	add_child(mobile)
+	mobile.cards=[selection_card]
 	mobile.others.append_array(hud.strip.tiles)
 	mobile.others.append(hud.attack_button)
 	mobile.moved.connect(func(value: Vector2):
@@ -2071,6 +2076,8 @@ func _card_action(id: String) -> void:
 	notice=result["reason"] if result["reason"]!="" else notice
 	if result["ok"]:
 		_save_if_enabled()
+	elif result["reason"]!="":
+		hud.say_again()
 	_refresh_selection()
 	_update_hud()
 
@@ -2835,12 +2842,10 @@ func gather_spot(kind: String) -> Vector3:
 	sim.hero.teleport(saved)
 	return found if found!=Vector3.INF else saved
 
-## The "Take for stations" button shows at HQ or a warehouse while a station is short of a good
-## that storage can spare (Phase 3, economy fix E4).
+## The "Take" button shows at every store that holds something: the player picks what he wants (world_take.gd).
 func _fetch_offered() -> bool:
-	if HeroWork.storage_in_reach(sim).is_empty():
-		return false
-	return not HeroWork.fetchable_goods(sim, HeroWork.storage_in_reach(sim)).is_empty()
+	var holder := HeroWork.storage_in_reach(sim)
+	return not holder.is_empty() and not sim.combat_active and inventory.holder_total(holder) > 0
 
 ## The "Order" button: goods for an accepted village order lie here and fit the bag.
 func _order_offered() -> bool:
@@ -2906,7 +2911,9 @@ func _mobile_command(action: String) -> void:
 			begin_build_mode("depot")
 		"deposit":
 			deposit()
-		"fetch", "return_supplies", "fetch_order":
+		"fetch":
+			world_take.open()
+		"return_supplies", "fetch_order":
 			var fetched:=_run_command({"cmd":"hero","action":action})
 			notice=fetched["reason"]
 			_update_hud()
@@ -3568,6 +3575,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 		child.queue_free()
 	sim.hero_work.reset()
 	sim.hero_order={}
+	sim.hero_picked={}
 	sim.hero_site={}
 	sim.flow.samples.clear()
 	resource_view.forget()
