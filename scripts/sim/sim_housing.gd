@@ -36,6 +36,7 @@ func configure(world) -> void:
 	_world_ref = weakref(world)
 	content = world.config["content"]
 	_effects = {}
+	_lists = {}
 	_tier_work = {}
 	for tier in content["tiers"]["tiers"]:
 		_tier_work[tier["id"]] = float(tier["work"])
@@ -102,11 +103,11 @@ func supply_key(building: Dictionary) -> String:
 
 ## Winter heating (GDD 8.4): +1 fuel per house per day as a household supply.
 func heating_today() -> bool:
-	return sim.clock.season() == "winter"
+	return sim.clock.cold() >= 2
 
 ## Heating is stocked from the day before winter so the first cold day starts supplied.
 func heating_soon() -> bool:
-	return heating_today() or sim.clock.season_at(sim.clock.day_index() + 1) == "winter"
+	return sim.clock.cold() > 0
 
 func heating_need() -> Dictionary:
 	var table: Dictionary = content["tiers"]["house_daily_supplies"]["winter_heating"]
@@ -117,6 +118,9 @@ func heating_need() -> Dictionary:
 
 ## What this house uses today.
 func daily_need(building: Dictionary) -> Dictionary:
+	return lists(building)["need"]
+
+func _daily_need(building: Dictionary) -> Dictionary:
 	var table: Dictionary = content["tiers"]["house_daily_supplies"].get(supply_key(building), {})
 	var need := {}
 	for good in table:
@@ -127,9 +131,36 @@ func daily_need(building: Dictionary) -> Dictionary:
 			need[good] = int(need.get(good, 0)) + int(heat[good])
 	return need
 
+## What Houses of one kind and level take, kept: the job board asks for every House and good in every step. It follows
+## from the data, the heating (today, tomorrow) and the skill that adds beds. The lists are read-only.
+var _lists := {}
+var _lists_beds := 0
+func lists(building: Dictionary) -> Dictionary:
+	var beds := int(sim.skills.power("w_beds"))
+	if beds != _lists_beds:
+		_lists_beds = beds
+		_lists.clear()
+	var kind: String = building["kind"]
+	if not _lists.has(kind):
+		_lists[kind] = {}
+	var of_kind: Dictionary = _lists[kind]
+	var key: int = level_of(building) * 4 + sim.clock.cold()
+	if of_kind.has(key):
+		return of_kind[key]
+	var out := {"wanted": _wanted_goods(building), "takes": _takes(building), "cap": {}, "comforts": Comforts.use_per_day(self, building), "need": _daily_need(building)}
+	for good in out["takes"]:
+		out["cap"][good] = _buffer_cap(building, good)
+	for part in out.values():
+		part.make_read_only()
+	of_kind[key] = out
+	return out
+
 ## What it takes from anybody who brings it: its supplies and what the people there enjoy.
 func takes(building: Dictionary) -> Array:
-	var goods := wanted_goods(building)
+	return lists(building)["takes"]
+
+func _takes(building: Dictionary) -> Array:
+	var goods := _wanted_goods(building)
 	for good in Comforts.goods_for(content, building):
 		if not goods.has(good):
 			goods.append(good)
@@ -137,7 +168,10 @@ func takes(building: Dictionary) -> Array:
 
 ## What transporters should bring: today's goods plus next-day heating.
 func wanted_goods(building: Dictionary) -> Array:
-	var goods: Array = daily_need(building).keys()
+	return lists(building)["wanted"]
+
+func _wanted_goods(building: Dictionary) -> Array:
+	var goods: Array = _daily_need(building).keys()
 	if heating_soon():
 		for good in heating_need():
 			if not goods.has(good):
@@ -145,6 +179,10 @@ func wanted_goods(building: Dictionary) -> Array:
 	return goods
 
 func buffer_cap(building: Dictionary, good: String) -> int:
+	var caps: Dictionary = lists(building)["cap"]
+	return caps[good] if caps.has(good) else _buffer_cap(building, good)
+
+func _buffer_cap(building: Dictionary, good: String) -> int:
 	var per_day := 0
 	var table: Dictionary = content["tiers"]["house_daily_supplies"].get(supply_key(building), {})
 	per_day += int(table.get(good, 0))

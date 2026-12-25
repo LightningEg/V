@@ -40,6 +40,7 @@ var _owned: Dictionary = {}
 var _now: Dictionary = {}
 var _rules: Dictionary = {}
 var _defs: Dictionary = {}
+var _branch_ids: Dictionary = {} # branch -> its skills, without those of the People page
 var _recipes: Dictionary = {}
 var _values: Dictionary = {}
 ## Free recipe -> the better one a skill puts in its place.
@@ -50,8 +51,11 @@ func configure(world) -> void:
 	var content: Dictionary = world.config["content"]
 	_rules = content["skills"]
 	_defs = {}
+	_branch_ids = {}
 	for p in _rules["perks"]:
 		_defs[p["id"]] = p
+		if not _on_people(p["id"]):
+			_branch_ids.get_or_add(p["branch"], []).append(p["id"])
 	_recipes = {}
 	_better = {}
 	for r in content["recipes"]["recipes"]:
@@ -301,7 +305,12 @@ func job_levels() -> Dictionary:
 
 ## A skill of this branch, or a level of one, could be bought now.
 func can_learn_any(branch: String) -> bool:
-	return _defs.keys().any(func(id): return _defs[id]["branch"] == branch and not _on_people(id) and not finished(id) and problem(id) == "")
+	if not branch_open(branch):
+		return false
+	for id in _branch_ids.get(branch, []): # the screen asks in every round: the goods are looked at last
+		if _links_ok(_owned, id) and not finished(id) and problem(id) == "":
+			return true
+	return false
 
 ## How much of a branch is learned, 0..1 (the endless one counts as a skill with one level).
 func progress(branch: String) -> float:

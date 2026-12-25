@@ -11,6 +11,9 @@ const STEP := 0.1
 const WINDOW := 1.5
 ## Seconds of smooth play before a higher resolution is tried again, longer after each try that failed.
 const TRY_UP := 20.0
+## The same at a calm 30, before 60 is tried again: longer, because that try is seen.
+const TRY_GOAL := 60.0
+const LONGEST := 600.0
 var on := false
 var scale := 1.0
 var goal := GOAL
@@ -19,6 +22,8 @@ var _frames := 0
 var _smooth := 0.0
 var _wait := TRY_UP
 var _before := 0.0 # milliseconds a frame took before the last step down
+var _no_use := false # fewer pixels did not make it faster
+var _late := 0 # late judgements in a row
 var _list_moves := false
 
 func start(wanted: bool) -> void:
@@ -30,6 +35,8 @@ func start(wanted: bool) -> void:
 	_smooth = 0.0
 	_wait = TRY_UP
 	_before = 0.0
+	_no_use = false
+	_late = 0
 	_apply()
 	set_process(on)
 
@@ -51,40 +58,54 @@ func _process(delta: float) -> void:
 	_time = 0.0
 	_frames = 0
 
-## One judgement: `ms` is what a frame took on average.
+## One judgement: `ms` is what a frame took on average. Every change of the resolution or the pace is itself a hitch,
+## so what did not help once is not tried again and again: that looks like twitching.
 func judge(ms: float) -> void:
 	var late := ms > 1000.0 / goal * 1.12
 	if not late:
 		_before = 0.0
+		_late = 0
 		_smooth += WINDOW
 		if _smooth >= _wait:
 			_smooth = 0.0
 			if goal == CALM:
 				goal = GOAL
-				_wait = minf(_wait * 2.0, 240.0)
+				_wait = minf(_wait * 2.0, LONGEST)
 			elif scale < 1.0:
 				scale = minf(1.0, scale + STEP)
-				_wait = minf(_wait * 1.5, 240.0)
+				_wait = minf(_wait * 1.5, LONGEST)
+			else:
+				return
 			_apply()
 		return
 	_smooth = 0.0
-	if goal == CALM:
-		return
+	_late += 1
+	var far := goal == GOAL and ms > 1000.0 / GOAL * 1.25
 	if _before > 0.0 and ms > _before * 0.96:
-		# Fewer pixels did not help, so the pixels are not what takes the time: give them back.
+		# Fewer pixels did not help, so the pixels are not what takes the time: give them back, for good.
 		scale = minf(1.0, scale + STEP)
-		goal = CALM if ms > 1000.0 / GOAL * 1.25 else GOAL
+		_no_use = true
 		_before = 0.0
-	elif scale > LOWEST + 0.01:
+		if far:
+			_calm()
+	elif not _no_use and scale > LOWEST + 0.01:
 		_before = ms
 		scale = maxf(LOWEST, scale - STEP)
-	elif ms > 1000.0 / GOAL * 1.25:
-		goal = CALM
+	elif far and _late > 1:
+		_calm()
+	else:
+		return
 	_apply()
+
+func _calm() -> void:
+	goal = CALM
+	_before = 0.0
+	_wait = maxf(_wait, TRY_GOAL)
 
 func _apply() -> void:
 	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
-	get_viewport().scaling_3d_scale = scale
+	if get_viewport().scaling_3d_scale != scale: # makes the picture's memory anew
+		get_viewport().scaling_3d_scale = scale
 	if on:
 		Engine.max_fps = goal

@@ -18,6 +18,8 @@ var worn_walks := 160
 var bonus: Array = [0.10, 0.20, 0.30]
 ## id -> last cell (transient, so a save never needs it)
 var _last: Dictionary = {}
+## id -> the exact point of the last count: who stands still needs no second look.
+var _stood: Dictionary = {}
 var _dirty := false
 
 func configure(world) -> void:
@@ -51,6 +53,9 @@ func speed_factor(point: Vector3) -> float:
 
 ## Someone (a worker id, -1 for the hero) is standing at a point this step.
 func count_step(id: int, point: Vector3) -> void:
+	if _stood.get(id) == point and _last.has(id):
+		return
+	_stood[id] = point
 	var cell: Vector2i = sim.settlement.cell_at(point)
 	if _outside(cell, point):
 		return
@@ -124,5 +129,6 @@ func restore(data: Dictionary) -> bool:
 	for cell in data["paved"]:
 		sim.settlement.paved[cell] = true
 	_last = data.get("last", {}).duplicate()
+	_stood = {}
 	_dirty = true
 	return true

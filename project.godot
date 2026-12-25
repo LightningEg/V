@@ -23,6 +23,10 @@ theme/custom="res://assets/outpost_theme.tres"
 [input_devices]
 pointing/emulate_mouse_from_touch=true
 
+[physics]
+
+common/max_physics_steps_per_frame=4
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

@@ -203,6 +203,9 @@ func refresh_worker_rings() -> void:
 			centers.append(Vector2(center.x, center.z))
 	sim.settlement.set_calm_nest_rings(centers, float(data["aggro"]) + ROUTE_MARGIN if not centers.is_empty() else 0.0)
 
+static func _lives(e) -> bool:
+	return e.is_alive()
+
 func alive(nest: Dictionary) -> int:
 	var count := 0
 	for e in nest["enemies"]:
@@ -260,7 +263,7 @@ func step(delta: float) -> void:
 			continue
 		if nest.has("pass"):
 			sim.warden.step(nest, delta)
-		elif alive(nest) == 0:
+		elif not nest["enemies"].any(_lives):
 			_clear(nest)
 			_reward(nest)
 		elif int(nest["level"]) > 0 and Rules.planar_delta(sim.hero.position, nest["center"]).length() < SEEN:

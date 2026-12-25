@@ -776,7 +776,6 @@ func _process(delta: float) -> void:
 			field_feedback.tick(delta)
 			_animate_buildings(delta)
 		cart_view.refresh(sim, delta, view_part())
-		_warm_next()
 		_update_dropoff_arrow()
 		resource_view.refresh(sim)
 		if not paused_game:
@@ -794,6 +793,8 @@ func _process(delta: float) -> void:
 		if free_frame and _save_waits() and (sim.between_steps() or not _save_copy.is_empty() or paused_game or save_elapsed>SAVE_GAP+1.0):
 			_save_step()
 			free_frame=false
+		elif free_frame:
+			_warm_next()
 		_hud_elapsed += delta
 		hud_done=0
 		if not free_frame and _hud_elapsed<0.2:
@@ -1513,11 +1514,16 @@ func _update_hud() -> void:
 			call(part)
 	_hud_next = 0
 
-## One part in a frame, up to three when there are few frames: a whole round takes about a quarter of a second.
+## One part in a frame, up to three when there are few frames: a whole round takes about a quarter of a second. Few
+## frames also mean a phone with much to do, so after HUD_TIME the rest waits for the next picture: more work in each
+## slow frame would make every frame slower still.
+const HUD_TIME := 4000
 func _hud_step(delta: float) -> void:
 	var began := Time.get_ticks_usec()
-	hud_done = clampi(ceili(delta * 45.0), 1, 3)
-	for i in hud_done:
+	var most := clampi(ceili(delta * 45.0), 1, 3)
+	hud_done = 0
+	while hud_done < most and (hud_done == 0 or Time.get_ticks_usec() - began < HUD_TIME):
+		hud_done += 1
 		call(HUD_PARTS[_hud_next])
 		if _hud_next == 0: # these two say who of the names over the land is seen: never one without the other
 			_update_region_labels()
@@ -1525,7 +1531,10 @@ func _hud_step(delta: float) -> void:
 	# After a short part there is time for a bit of the list of needs. When that list gets old it does not wait for one:
 	# a slow phone has no short parts.
 	if town_needs.late(sim):
-		for i in hud_done:
+		town_needs.look(sim)
+		for i in most - 1:
+			if Time.get_ticks_usec() - began >= HUD_TIME:
+				break
 			town_needs.look(sim)
 	elif Time.get_ticks_usec() - began < 300:
 		town_needs.look(sim)

@@ -84,7 +84,6 @@ func starves(station, good: String) -> bool:
 	return station.recipe_in.keys().all(func(other): return other == good or int(station.input.get(other, 0)) >= int(station.recipe_in[other]) or sim().inventory.available(other) > 0)
 ## What people only enjoy comes after everything a home, a machine or a site needs.
 const COMFORT_WEIGHT := 0.3
-const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 
 ## Demand figures of this simulation step (what the town saves up for, use a day). Every machine and worker
 ## asks for them many times a step, so each is worked out once, at its first use, and dropped when the step
@@ -292,13 +291,14 @@ func _home_use() -> Dictionary:
 	var heat: Dictionary = housing.heating_need() if housing.heating_soon() else {}
 	var out := {}
 	for hid in _lived_in():
-		var need: Dictionary = housing.daily_need(housing.building_of(hid))
+		var lists: Dictionary = housing.lists(housing.building_of(hid))
+		var need: Dictionary = lists["need"]
 		for good in need:
 			out[good] = float(out.get(good, 0.0)) + float(need[good]) / float(maxi(1, int(every.get(good, 1))))
 		for good in heat:
 			if not need.has(good):
 				out[good] = float(out.get(good, 0.0)) + float(heat[good])
-		var enjoyed: Dictionary = Comforts.use_per_day(housing, housing.building_of(hid))
+		var enjoyed: Dictionary = lists["comforts"]
 		for good in enjoyed:
 			out[good] = float(out.get(good, 0.0)) + float(enjoyed[good])
 	if _memo != null:
@@ -723,9 +723,21 @@ func _count_loads() -> Dictionary:
 			out[key] = int(out.get(key, 0)) + _all_of(job)
 	return out
 
+## The same, kept while nobody's trip changes: as long as the lists above, and while the machines run.
+func _loads_now() -> Dictionary:
+	if standing != null:
+		if not standing.has("loads"):
+			standing["loads"] = _count_loads()
+		return standing["loads"]
+	if not _may_keep():
+		return _count_loads()
+	if not _kept.has("loads"):
+		_kept["loads"] = _count_loads()
+	return _kept["loads"]
+
 func _transport_jobs() -> Array:
 	_count("loads")
-	_loads = _count_loads()
+	_loads = _loads_now()
 	var jobs := _open_requests()
 	_loads = null
 	return jobs
@@ -1198,12 +1210,13 @@ func _house_wants(good: String) -> int:
 	var total := 0
 	var alone: bool = _loads == null
 	if alone:
-		_loads = _count_loads()
+		_loads = _loads_now()
+	var housing = world.housing
 	var lived_in := _lived_in()
-	for hid in world.housing.house_ids():
-		var building: Dictionary = world.housing.building_of(hid)
-		if (world.housing.takes(building) if lived_in.has(hid) else world.housing.wanted_goods(building)).has(good):
-			total += maxi(0, world.housing.room_for(hid, good) - in_transit_to(good, "house", hid))
+	for hid in housing.house_ids():
+		var lists: Dictionary = housing.lists(housing.building_of(hid))
+		if lists["takes" if lived_in.has(hid) else "wanted"].has(good):
+			total += maxi(0, maxi(0, int(lists["cap"][good]) - housing.supply_count(hid, good)) - int(_loads.get([good, "house", hid], 0)))
 	if good == "fuel":
 		for lid in world.daynight.lamp_ids():
 			total += maxi(0, world.daynight.lamp_room(lid) - in_transit_to("fuel", "lamp", lid))
