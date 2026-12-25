@@ -625,7 +625,7 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dict
 	var cap: int = ledger.storage_capacity if stored else ledger.cargo_capacity
 	if int(contents.get(inventory_good, 0)) == 0:
 		inventory_good = ""
-	var key := var_to_str([stored, contents, used, cap, reserved, held, fighting, coins, inventory_good, _deleting])
+	var key := var_to_str([stored, contents, int(ledger.cargo_snapshot().get(inventory_good, 0)), used, cap, reserved, held, fighting, coins, inventory_good, _deleting])
 	if key == _inventory_key:
 		for good in inventory_items:
 			inventory_items[good].set_pressed_no_signal(good == inventory_good)
@@ -642,7 +642,8 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dict
 		var total := int(contents.get(good, 0))
 		if total > 0:
 			var parts: Dictionary = held.get(good, {}) if stored else {"reserve": int(reserved.get(good, 0))}
-			kept[good] = mini(total, int(parts.get("reserve", 0)) + int(parts.get("sites", 0)))
+			# Of the stock everything that a price cannot use: the same number as on the prices.
+			kept[good] = total - mini(total, ledger.available(good)) if stored else mini(total, int(parts.get("reserve", 0)))
 			var item := _inventory_item(good)
 			item.show()
 			if item.get_index() != place:
@@ -669,8 +670,12 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dict
 	else:
 		var total := int(contents[inventory_good])
 		inventory_title.text = "%s  %d" % [Kit.words(inventory_good), total - kept[inventory_good]]
-		inventory_detail.text = "%d kept" % kept[inventory_good] if kept[inventory_good] > 0 else ""
-		inventory_detail.visible = kept[inventory_good] > 0
+		var in_bag := int(ledger.cargo_snapshot().get(inventory_good, 0)) if stored else 0
+		var said := _kept_words(kept[inventory_good], held.get(inventory_good, {}) if stored else {})
+		if in_bag > 0:
+			said.append("%d in your backpack: Deposit to use" % in_bag)
+		inventory_detail.text = "\n".join(said)
+		inventory_detail.visible = not said.is_empty()
 		var info: Dictionary = good_info.call(inventory_good) if good_info.is_valid() else {}
 		inventory_fact.text = "\n".join(PackedStringArray(info.get("lines", [])))
 		inventory_build.visible = str(info.get("build", "")) != ""
@@ -682,6 +687,24 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dict
 		inventory_amount.editable=not inventory_delete.disabled
 		inventory_amount.max_value=maxi(free,1)
 	_fit_inventory()
+
+## Why a price cannot use all that is there.
+static func _kept_words(kept: int, parts: Dictionary) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if kept <= 0:
+		return out
+	var sites := mini(kept, int(parts.get("sites", 0)))
+	var reserve := mini(kept - sites, int(parts.get("reserve", 0)))
+	if parts.is_empty() or sites + reserve == 0:
+		out.append("%d kept" % kept)
+		return out
+	if sites > 0:
+		out.append("%d kept for building sites" % sites)
+	if reserve > 0:
+		out.append("%d kept as reserve" % reserve)
+	if kept - sites - reserve > 0:
+		out.append("%d on the way" % (kept - sites - reserve))
+	return out
 
 static func _fill_color(used: int, cap: int) -> Color:
 	return Kit.BAD_FILL if used >= cap else (Kit.WARN_FILL if used * 10 >= cap * 9 else Kit.FINE_FILL)
@@ -921,6 +944,10 @@ func update_cache(stock: Dictionary,total: int,cap: int,available: bool) -> void
 	cache_panel.visible=management_open and management_tab=="cache"
 	(cache_panel.get_child(0) as Control).modulate.a = 1.0 if available else 0.65
 	cache_line.text="Cache %d/%d · W %d  S %d  F %d" % [total,cap,stock["wood"],stock["scrap"],stock["food"]]
+
+## The next notice is said even when it is the same as the last one: a button that refuses twice answers twice.
+func say_again() -> void:
+	_last_notice = ""
 
 ## The goal row's delivery text, the line over the joystick, and a new notice as a toast.
 func update_notice(progress: Dictionary,goals: Dictionary,interaction: String,notice: String) -> void:

@@ -261,7 +261,10 @@ func _warehouse_and_station() -> void:
 		sim.sync_stations()
 		var mill = sim.stations[sim.station_ids()[0]]
 		world.place_hero(_far_edge(town.buildings[0]["rect"], town.buildings[0]["access"]))
-		check(not world._fetch_offered(), "an empty Warehouse cannot offer inputs held elsewhere")
+		# Take opens at any store with something in it (owner, 2026-12-25), but only ever offers what lies in that store.
+		var near_id := town.depot_id(placed[0])
+		var near_goods: Dictionary = sim.inventory.holder_stock(near_id)
+		check(int(near_goods.get("wood", 0)) == 0 and world.HeroWork.fetchable_goods(sim, near_id).is_empty() and not world.HeroWork.takeable(sim, near_id).has("wood") and world._fetch_offered() == (sim.inventory.holder_total(near_id) > 0), "a Warehouse without the input cannot offer what is held elsewhere (%s)" % near_goods)
 		world.place_hero(rear)
 		var fetched: Dictionary = sim.apply({"cmd": "hero", "action": "fetch"})
 		check(fetched["ok"] and sim.inventory.cargo_snapshot()["wood"] == 4 and sim.inventory.holder_stock(holder)["wood"] == 0, "the hero can take station inputs from the Warehouse perimeter")

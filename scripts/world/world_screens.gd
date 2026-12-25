@@ -4,6 +4,7 @@ extends RefCounted
 ## ("You") and the Menu (with Settings and Help pages). The More page lists only sheets this release
 ## shows (ReleaseGate: Army, Explore, Chains wait for later releases) and, on Standard/Challenge, Cache
 ## and Auto; with nothing to list it is hidden. "Start over" is always on Home. The goal card is a Card.
+const TouchScroll = preload("res://scripts/ui/touch_scroll.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 ## Sheets that stay open while the game is paused for planning.
@@ -117,7 +118,7 @@ func layout_panels(world, margins: Vector4, panel_top: float) -> void:
 ## Also runs whenever the card's size changes (a rebuilt card measures its new height only after layout),
 ## so a grown card never sits for a frame over the thumb zone.
 func place_card(world, margins: Vector4, panel_top: float) -> void:
-	if world.selection_card == null or not world.selection_card.visible:
+	if world.selection_card == null or not world.selection_card.visible or TouchScroll.finger_on(world.selection_card):
 		return
 	if world.world_map.map_open(world):
 		var full: float = world.get_viewport().get_visible_rect().size.y

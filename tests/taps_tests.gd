@@ -61,6 +61,8 @@ func _run() -> void:
 	await _closing()
 	await _build()
 	await _sides()
+	await _amounts()
+	await _held()
 	print("Taps and squares: %d/%d" % [checks - fails, checks])
 	quit(1 if fails > 0 else 0)
 
@@ -244,3 +246,105 @@ func _sides() -> void:
 				press(at, false)
 				check(world.sides.side == one["id"] and world.overview.focus == looked and world.overview.size == size, "a side that is on the screen is picked without moving the view (%s)" % one["id"])
 	world.cancel_build_mode()
+
+## Owner, 2026-12-25: "I have like 5 metal in my inventory, but it would show me something else".
+func _amounts() -> void:
+	var ledger = world.sim.inventory
+	var strip = world.hud.goods
+	ledger.reserves = {"wood": 10}
+	check(ledger.reserve_for_site("amounts-test", {"metal": 7}), "fixture: 7 metal promised to a site")
+	world._hud_goods()
+	for good in ["metal", "wood", "planks"]:
+		check(strip.shown(good)[0] == ledger.available(good), "the strip shows the %s a price can use (%s)" % [good, strip.shown(good)])
+	check(strip._cells["metal"]["kept"].visible and strip._cells["metal"]["kept"].text == "+%d" % (ledger.stock_of("metal") - ledger.available("metal")) and not strip._cells["planks"]["kept"].visible, "what is kept stands beside it")
+	world.hud.open_inventory("stock", "metal")
+	world._refresh_inventory()
+	check(world.hud.item_label("metal").text == str(ledger.available("metal")) and world.hud.inventory_detail.text.contains("7 kept for building sites"), "the stock page says the same number and where the rest is (%s)" % world.hud.inventory_detail.text)
+	ledger.accept_cargo({"metal": 3})
+	world._refresh_inventory()
+	check(world.hud.inventory_detail.text.contains("3 in your backpack"), "what the backpack holds is said at once (%s)" % world.hud.inventory_detail.text)
+	world.hud.close_menu()
+	var words: String = world.settlement.short_words({"metal": ledger.available("metal") + 1, "planks": 1})
+	check(words.begins_with("Short: metal") and words.contains("7 kept for building sites") and not words.contains("planks"), "a refusal names what is short and why (%s)" % words)
+	ledger.release_site("amounts-test")
+
+## Owner, 2026-12-25: "I have to press upgrade like multiple times for it to work even though the resources are there".
+func _held() -> void:
+	var sim = world.sim
+	var ledger = sim.inventory
+	for good in ledger.KINDS:
+		ledger.receive_worker(good, 200, "hq")
+	sim.neighbors.coins = 5000
+	# A skill: the stock changes between finger down and finger up.
+	var skill := ""
+	for id in sim.skills._defs:
+		if skill == "" and sim.skills.problem(id) == "" and not sim.skills.finished(id):
+			skill = id
+	check(skill != "", "fixture: a skill to learn")
+	world.set_management(true, "skills")
+	world.skills_panel.open_perk(skill)
+	world._update_hud()
+	await create_timer(0.8).timeout # the sheet slides in
+	var act: Button = world.skills_panel.card.find_child("Act", true, false)
+	var at := middle(act)
+	var had: int = sim.skills.level(skill)
+	press(at, true)
+	ledger.receive_worker(str(sim.skills.cost_of(skill).keys()[0]), 1, "hq")
+	world._update_hud()
+	await frames(3)
+	check(is_instance_valid(act) and act.is_inside_tree(), "the button under the finger stays")
+	press(at, false)
+	await frames(2)
+	check(sim.skills.level(skill) == had + 1, "a skill is learned with one tap while the stock changes (%s)" % skill)
+	world.set_management(false)
+	await create_timer(0.8).timeout
+	# A building: its card changes meanwhile.
+	var cell: Vector2i = world.settlement.nearest_valid_cell("depot", Vector3(-6, 0, 6))
+	world.settlement.grant_blueprint("depot")
+	check(world.settlement.place("depot", cell, false), "fixture: a Depot (%s)" % world.settlement.last_result)
+	sim.sync_stations()
+	world._sync_buildings()
+	var index: int = world.settlement.building_at(cell)
+	var holder: String = world.settlement.holder_id("depot", world.settlement.buildings[index]["anchor"])
+	for way in ["finger", "second finger"]:
+		world.selection = {"type": "building", "id": index}
+		world._refresh_selection()
+		await frames(4)
+		var up := _upgrade_button()
+		check(up != null, "the card has Upgrade")
+		if up == null:
+			return
+		at = middle(up)
+		var sites: int = world.settlement.sites.size()
+		if way == "finger":
+			press(at, true)
+		else:
+			world.mobile.joystick.finger = 0
+			check(world.mobile.touch_action(1, at, true), "the card takes a second finger while the first walks")
+		ledger.receive_worker("food", 1, holder)
+		world._refresh_selection()
+		await frames(2)
+		if way == "finger":
+			press(at, false)
+		else:
+			world.mobile.touch_action(1, at, false)
+			world.mobile.joystick.cancel()
+		await frames(2)
+		check(world.settlement.sites.size() == sites + 1, "one tap starts the upgrade while the card changes (%s)" % way)
+		if world.settlement.sites.size() > sites:
+			world._run_command({"cmd": "strategy", "action": "cancel_site", "cell": cell})
+	check(not world.mobile.TouchScroll.touched and world.mobile.TouchScroll.second == null, "nothing is held any more")
+	# Refused twice: answered twice.
+	for good in ledger.KINDS:
+		ledger.transact({good: ledger.available(good)}, {})
+	world.selection = {"type": "building", "id": index}
+	for i in 2:
+		world.hud.toast.active = {}
+		world._card_action("upgrade")
+		check(str(world.hud.toast.active.get("text", "")).begins_with("Short: "), "refusal %d says what is short (%s)" % [i + 1, world.hud.toast.active.get("text", "")])
+
+func _upgrade_button() -> Button:
+	for b in world.selection_card.card.find_children("*", "Button", true, false):
+		if b.text.begins_with("Upgrade"):
+			return b
+	return null

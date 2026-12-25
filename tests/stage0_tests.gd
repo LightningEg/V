@@ -97,7 +97,7 @@ func _run() -> void:
 	var wood_total: int = int(world.town_stock()["wood"])
 	var wood_free: int = world.inventory.available("wood")
 	check(wood_total > wood_free and hud.item_label("wood").text == str(wood_free), "the wood tile shows the %d spendable, not the %d stored" % [wood_free, wood_total])
-	check(hud.inventory_title.text == "Wood  %d" % wood_free and hud.inventory_detail.text == "%d kept" % (wood_total - wood_free), "its card names what is kept (%s · %s)" % [hud.inventory_title.text, hud.inventory_detail.text])
+	check(hud.inventory_title.text == "Wood  %d" % wood_free and hud.inventory_detail.text.begins_with("%d kept" % (wood_total - wood_free)), "its card names what is kept (%s · %s)" % [hud.inventory_title.text, hud.inventory_detail.text])
 
 	# --- B7 (no defect): text size scales the HUD's words while the bar keeps its 144 px rows
 	var base_font: int = hud.objective_line.get_theme_font_size("font_size")
@@ -113,7 +113,7 @@ func _run() -> void:
 	world.inventory.reserves = {"wood": 0, "scrap": 0, "food": 0}
 	check(world.inventory.reserve_for_site("stage0-test", {"wood": 5}), "a site promise holds 5 wood")
 	hud.inventory_requested.emit()
-	check(hud.inventory_detail.text == "5 kept", "goods promised to a site count as kept (%s)" % hud.inventory_detail.text)
+	check(hud.inventory_detail.text == "5 kept for building sites", "goods promised to a site count as kept (%s)" % hud.inventory_detail.text)
 	hud.close_menu()
 	world.inventory.release_site("stage0-test")
 	world.inventory.reserves = world.config["economy"]["reserve"] if world.config.has("economy") and world.config["economy"].has("reserve") else {"wood": 10, "scrap": 6, "food": 4}

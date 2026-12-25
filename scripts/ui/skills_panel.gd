@@ -13,6 +13,7 @@ signal show_recipe(perk_id: String)
 signal open_stock(good: String)
 signal open_gear()
 
+const TouchScroll = preload("res://scripts/ui/touch_scroll.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const BRANCHES := ["make", "gather", "fight", "trade", "town", "command", "engineer", "powder"]
 ## With more tabs than this only the open one says its name.
@@ -245,7 +246,7 @@ func refresh(world, shown: bool) -> void:
 	_redraw()
 
 func _redraw() -> void:
-	if _world == null or not visible:
+	if _world == null or not visible or (_key != "" and TouchScroll.finger_on(self)): # a button made anew loses its tap
 		return
 	var skills = _world.sim.skills
 	if _wanted != "":

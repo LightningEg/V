@@ -151,12 +151,84 @@ static func deposit(sim) -> Dictionary:
 	if depositable(sim) <= 0:
 		return {"ok": false, "amount": 0, "reason": "Nothing to deposit." if sim.inventory.cargo_total() == 0 else "You carry only goods for your stations."}
 	_trim_fetch(sim)
-	var amount: int = sim.inventory.deposit(holder, sim.hero_fetch)
+	var amount: int = _put_back(sim, holder) + sim.inventory.deposit(holder, sim.hero_fetch)
 	if amount <= 0:
 		return {"ok": false, "amount": 0, "reason": "HQ storage is full; your cargo stays in the backpack." if holder == sim.inventory.HQ_ID else ("This Drop point is full; its cart makes room soon." if Hubs.is_drop_point(holder) else "This store is full; carry the rest to another one.")}
 	var rest: int = depositable(sim)
 	sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": 0, "full": rest > 0, "holder": holder})
 	return {"ok": true, "amount": amount, "holder": holder, "reason": ("Left %d here. The cart takes them to your store." if Hubs.is_drop_point(holder) else "Deposited %d unit(s).") % amount + ((" It is full until the cart is back; %d stay in your bag." if Hubs.is_drop_point(holder) else " Storage is full; %d stay in the backpack.") % rest if rest > 0 else "")}
+
+## What was taken by choice goes back first and is no new delivery.
+static func _put_back(sim, holder: String) -> int:
+	_trim_picked(sim)
+	var moved := 0
+	for good in sim.hero_picked.keys():
+		var amount: int = sim.inventory.receive_worker(good, sim.hero_picked[good], holder)
+		sim.inventory.remove_cargo(good, amount)
+		sim.hero_picked[good] -= amount
+		moved += amount
+	_trim_picked(sim)
+	return moved
+
+## Goods that were used, sold or handed over are no longer in the bag.
+static func _trim_picked(sim) -> void:
+	for good in sim.hero_picked.keys():
+		sim.hero_picked[good] = mini(int(sim.hero_picked[good]), free_cargo(sim, good))
+		if int(sim.hero_picked[good]) <= 0:
+			sim.hero_picked.erase(good)
+
+## What can be taken out of this store by choice: good -> units, 0 for goods that lie here but are kept back. Goods
+## promised to a building site can still be taken for that site.
+static func takeable(sim, holder: String) -> Dictionary:
+	var goods := {}
+	if holder.is_empty():
+		return goods
+	var stock: Dictionary = sim.inventory.holder_stock(holder)
+	for good in stock:
+		if int(stock[good]) > 0:
+			var free: int = mini(int(stock[good]), sim.inventory.available(good))
+			goods[good] = free if free > 0 else _sum_loads(site_loads(sim, holder, good))
+	return goods
+
+static func _sum_loads(loads: Array) -> int:
+	return loads.reduce(func(sum, load): return sum + int(load["qty"]), 0)
+
+## Take this good out of the store in reach, as much as asked for and as fits the bag. It is carried loose: it can be
+## used, handed over, sold or stored again like anything that was gathered.
+static func take(sim, good: String, amount: int) -> Dictionary:
+	var holder := storage_in_reach(sim)
+	var no := {"ok": false, "amount": 0, "reason": ""}
+	if holder.is_empty() or sim.combat_active:
+		no["reason"] = "Stand on the HQ pad or near a warehouse to take goods."
+		return no
+	if not sim.inventory.KINDS.has(good) or amount <= 0 or sim.inventory.held(holder, good) <= 0:
+		no["reason"] = "None here"
+		return no
+	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
+	if room <= 0:
+		no["reason"] = "Bag full"
+		return no
+	var wanted := mini(room, amount)
+	var got: int = sim.inventory.take_from_holder(holder, good, wanted)
+	if got > 0:
+		_trim_picked(sim)
+		if not sim.inventory.accept_cargo({good: got}):
+			sim.inventory.receive_worker(good, got, holder)
+			no["reason"] = "Bag full"
+			return no
+		sim.hero_picked[good] = int(sim.hero_picked.get(good, 0)) + got
+		return {"ok": true, "amount": got, "reason": "Took %d %s" % [got, good.replace("_", " ")]}
+	var loads: Array = []
+	for load in site_loads(sim, holder, good):
+		load["qty"] = mini(int(load["qty"]), wanted)
+		wanted -= int(load["qty"])
+		if int(load["qty"]) > 0:
+			loads.append(load)
+	if loads.is_empty():
+		no["reason"] = "Kept for building"
+		return no
+	var done := _take_for_sites(sim, holder, loads)
+	return {"ok": done["ok"], "amount": int(done.get("taken", {}).get(good, 0)), "reason": done["reason"]}
 
 ## This reverses a fetch, so it must not credit fresh deposits or touch loose cargo.
 static func return_supplies(sim) -> Dictionary:
@@ -212,8 +284,8 @@ static func station_shortfall(sim) -> Dictionary:
 	return want
 
 ## Goods in this store that are promised to a site and that nobody fetches yet, the nearest site first:
-## [{site, good, qty}], as much as the bag holds.
-static func site_loads(sim, holder: String) -> Array:
+## [{site, good, qty}], as much as the bag holds. `only`: just this good.
+static func site_loads(sim, holder: String, only: String = "") -> Array:
 	var loads: Array = []
 	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
 	if holder.is_empty() or sim.combat_active or room <= 0 or sim.sites.is_empty():
@@ -224,6 +296,8 @@ static func site_loads(sim, holder: String) -> Array:
 	var left := {}
 	for id in ids:
 		for good in sim.sites[id].needs:
+			if only != "" and good != only:
+				continue
 			if not left.has(good):
 				left[good] = sim.inventory.held(holder, good) - sim.job_board.in_transit_from(good, "holder", holder)
 			var qty: int = mini(mini(room, int(left[good])), sim.job_board.site_open(id, good))
@@ -458,6 +532,7 @@ static func _serve(sim, station) -> void:
 ## One tick of the hero's passive work: heal on the HQ pad, hand goods over at stations, then
 ## (outside a clearing fight) auto-gather on foot or at rest. Depositing is a tap (Deposit command).
 func tick(sim, delta: float) -> void:
+	_trim_picked(sim)
 	recover(sim)
 	serve_buildings(sim)
 	update_gather(sim, delta)

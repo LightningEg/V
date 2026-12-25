@@ -476,6 +476,11 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			var done: Dictionary = HeroWork.fetch_for_stations(sim)
 			result["ok"] = done["ok"]
 			result["reason"] = done["reason"]
+		"take":
+			var picked: Dictionary = HeroWork.take(sim, str(c.get("good", "")), int(c.get("amount", 0)))
+			result["ok"] = picked["ok"]
+			result["reason"] = picked["reason"]
+			result["amount"] = picked["amount"]
 		"fetch_order":
 			var packed: Dictionary = HeroWork.fetch_for_orders(sim)
 			result["ok"] = packed["ok"]

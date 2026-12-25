@@ -19,6 +19,13 @@ static var touched := false
 static var moving := false
 ## The finger now down (or just lifted) moved or stopped a list: no tap.
 static var dragged := false
+## The button the finger pressed, and the one under a second finger while the first walks (mobile_controls.gd).
+static var holds: Control
+static var second: Control
+
+## A finger rests on something inside `node`: it must not be made anew until the finger is up, or the tap is lost.
+static func finger_on(node: Node) -> bool:
+	return (touched and is_instance_valid(holds) and node.is_ancestor_of(holds)) or (is_instance_valid(second) and node.is_ancestor_of(second))
 
 var _lists: Array = [] # under the finger, the innermost first
 var _list: ScrollContainer
@@ -49,6 +56,8 @@ func _notification(what: int) -> void:
 func _meet(node: Node) -> void:
 	if not node is Control:
 		return
+	if node is BaseButton and not node.button_down.is_connected(_on_button):
+		node.button_down.connect(_on_button.bind(node))
 	if node is ScrollContainer and not node.gui_input.is_connected(_on_list):
 		node.gui_input.connect(_on_list.bind(node))
 	elif node.mouse_filter == Control.MOUSE_FILTER_STOP and _hands_on(node):
@@ -62,6 +71,12 @@ func _meet(node: Node) -> void:
 ## What is dragged or written in itself keeps the finger.
 static func _hands_on(node: Control) -> bool:
 	return not (node is Range or node is LineEdit or node is TextEdit or node is ScrollContainer or node.has_method("_get_drag_data") or node.has_method("_gui_input"))
+
+## Any button, in a list or not: what is shown waits until the finger is up.
+func _on_button(b: BaseButton) -> void:
+	if _down:
+		holds = b
+		touched = true
 
 func _on_list(event: InputEvent, list: ScrollContainer) -> void:
 	if event is InputEventMouseMotion:
@@ -184,4 +199,5 @@ func _stop() -> void:
 	_down = false
 	_speed = 0.0
 	touched = false
+	holds = null
 	moving = false

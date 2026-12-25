@@ -1,6 +1,7 @@
 extends RefCounted
 ## Headless simulation root. Owns the authoritative models and the fixed-step
 ## clock. Must not touch Node, Engine.time_scale, physics bodies or wall time.
+const ProductionMap = preload("res://scripts/core/production_map.gd")
 const Autostore = preload("res://scripts/sim/sim_autostore.gd")
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -73,6 +74,8 @@ var hero_work: HeroWork = HeroWork.new()
 var hero_fetch: Dictionary = {}
 ## The part of hero_fetch taken for village orders (runtime only): machines on the way get none of it.
 var hero_order: Dictionary = {}
+## What the player took out of a store by choice and still carries loose (runtime only): stored again it is no new delivery.
+var hero_picked: Dictionary = {}
 ## The part taken for building sites, by site, and until when it counts as on its way (runtime only).
 var hero_site: Dictionary = {}
 var hero_site_until := 0
@@ -444,6 +447,7 @@ func sync_stations() -> void:
 			continue
 		stations[id] = Station.for_building(config, settlement, building)
 		skills.fit(stations[id])
+		_start_like_others(id)
 	for id in stations.keys():
 		if not wanted.has(Station.machine_of(id)):
 			stations.erase(id)
@@ -468,6 +472,7 @@ func sync_lines() -> void:
 			elif skills.line_open(str(recipe_id), level):
 				stations[id] = Station.for_building(config, settlement, building, str(recipe_id), true)
 				skills.fit(stations[id])
+				_start_like_others(id)
 	_station_ids = []
 
 ## All lines of the machine a station belongs to, the first one first.
@@ -538,31 +543,51 @@ func _let_go() -> void:
 			if w.health_status == "healthy" and not w.away and not combat.hides(w):
 				combat._back_to_work(w)
 
-## Switch one line off or on again. What lies in it goes back to storage first; no room, no change.
+## The same product line of every machine of this kind, this one included.
+func same_lines(sid: String) -> Array:
+	var kind: String = stations[sid].kind
+	var line := sid.trim_prefix(Station.machine_of(sid))
+	return stations.keys().filter(func(id): return stations[id].kind == kind and str(id).trim_prefix(Station.machine_of(id)) == line).map(func(id): return stations[id])
+
+## Switch a line off or on again, on every machine of its kind at once (owner, 2026-12-25). What lies in them goes back
+## to storage first; no room for all of it, no change.
 func pause_line(sid: String, off: bool) -> Dictionary:
 	if not stations.has(sid):
 		return {"ok": false, "reason": "No such machine."}
-	var station = stations[sid]
-	if station.paused == off:
+	var all := same_lines(sid)
+	var turn := all.filter(func(st): return st.paused != off)
+	if turn.is_empty():
 		return {"ok": true, "reason": ""}
 	if off:
 		var goods := {}
 		var rounds := 0
-		for pile in [station.input, station.output]:
-			for good in pile:
-				if good == "ammo":
-					rounds += int(pile[good])
-				elif int(pile[good]) > 0:
-					goods[good] = int(goods.get(good, 0)) + int(pile[good])
-		if rounds > strategy.locker_capacity() - strategy.ammo_locker:
+		for station in turn:
+			for pile in [station.input, station.output]:
+				for good in pile:
+					if good == "ammo":
+						rounds += int(pile[good])
+					elif int(pile[good]) > 0:
+						goods[good] = int(goods.get(good, 0)) + int(pile[good])
+		if rounds > 0 and rounds > strategy.locker_capacity() - strategy.ammo_locker:
 			return {"ok": false, "reason": "The ammo locker is full."}
 		if not goods.is_empty() and not inventory.transact({}, goods):
 			return {"ok": false, "reason": "No room in storage."}
 		strategy.ammo_locker += rounds
-		station.empty()
-	station.paused = off
+	for station in turn:
+		if off:
+			station.empty()
+		station.paused = off
 	job_board.drop_list()
-	return {"ok": true, "reason": ""}
+	if all.size() < 2:
+		return {"ok": true, "reason": ""}
+	var made: Dictionary = all[0].recipe_out
+	var name := ProductionMap.good_name(config["content"], str(made.keys()[0])) if not made.is_empty() else "Line"
+	return {"ok": true, "reason": "%s ×%d: %s %s" % [str(settlement.spec(all[0].kind).get("name", str(all[0].kind).capitalize())), all.size(), name.to_lower(), "off" if off else "on"]}
+
+## A new machine or line starts as the others of its kind are: off when all of them are off.
+func _start_like_others(id: String) -> void:
+	var others := same_lines(id).filter(func(st): return st != stations[id])
+	stations[id].paused = not others.is_empty() and others.all(func(st): return st.paused)
 
 ## Some goods of the first line go straight into the next one, without a walk through storage.
 func _pass_on(id: String) -> void:
