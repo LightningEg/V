@@ -97,7 +97,7 @@ func _learn(sim) -> void:
 		target = best if target.is_empty() else target
 		best = {}
 	if not best.is_empty():
-		if _send(sim, {"cmd": "skills", "action": "learn", "id": best["id"]}):
+		if _send(sim, {"cmd": "skills", "action": "learn", "id": best["id"], "coins": true}):
 			learned.append([_minute(sim), best["id"]])
 	elif not target.is_empty():
 		var short: Array = target["cost"].keys().filter(func(good): return int(target["have"][good]) < int(target["cost"][good]))

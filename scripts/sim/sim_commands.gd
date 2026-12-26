@@ -353,12 +353,12 @@ static func _deal(sim, c: Dictionary, result: Dictionary) -> void:
 	result["ok"] = done["ok"]
 	result["reason"] = done["reason"]
 
-## Skills: {action: "learn", id}.
+## Skills: {action: "learn", id}. With coins: true (here, for gear and for hiring) coins stand in for short goods.
 static func _skills(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown skills action."}
 	match str(c.get("action", "")):
 		"learn":
-			done = sim.skills.learn(str(c.get("id", "")))
+			done = sim.skills.learn(str(c.get("id", "")), c.get("coins") == true)
 	result["ok"] = bool(done["ok"])
 	result["reason"] = str(done["reason"])
 
@@ -428,15 +428,15 @@ static func _gear(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown item action."}
 	match str(c.get("action", "")):
 		"buy":
-			done = sim.gear.buy(str(c.get("kind", "")))
+			done = sim.gear.buy(str(c.get("kind", "")), c.get("coins") == true)
 		"repair":
-			done = sim.gear.repair(int(c.get("id", 0)))
+			done = sim.gear.repair(int(c.get("id", 0)), c.get("coins") == true)
 		"repair_all":
-			done = sim.gear.repair_all()
+			done = sim.gear.repair_all(c.get("coins") == true)
 		"arm_best":
 			done = sim.gear.arm_best()
 		"improve":
-			done = sim.gear.improve(int(c.get("id", 0)))
+			done = sim.gear.improve(int(c.get("id", 0)), c.get("coins") == true)
 		"wear":
 			done = sim.gear.wear_item(int(c.get("id", 0)), int(c.get("guard", 0)))
 		"off":
@@ -448,7 +448,7 @@ static func _guards(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown guard action."}
 	match str(c.get("action", "")):
 		"hire":
-			done = sim.guards.hire(str(c.get("kind", "")))
+			done = sim.guards.hire(str(c.get("kind", "")), c.get("coins") == true)
 		"dismiss":
 			done = sim.guards.dismiss(int(c.get("id", 0)))
 		"order":
@@ -991,9 +991,10 @@ static func haulers_called(sim, people: Array) -> int:
 ## the pending need spread over jobs.stock_days (saving = true), divided by what one Gatherer brings in a day.
 static func gatherers_needed(sim, saving: bool) -> int:
 	var board = sim.job_board
-	var need: Dictionary = board.pending_need()
+	var need: Dictionary = board.pending_need().duplicate()
 	var total := 0.0
 	for kind in board.RAW:
+		need[kind] = maxi(int(need.get(kind, 0)), board.safe_of(kind)) # what is always kept has to be fetched as well
 		var daily: float = float(board.raw_shortfall(kind, need, true)) / maxf(0.5, board.stock_days) if saving else board.use_per_day(kind)
 		# What the yards bring in nobody has to fetch: first for what is used, the rest is saved.
 		daily -= maxf(0.0, sim.made_alone(kind) - (board.use_per_day(kind) if saving else 0.0))

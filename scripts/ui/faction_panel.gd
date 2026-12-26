@@ -175,7 +175,7 @@ func _show_order(order: Array) -> void:
 		up.disabled=i==0
 
 const SkillsPanel = preload("res://scripts/ui/skills_panel.gd")
-signal learn(id: String)
+signal learn(id: String,coins: bool)
 var _level_open:=""
 var _level_key:=""
 func _show_levels(levels: Dictionary) -> void:
@@ -215,11 +215,11 @@ func _show_levels(levels: Dictionary) -> void:
 			var have:=int(p["have"].get(good,0))
 			var need:=int(p["cost"][good])
 			Kit.amount(price,Kit.good_texture(good),str(need) if have>=need else "%d/%d" % [have,need],Kit.TEXT if have>=need else Kit.WARN,17,26).tooltip_text=Kit.words(good)
-		if int(p["coins"])>0 and not p["short"]:
-			Kit.amount(price,Kit.texture("coins"),str(int(p["coins"])),Kit.TITLE,17,24)
-		var go:=Kit.button(pay,"Level %d" % (int(p["level"])+2),func(): learn.emit(str(p["id"])),true,null,120)
+		var go:=Kit.button(pay,"Level %d" % (int(p["level"])+2),func(): learn.emit(str(p["id"]),false),ready and int(p["coins"])==0,null,104)
 		go.name="Raise_"+str(job)
-		go.disabled=not ready
+		go.disabled=not ready or int(p["coins"])>0
+		if int(p["coins"])>0 and not p["short"]:
+			Kit.coin_button(pay,int(p["coins"]),ready,func(): learn.emit(str(p["id"]),true))
 
 ## What one person carries, in units; everything else as in the Skills tree.
 func _written(g: Dictionary,value: float) -> String:

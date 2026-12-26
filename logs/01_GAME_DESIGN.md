@@ -289,3 +289,4 @@ This goes over everything older about stores, carts, filters and keep rules per 
 - **Building sites come first.** Goods for a site are carried before anything else. When no Hauler has brought them for 15 seconds, Gatherers and Makers do. A site nobody works at gets one person before the machines do.
 - **Gear page.** Small tiles, only the picked one opens. *Repair all* mends everything worn or damaged, worst first, and with too few goods as much as they allow. Guards: *Give out better guns* arms everybody with the best there is.
 - **Prices** of further buildings, upgrades and skills rise much more slowly and stop rising (see 02).
+- **Goods or coins.** The plain button only takes goods. With goods short a gold button "Buy for N" takes what is there and N coins for the rest.

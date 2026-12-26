@@ -169,7 +169,8 @@ func _items() -> void:
 	sim.neighbors.coins = 0
 	check(not sim.apply({"cmd": "gear", "action": "buy", "kind": "boots"})["ok"], "no cloth and no coins, no boots")
 	sim.neighbors.coins = 1000
-	check(sim.apply({"cmd": "gear", "action": "buy", "kind": "boots"})["ok"] and sim.neighbors.coins == 1000 - 3 * sim.skills.coin_price("cloth"), "coins stand in for missing goods")
+	check(not sim.apply({"cmd": "gear", "action": "buy", "kind": "boots"})["ok"] and sim.neighbors.coins == 1000, "the button for goods never takes coins")
+	check(sim.apply({"cmd": "gear", "action": "buy", "kind": "boots", "coins": true})["ok"] and sim.neighbors.coins == 1000 - 3 * sim.skills.coin_price("cloth"), "coins stand in for missing goods")
 
 func _guards() -> void:
 	var sim := make()
@@ -355,7 +356,9 @@ func _skills() -> void:
 	sim.inventory.transact({"planks": sim.inventory.stock_of("planks")}, {})
 	sim.neighbors.coins = 5000
 	var coins: int = sim.neighbors.coins
-	check(learn.call("t_pack")["ok"] and sim.neighbors.coins < coins, "coins pay for goods that are short")
+	check(not learn.call("t_pack")["ok"] and sim.neighbors.coins == coins, "with goods short the plain button learns nothing and takes no coins")
+	learn = func(id): return sim.apply({"cmd": "skills", "action": "learn", "id": id, "coins": true})
+	check(learn.call("t_pack")["ok"] and sim.neighbors.coins < coins, "the coin button pays for goods that are short")
 	check(learn.call("f_arm")["ok"] and learn.call("f_loot")["ok"], "nothing is closed off by another choice")
 
 func _records() -> void:

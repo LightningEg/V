@@ -230,7 +230,9 @@ func _repair_all(sim) -> void:
 	if plan["all"] == 0:
 		return
 	var many: int = plan["ids"].size()
-	if many == 0:
+	var bought: Dictionary = sim.gear.repair_plan(true) if many < plan["all"] else plan
+	var by_coins: bool = bought["ids"].size() > many
+	if many == 0 and not by_coins:
 		var short := Kit.amount(page, Kit.texture("wrench"), "%d worn, no goods to repair" % plan["all"], Kit.WARN, 16, 24)
 		short.name = "RepairShort"
 		return
@@ -241,9 +243,15 @@ func _repair_all(sim) -> void:
 	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for good in plan["cost"]:
 		Kit.good_amount(line, good, str(int(plan["cost"][good])))
-	if int(plan["coins"]) > 0:
-		Kit.coins(line, str(int(plan["coins"])))
-	Kit.button(row, "Repair all" if many == plan["all"] else "Repair %d of %d" % [many, plan["all"]], func(): command.emit({"cmd": "gear", "action": "repair_all"}), true, Kit.texture("wrench"), 160).name = "RepairAll"
+	if many == 0:
+		row.hide()
+	else:
+		Kit.button(row, "Repair all" if many == plan["all"] else "Repair %d of %d" % [many, plan["all"]], func(): command.emit({"cmd": "gear", "action": "repair_all"}), true, Kit.texture("wrench"), 160).name = "RepairAll"
+	if by_coins: # the rest, or as much of it as the coins pay for
+		var second := Kit.row(page, 8)
+		var all: bool = bought["ids"].size() == plan["all"]
+		Kit.label(second, "Repair all, missing goods for coins" if all else "Repair %d of %d, missing goods for coins" % [bought["ids"].size(), plan["all"]], 15, Kit.QUIET, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Kit.coin_button(second, int(bought["coins"]), true, func(): command.emit({"cmd": "gear", "action": "repair_all", "coins": true}), 160)
 
 ## One of the three slots: picture, what is on, how worn it is.
 func _slot(parent: Control, sim, id: String) -> void:
@@ -384,7 +392,8 @@ func _improve(parent: Control, sim, id: int) -> void:
 func _repair(parent: Control, sim, id: int, cost: Dictionary) -> void:
 	_price(parent, sim, cost, 0, "Repair", "Repair", "wrench", sim.gear.left(id) < 0.35, {"cmd": "gear", "action": "repair", "id": id})
 
-## What it costs, and the button. A short good is written have/need; the coins that would pay for it stand beside.
+## What it costs, the button that takes goods, and with goods short a second one that pays those in coins. A short good
+## is written have/need. A fee in coins that is always asked stands with the goods.
 func _price(parent: Control, sim, cost: Dictionary, coins: int, caption: String, id: String, icon: String, main: bool, cmd: Dictionary) -> Button:
 	var asked: Dictionary = sim.gear.price(cost, coins)
 	var row := Kit.row(parent, 8)
@@ -395,13 +404,15 @@ func _price(parent: Control, sim, cost: Dictionary, coins: int, caption: String,
 		var have: int = sim.inventory.available(good)
 		var need := int(cost[good])
 		Kit.good_amount(line, good, str(need) if have >= need else "%d/%d" % [have, need], Kit.TEXT if have >= need else Kit.WARN)
-	if int(asked["coins"]) > 0:
-		if int(asked["coins"]) > coins:
-			Kit.label(line, "+" if coins > 0 else "or", 15, Kit.QUIET)
-		Kit.coins(line, str(int(asked["coins"])), Kit.COIN if asked["ok"] else Kit.WARN)
-	var b := Kit.button(row, caption, func(): command.emit(cmd), main and bool(asked["ok"]), Kit.texture(icon) if icon != "" else null, 128)
+	if coins > 0:
+		Kit.coins(line, str(coins), Kit.COIN if coins <= int(sim.neighbors.coins) else Kit.WARN)
+	var b := Kit.button(row, caption, func(): command.emit(cmd), main and bool(asked["own"]), Kit.texture(icon) if icon != "" else null, 112)
 	b.name = id
-	b.disabled = not asked["ok"]
+	b.disabled = not asked["own"]
+	if int(asked["missing"]) > 0:
+		var paid := cmd.duplicate()
+		paid["coins"] = true
+		Kit.coin_button(row, int(asked["coins"]), bool(asked["ok"]), func(): command.emit(paid))
 	return b
 
 # --- guards ---------------------------------------------------------------------------------------
@@ -572,6 +583,9 @@ func _hire(sim, kind: String) -> void:
 	var problem: String = sim.guards.hire_problem(kind)
 	b.disabled = problem != ""
 	b.tooltip_text = problem
+	var by_coins := b.get_parent().get_node_or_null("BuyCoins") as Button
+	if by_coins != null:
+		by_coins.disabled = sim.guards.hire_problem(kind, true) != ""
 
 # --- the hero as they look now ----------------------------------------------------------------------
 func _dress_doll(sim) -> void:

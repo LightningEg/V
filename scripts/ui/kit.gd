@@ -300,6 +300,16 @@ static func button(parent: Node, caption: String, action: Callable, main: bool =
 	parent.add_child(b)
 	return b
 
+## The second way to pay (owner, 2026-12-26: "split it into normal button and buy for coins"): always in the colour of
+## coins and with their number. The button beside it never takes any.
+static func coin_button(parent: Node, coins: int, enough: bool, action: Callable, width: int = 132) -> Button:
+	var b := button(parent, "Buy for %d" % coins, action, false, texture("coins"), width)
+	painted(b, Color("#fff0c4"), Color("#d6a326"), COIN)
+	b.name = "BuyCoins"
+	b.disabled = not enough
+	b.tooltip_text = "Uses the goods you have and pays the missing ones in coins"
+	return b
+
 ## A flat choice: picture left, name and what it does beside it.
 static func choice(parent: Control, art: Texture2D, title: String, text: String, picked: bool, action: Callable) -> Button:
 	var b := tile(parent, art, title, picked, action)

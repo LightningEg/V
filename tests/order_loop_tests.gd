@@ -131,7 +131,7 @@ func _play(world: World) -> void:
 	check(sim.lines(shop.id).size() == 1, "Furniture is still locked")
 	for perk in TEACH["make"]:
 		var waited := days(world, 20, func(): return sim.skills.problem(perk) == "")
-		var done: Dictionary = world.world_skills.skills_command({"cmd": "skills", "action": "learn", "id": perk})
+		var done: Dictionary = world.world_skills.skills_command({"cmd": "skills", "action": "learn", "id": perk, "coins": true})
 		check(done["ok"], "%s learned after %d days (%s)" % [perk, waited, done["reason"]])
 
 	# 5. A level 3 Sawmill makes Furniture beside its planks.

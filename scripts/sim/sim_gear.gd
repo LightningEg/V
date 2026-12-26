@@ -87,14 +87,14 @@ func improve_problem(id: int) -> String:
 	var need := str(cfg["marks"][mark_of(id) - 1].get("rank", sim.masters.cfg["from"]))
 	return "" if sim.masters.rank("workshop") >= Content.tier_rank(need) else "First: %s as Master of the Workshop." % need.capitalize().trim_suffix("s")
 
-func improve(id: int) -> Dictionary:
+func improve(id: int, buy_missing: bool = false) -> Dictionary:
 	var why := improve_problem(id)
 	if why != "":
 		return {"ok": false, "reason": why}
 	if sim.guards.with_gun(id) != null and sim.guards.with_gun(id).stay != "":
 		return {"ok": false, "reason": "Their gun is their own."}
-	if not pay(improve_cost(id)):
-		return {"ok": false, "reason": "Not enough goods or coins."}
+	if not pay(improve_cost(id), 0, buy_missing):
+		return {"ok": false, "reason": not_enough(buy_missing)}
 	items[id]["mark"] = mark_of(id) + 1
 	items[id]["wear"] = 0
 	return {"ok": true, "reason": "%s ready." % name_of(id)}
@@ -166,17 +166,26 @@ func wearer(id: int) -> String:
 	return ""
 
 # --- commands ---------------------------------------------------------------------------------------
-## Goods to pay and coins for what is short: {goods, coins, ok}.
+## Goods to pay and coins for what is short: {goods, coins, missing, ok, own}. `coins` is a fee that is always paid in
+## coins, `missing` the coins for short goods. ok: payable with coins for those; own: payable without.
 func price(cost: Dictionary, coins: int = 0) -> Dictionary:
 	var p: Dictionary = sim.skills.price(cost)
+	p["missing"] = int(p["coins"])
 	p["coins"] += coins
 	p["ok"] = int(p["coins"]) <= int(sim.neighbors.coins)
+	p["own"] = p["ok"] and int(p["missing"]) == 0
 	return p
 
-func pay(cost: Dictionary, coins: int = 0) -> bool:
-	return sim.skills.pay(price(cost, coins))
+## Owner, 2026-12-26: "it is hard to know if i am using materials or coins". Coins only stand in for goods when that was
+## asked for (`buy`): every price has a button for goods and another one for coins.
+func pay(cost: Dictionary, coins: int = 0, buy_missing: bool = false) -> bool:
+	var asked := price(cost, coins)
+	return (buy_missing or bool(asked["own"])) and sim.skills.pay(asked)
 
-func buy(kind: String) -> Dictionary:
+static func not_enough(buy_missing: bool) -> String:
+	return "Not enough coins." if buy_missing else "Not enough goods."
+
+func buy(kind: String, buy_missing: bool = false) -> Dictionary:
 	var r := rule(kind)
 	if r.is_empty():
 		return {"ok": false, "reason": "Unknown item."}
@@ -186,8 +195,8 @@ func buy(kind: String) -> Dictionary:
 		return {"ok": false, "reason": "First: a Master of the %s." % str(r["master"]).capitalize()}
 	if items.size() >= MOST:
 		return {"ok": false, "reason": "No room for more items."}
-	if not pay(r["cost"]):
-		return {"ok": false, "reason": "Not enough goods or coins."}
+	if not pay(r["cost"], 0, buy_missing):
+		return {"ok": false, "reason": not_enough(buy_missing)}
 	var id := add(kind)
 	var slot := slot_of(cfg, kind)
 	if int(worn[slot]) == 0:
@@ -205,15 +214,15 @@ func repair_cost(id: int) -> Dictionary:
 			out[good] = n
 	return out
 
-func repair(id: int) -> Dictionary:
+func repair(id: int, buy_missing: bool = false) -> Dictionary:
 	if not items.has(id):
 		return {"ok": false, "reason": "No such item."}
 	if sim.guards.with_gun(id) != null and sim.guards.with_gun(id).stay != "":
 		return {"ok": false, "reason": "Their gun is their own."}
 	if int(items[id]["wear"]) == 0:
 		return {"ok": false, "reason": "It is as good as new."}
-	if not pay(repair_cost(id)):
-		return {"ok": false, "reason": "Not enough goods or coins."}
+	if not pay(repair_cost(id), 0, buy_missing):
+		return {"ok": false, "reason": not_enough(buy_missing)}
 	items[id]["wear"] = 0
 	return {"ok": true, "reason": "%s repaired." % name_of(id)}
 
@@ -233,7 +242,7 @@ func damaged() -> Array:
 	return out
 
 ## What can be paid of that: {ids, cost, coins, all}. Something too dear is passed over, the next may still be paid.
-func repair_plan() -> Dictionary:
+func repair_plan(buy_missing: bool = false) -> Dictionary:
 	var ids: Array = []
 	var cost := {}
 	var coins := 0
@@ -244,18 +253,18 @@ func repair_plan() -> Dictionary:
 		for good in one:
 			with[good] = int(with.get(good, 0)) + int(one[good])
 		var asked := price(with)
-		if asked["ok"]:
+		if asked["ok" if buy_missing else "own"]:
 			ids.append(id)
 			cost = with
 			coins = int(asked["coins"])
 	return {"ids": ids, "cost": cost, "coins": coins, "all": want.size()}
 
-func repair_all() -> Dictionary:
-	var plan := repair_plan()
+func repair_all(buy_missing: bool = false) -> Dictionary:
+	var plan := repair_plan(buy_missing)
 	if plan["all"] == 0:
 		return {"ok": false, "reason": "Everything is as good as new."}
-	if plan["ids"].is_empty() or not pay(plan["cost"]):
-		return {"ok": false, "reason": "Not enough goods or coins."}
+	if plan["ids"].is_empty() or not pay(plan["cost"], 0, buy_missing):
+		return {"ok": false, "reason": not_enough(buy_missing)}
 	for id in plan["ids"]:
 		items[id]["wear"] = 0
 	var rest: int = plan["all"] - plan["ids"].size()

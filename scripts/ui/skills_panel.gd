@@ -524,13 +524,13 @@ static func _on_line(points: PackedVector2Array, along: float) -> Vector2:
 	return points[i].lerp(points[i + 1], f - i)
 
 # --- the card ------------------------------------------------------------------------------------
-## The one button of a perk: [text, can be tapped]. Every `block` of view() has its words here.
+## The button of a perk that takes goods, never coins: [text, can be tapped]. Every `block` of view() has its words here.
 static func button_text(p: Dictionary) -> Array:
 	if p["done"]:
 		return ["You know this", false]
 	match str(p["block"]):
 		"", "goods":
-			return ["Learn" if int(p["level"]) == 0 else "Level %d" % (int(p["level"]) + 1), p["block"] == ""]
+			return ["Learn" if int(p["level"]) == 0 else "Level %d" % (int(p["level"]) + 1), p["block"] == "" and int(p["coins"]) == 0]
 	return [p["words"] if p["words"] != "" else "Locked", false] # "First: Steel", "You chose Big works"
 
 func _build_card() -> void:
@@ -571,14 +571,16 @@ func _build_card() -> void:
 	var main := Kit.button(buttons, say[0], func(): _act(p), not p["done"])
 	main.name = "Act"
 	main.disabled = not say[1]
+	if int(p["coins"]) > 0 and not p["short"] and str(p["block"]) in ["", "goods"]:
+		Kit.coin_button(buttons, int(p["coins"]), p["block"] == "", func(): _act(p, true), 170)
 	if main.disabled:
 		main.add_theme_stylebox_override("disabled", Kit.skin(Kit.WELL, Kit.LIP, 14, 2))
 		main.add_theme_color_override("font_disabled_color", Kit.QUIET)
 	if _world != null and _world.has_method("text_scale"):
 		preload("res://scripts/ui/touch_sizes.gd").apply(card, _world.text_scale())
 
-func _act(p: Dictionary) -> void:
-	command.emit({"cmd": "skills", "action": "learn", "id": p["id"]})
+func _act(p: Dictionary, coins: bool = false) -> void:
+	command.emit({"cmd": "skills", "action": "learn", "id": p["id"], "coins": coins})
 	_key = ""
 	_redraw()
 
@@ -629,8 +631,8 @@ static func written(form: String, value: float) -> String:
 			return "1 of %s" % plain if value > 0.0 else "0"
 	return plain
 
-## What it costs; have / need for what is short. A short good can be tapped: it opens the stock on it. The coin chip
-## says what coins would pay for all that is short, or how much of a price they may pay when too much is missing. The
+## What it costs; have / need for what is short. A short good can be tapped: it opens the stock on it. The coin
+## chip says how much of a price coins may pay when too much is missing; else the coin button has their number. The
 ## bar under it is the whole price: your goods, then what coins stand in for; it must be full.
 func _price(p: Dictionary, color: Color) -> void:
 	var line := Kit.flow(card, 10)
@@ -652,8 +654,6 @@ func _price(p: Dictionary, color: Color) -> void:
 		b.add_theme_stylebox_override("normal", Kit.key(Color("#fff0e2"), Color("#e5a878"), 13, 6))
 	if p["short"]:
 		_chip(line, Kit.texture("coins"), "max %d%%" % roundi(float(p["coin_share"]) * 100.0), Kit.QUIET, Color(Kit.COIN, 0.5))
-	elif int(p["coins"]) > 0:
-		_chip(line, Kit.texture("coins"), str(int(p["coins"])), Kit.COIN if int(p["coins"]) <= int(_view["coins"]) else Kit.WARN, Kit.COIN)
 
 	var bar := Control.new()
 	bar.name = "PriceBar"

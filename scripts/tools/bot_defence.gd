@@ -67,7 +67,7 @@ func _spend(sim) -> void:
 		return
 	for id in sim.gear.items:
 		if float(sim.gear.left(id)) < 0.35:
-			_send(sim, {"cmd": "gear", "action": "repair", "id": id})
+			_send(sim, {"cmd": "gear", "action": "repair", "id": id, "coins": true})
 	# Homes first: a town that cannot grow cannot defend itself either.
 	var towers: int = town.planned_count("guard_tower")
 	if town.building_count("house") < 2 and minutes < 13.0 and (towers > 0 or minutes < 8.0):
@@ -86,7 +86,7 @@ func _spend(sim) -> void:
 			_send(sim, {"cmd": "road", "id": road["id"], "guards": int(road["guards"]) + 1})
 	if sim.guards.own().size() < int(minutes / MINUTES_PER_GUARD):
 		for kind in ["tank", "shooter"] if sim.guards.own().size() % 2 == 0 else ["shooter", "tank"]:
-			if _send(sim, {"cmd": "guards", "action": "hire", "kind": kind}):
+			if _send(sim, {"cmd": "guards", "action": "hire", "kind": kind, "coins": true}):
 				break
 
 func _place(sim, kind: String, near: Vector3) -> void:

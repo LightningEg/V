@@ -18,6 +18,7 @@ func _run() -> void:
 	_sites_first()
 	_prices()
 	_scrap()
+	_two_ways()
 	_repair_all()
 	_arm()
 	await _old_save()
@@ -145,6 +146,36 @@ func new_piles(sim) -> int:
 	sim.clock.ticks = 0
 	sim.fields._new_scrap(sim.settlement)
 	return sim.fields.live_count("scrap", true)
+
+## Owner, 2026-12-26: "it is hard to know if i am using materials or coins". Two buttons, two ways to pay.
+func _two_ways() -> void:
+	var sim := quiet()
+	var gear = sim.gear
+	sim.neighbors.coins = 1000
+	for good in ["cloth", "scrap", "metal", "planks"]:
+		sim.inventory._take(good, 9999)
+	var boots: Dictionary = gear.rule("boots")["cost"]
+	var all: int = gear.price(boots)["missing"]
+	check(all > 0 and gear.price(boots)["ok"] and not gear.price(boots)["own"], "with no goods boots can only be had for coins (%d)" % all)
+	check(not sim.apply({"cmd": "gear", "action": "buy", "kind": "boots"})["ok"] and sim.neighbors.coins == 1000, "the plain button takes no coins, ever")
+	check(sim.apply({"cmd": "gear", "action": "buy", "kind": "boots", "coins": true})["ok"] and sim.neighbors.coins == 1000 - all, "the coin button takes what it says")
+	for good in boots:
+		sim.inventory.receive_worker(good, int(boots[good]) + int(sim.inventory.reserves.get(good, 0)))
+	var coins: int = sim.neighbors.coins
+	check(gear.price(boots)["own"] and sim.apply({"cmd": "gear", "action": "buy", "kind": "boots"})["ok"] and sim.neighbors.coins == coins, "with the goods there the plain button does it, for no coins")
+	for good in ["cloth", "scrap", "metal", "planks"]:
+		sim.inventory._take(good, 9999)
+	for id in gear.items:
+		gear.items[id]["wear"] = int(gear.most_wear(id) * 0.8)
+	check(gear.repair_plan()["ids"].is_empty() and gear.repair_plan(true)["ids"].size() == gear.items.size(), "repair all: nothing for goods, everything for coins")
+	check(not sim.apply({"cmd": "gear", "action": "repair_all"})["ok"] and sim.neighbors.coins == coins, "and the plain button leaves the coins alone")
+	var due: int = gear.repair_plan(true)["coins"]
+	check(sim.apply({"cmd": "gear", "action": "repair_all", "coins": true})["ok"] and sim.neighbors.coins == coins - due and gear.damaged().is_empty(), "for %d coins all is repaired" % due)
+	# What is always kept has to be gathered: more Gatherers when jobs are balanced.
+	var Commands = load("res://scripts/sim/sim_commands.gd")
+	var before: int = Commands.gatherers_needed(sim, true)
+	safe(sim, "scrap", {"amount": 200})
+	check(Commands.gatherers_needed(sim, true) > before, "keeping 200 scrap calls for more Gatherers (%d, then %d)" % [before, Commands.gatherers_needed(sim, true)])
 
 func _repair_all() -> void:
 	var sim := quiet()

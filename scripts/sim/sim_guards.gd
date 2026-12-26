@@ -99,7 +99,7 @@ func hire_goods(kind: String) -> Dictionary:
 func hire_coins(kind: String) -> int:
 	return ceili(float(rule(kind).get("coins", 0)) * sim.land.guard_share(sim.settlement))
 
-func hire_problem(kind: String) -> String:
+func hire_problem(kind: String, buy_missing: bool = false) -> String:
 	var r := rule(kind)
 	if r.is_empty():
 		return "Unknown guard."
@@ -109,14 +109,15 @@ func hire_problem(kind: String) -> String:
 		return "No more than %d guards." % int(cfg["guard_cap"])
 	if sim.gear.items.size() >= sim.gear.MOST:
 		return "No room for more items."
-	if not sim.gear.price(hire_goods(kind), hire_coins(kind))["ok"]:
-		return "Not enough goods or coins."
+	var asked: Dictionary = sim.gear.price(hire_goods(kind), hire_coins(kind))
+	if not asked["ok" if buy_missing else "own"]:
+		return "Not enough goods." if int(asked["missing"]) > 0 and not buy_missing else "Not enough coins."
 	return ""
 
-func hire(kind: String) -> Dictionary:
-	var reason := hire_problem(kind)
-	if reason == "" and not sim.gear.pay(hire_goods(kind), hire_coins(kind)):
-		reason = "Not enough goods or coins."
+func hire(kind: String, buy_missing: bool = false) -> Dictionary:
+	var reason := hire_problem(kind, buy_missing)
+	if reason == "" and not sim.gear.pay(hire_goods(kind), hire_coins(kind), buy_missing):
+		reason = sim.gear.not_enough(buy_missing)
 	if reason != "":
 		return {"ok": false, "reason": reason}
 	first_done = first_done or rule(kind).has("first_cost")

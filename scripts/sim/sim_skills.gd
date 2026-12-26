@@ -322,13 +322,17 @@ func progress(branch: String) -> float:
 			got += mini(level(id), maxi(1, last_level(id)))
 	return float(got) / maxi(1, all)
 
-func learn(id: String) -> Dictionary:
+## `buy_missing`: coins may stand in for short goods (the coin button). Without it only goods are taken.
+func learn(id: String, buy_missing: bool = false) -> Dictionary:
 	if not _defs.has(id):
 		return {"ok": false, "reason": "Unknown skill."}
 	if finished(id):
 		return {"ok": false, "reason": "You know this."}
 	var block := problem(id)
-	if block != "" or not pay(price_of(id)):
+	var asked := price_of(id)
+	if block == "" and not buy_missing and int(asked["coins"]) > 0:
+		block = "goods"
+	if block != "" or not pay(asked):
 		return {"ok": false, "reason": _words(id, block if block != "" else "goods") + "."}
 	perks[id] = level(id) + 1
 	_apply()
