@@ -3,6 +3,7 @@
   "kind": "warden",
   "name": "The Warden",
   "aggro": 7.0,
+  "follows": 4.0,
   "forgets": 6.0,
   "shell": {"lets": 0.2, "blows": 3, "gap": 0.5, "open": 12.0, "heals": 15.0},
   "guns": {"rifle": {"shots": 2, "hurt": 1.6}, "shotgun": {"shots": 1, "hurt": 3.0}},

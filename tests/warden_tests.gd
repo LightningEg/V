@@ -9,12 +9,17 @@ func _run() -> void:
 	_shell()
 	_guns()
 	_whole_again()
+	_lets_go()
+	_holds_on()
 	_holes()
 	_squads_there()
 	_goes_down()
 	_saved()
 	print("The Warden: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
+
+func aims_at(u) -> String:
+	return str(u.focus.get("type", ""))
 
 func pass_nest(sim) -> Dictionary:
 	return sim.nests.nest_at(sim.land.pass_at())
@@ -88,6 +93,87 @@ func _whole_again() -> void:
 	sim.hero.teleport(Vector3(0, 0.8, 0))
 	steps(sim, 9.0)
 	check(sim.warden.boss.hp == sim.warden.boss.max_hp and sim.warden.cracks == 0 and sim.warden.brood().is_empty(), "whoever leaves finds it whole again")
+
+## "The warden gets aggroed then drops awkwardly" (owner, 2026-12-24): who leaves sees it walk back, not freeze.
+func _lets_go() -> void:
+	var sim := town_of([])
+	at_the_pass(sim)
+	sim.gear.worn["weapon"] = 0
+	var nest := pass_nest(sim)
+	var boss = sim.warden.boss
+	var c: Vector3 = nest["center"]
+	steps(sim, 6.0)
+	boss.position = c + Vector3(0, 0, -9.0) # as after a charge
+	boss.state = "recover"
+	boss.remaining = 2.6
+	sim.warden.cracks = 2
+	boss.hp = 3000
+	sim.hero.teleport(c + Vector3(0, 0.8, -20.0))
+	var stood := 0
+	var most := 0
+	var jump := 0.0
+	var vanished := 0
+	for i in 200:
+		var was: Vector3 = boss.position
+		var brood: Array = sim.warden.brood()
+		steps(sim, 0.1)
+		jump = maxf(jump, was.distance_to(boss.position))
+		stood = stood + 1 if was.distance_to(boss.position) < 0.01 and boss.position.distance_to(boss.home) > 0.4 and not boss.busy() else 0
+		most = maxi(most, stood)
+		for e in brood:
+			if not sim.warden.brood().has(e) and e.is_alive() and e.position.distance_to(e.home) > 0.5:
+				vanished += 1
+	check(boss.position.distance_to(boss.home) < 0.4 and not boss.active and boss.state == "idle", "whoever leaves sees it go home and rest (%.1f m off)" % boss.position.distance_to(boss.home))
+	check(most <= 5 and jump < 1.2, "it walks all the way: no standing still (%.1f s), no jump (%.2f m)" % [most * 0.1, jump])
+	check(vanished == 0 and sim.warden.brood().is_empty(), "the others go back into their holes, nobody vanishes on the way (%d)" % vanished)
+	check(boss.hp == boss.max_hp and sim.warden.cracks == 0, "and it is whole again")
+
+func _holds_on() -> void:
+	# Always out of reach of its blows, but in the pass: it does not lose interest.
+	var sim := town_of([])
+	at_the_pass(sim)
+	sim.gear.worn["weapon"] = 0
+	var nest := pass_nest(sim)
+	var boss = sim.warden.boss
+	var c: Vector3 = nest["center"]
+	steps(sim, 0.5)
+	var lost := 0
+	for i in 200:
+		var off: Vector3 = sim.hero.position - boss.position
+		var p: Vector3 = boss.position + Vector3(off.x, 0, off.z).normalized().rotated(Vector3.UP, 0.06) * 9.5
+		var out := Vector3(p.x - c.x, 0, p.z - c.z).limit_length(14.0)
+		sim.hero.teleport(c + out + Vector3(0, 0.8, 0))
+		sim.hero.hp = 100
+		steps(sim, 0.1)
+		if not nest["engaged"] or aims_at(boss) != "hero":
+			lost += 1
+	check(lost == 0, "it never drops who keeps his distance in the pass (%d of 200 steps)" % lost)
+	# At its border it still fights whoever stands right before it.
+	sim = town_of([])
+	at_the_pass(sim)
+	sim.gear.worn["weapon"] = 0
+	nest = pass_nest(sim)
+	boss = sim.warden.boss
+	steps(sim, 0.5)
+	boss.hp = 3000
+	lost = 0
+	for i in 100:
+		sim.hero.teleport(nest["center"] + Vector3(0, 0.8, -14.0))
+		sim.hero.hp = 100
+		steps(sim, 0.1)
+		lost += 0 if nest["engaged"] else 1
+	check(lost == 0 and boss.hp < boss.max_hp, "nor one a few steps outside it (%d of 100 steps, %d health)" % [lost, boss.hp])
+	# Shot at from far away, it does not get whole behind the shooter's back.
+	boss.hp = 3000
+	for i in 100:
+		sim.hero.teleport(nest["center"] + Vector3(0, 0.8, -20.0))
+		if i % 10 == 0:
+			sim.combat.hit_enemy(boss, 100, sim.hero.position, 0.5, false, {"type": "hero"})
+		steps(sim, 0.1)
+	check(nest["engaged"] and boss.hp < boss.max_hp and aims_at(boss) == "hero", "nor who shoots it from far away (%d health)" % boss.hp)
+	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	steps(sim, 25.0)
+	check(not nest["engaged"] and not boss.active and boss.hp == boss.max_hp, "but it forgets them when they are gone")
 
 func _holes() -> void:
 	var sim := town_of([])

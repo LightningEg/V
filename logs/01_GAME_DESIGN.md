@@ -268,7 +268,8 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Stands in the pass** at the southern edge from the first minute, on the Map with four skulls, and never comes to the town. Nobody can own the pass.
 - **Its shell** lets a fifth of the damage through and heals it. Three heavy blows (hammer, shotgun, blasts, shots that go through shields) or six rifle shots of the hero break it for 12 seconds. The bar at the top shows the plates that are left, then the time.
 - **Two holes** let out Runners and Stompers until the hero, a Guard or a squad stands on them. Several squads may go to the pass; the first two take the holes.
-- **Whoever leaves** finds it whole again. Once beaten it stays beaten and the gate is open. No other reward.
+- **Whom it fights:** it wakes at 7 m from the middle of the pass and then stays with whoever is in the pass (the hero up to 15 m from the middle, Guards up to 11 m), however long they keep their distance, and with whoever shoots it from further away. It goes no further than about 11 m itself, a charge a little more.
+- **Whoever leaves** sees it walk back to its place, the others to their holes, and finds it whole again after six seconds. Once beaten it stays beaten and the gate is open. No other reward.
 
 ## The second city: Saltmarsh (2026-12-24, tested on the desktop, not on a phone)
 - **Founding:** once the Warden has fallen, walking into the pass opens a card with what is needed: three Pioneers and a cart of goods. They leave the valley for good.
