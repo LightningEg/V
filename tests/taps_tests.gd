@@ -334,14 +334,14 @@ func _held() -> void:
 		if world.settlement.sites.size() > sites:
 			world._run_command({"cmd": "strategy", "action": "cancel_site", "cell": cell})
 	check(not world.mobile.TouchScroll.touched and world.mobile.TouchScroll.second == null, "nothing is held any more")
-	# Refused twice: answered twice.
+	# No goods: it waits in line and says for what (owner, 2026-12-26); pressed again it says that it waits.
 	for good in ledger.KINDS:
 		ledger.transact({good: ledger.available(good)}, {})
 	world.selection = {"type": "building", "id": index}
 	for i in 2:
 		world.hud.toast.active = {}
 		world._card_action("upgrade")
-		check(str(world.hud.toast.active.get("text", "")).begins_with("Short: "), "refusal %d says what is short (%s)" % [i + 1, world.hud.toast.active.get("text", "")])
+		check(str(world.hud.toast.active.get("text", "")).begins_with(["Upgrade in line. Needs ", "The upgrade is waiting already."][i]), "press %d without goods is answered (%s)" % [i + 1, world.hud.toast.active.get("text", "")])
 
 func _upgrade_button() -> Button:
 	for b in world.selection_card.card.find_children("*", "Button", true, false):

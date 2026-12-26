@@ -54,6 +54,7 @@ static func push(sim, section: Vector2i) -> Array:
 	for m in moved:
 		new_place[m["from"]] = m["to"]
 	sim.combat.moved(new_place)
+	town.move_raises(new_place)
 	_reopen(sim, upgrades, new_place)
 	for plan in town.plans.duplicate():
 		for way in WAYS:
@@ -128,7 +129,7 @@ static func _reopen(sim, rows: Array, moved: Dictionary) -> void:
 			if at >= 0 and town.buildings[at]["kind"] != row["kind"]:
 				town.place_site(row["kind"], anchor, row["rotated"])
 			else:
-				town.place_upgrade_site(anchor)
+				town.upgrade_or_wait(anchor)
 			continue
 		var far: Vector2i = row["anchor"] + row["way"] * Settlement.SECTION
 		_clear(sim, town.footprint(row["kind"], far, row["rotated"]))

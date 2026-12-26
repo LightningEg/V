@@ -487,7 +487,7 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 		var line: bool = plan["kind"] in Settlement.LINE_KINDS
 		if line:
 			line_row.append(plan["id"])
-			if i + 1 < plans.size() and plans[i + 1]["kind"] in Settlement.LINE_KINDS:
+			if i + 1 < plans.size() and plans[i + 1]["kind"] in Settlement.LINE_KINDS and plans[i + 1].has("level_to") == plan.has("level_to"):
 				continue
 		var row := HBoxContainer.new()
 		plans_rows.add_child(row)
@@ -500,14 +500,14 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 		drag.custom_minimum_size = Vector2(52, 48)
 		drag.add_theme_font_size_override("font_size", 20)
 		drag.tooltip_text = "Drag to reorder"
-		drag.disabled = line_row.size() > 1
+		drag.disabled = line_row.size() > 1 or plan.has("level_to")
 		row.add_child(drag)
 		var thumb := "res://assets/ui/thumbs/%s.png" % plan["kind"]
 		if ResourceLoader.exists(thumb):
 			Kit.picture(row, Art.of(thumb), 40)
 		var words := Kit.column(row, 0)
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
-		Kit.label(words, str(settlement.spec(plan["kind"]).get("name", str(plan["kind"]).capitalize())) + (" ×%d" % line_row.size() if line_row.size() > 1 else ""), 16)
+		Kit.label(words, str(settlement.spec(plan["kind"]).get("name", str(plan["kind"]).capitalize())) + (" ×%d" % line_row.size() if line_row.size() > 1 else "") + (" · level %d" % int(plan["level_to"]) if plan.has("level_to") else ""), 16)
 		plan_labels[plan["id"]] = Kit.label(words, "", 15, Kit.QUIET, true)
 		var ids: Array = line_row.duplicate() if line else [plan["id"]]
 		line_row.clear()

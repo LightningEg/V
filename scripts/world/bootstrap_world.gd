@@ -1024,7 +1024,7 @@ func _update_gather(delta: float) -> void:
 
 ## Interaction text and node highlights derived from sim state (no state changes).
 func _refresh_gather_view() -> void:
-	_mark_work(HeroWork.work_target(sim) if not guided_return and not sim.combat_active else null)
+	_mark_work(HeroWork.nearest(sim) if not guided_return and not sim.combat_active else null)
 	var stall := sim.neighbors.at_post()
 	if not stall.is_empty() and not guided_return:
 		_highlight([])
@@ -1176,7 +1176,7 @@ func _mark_work(target) -> void:
 			bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_work_mark.add_child(bar)
 	_work_mark.visible = true
-	var plot: Rect2 = Recruit.seen_rects.get(target.anchor, target.footprint) if sim.stations.has(target.id) else target.footprint
+	var plot: Rect2 = Recruit.seen_rects.get(target.anchor, target.footprint) if sim.stations.has(target.id) else HeroWork.touched_rect(sim,target)
 	if plot == _work_mark_for:
 		return
 	_work_mark_for = plot
@@ -1582,7 +1582,7 @@ func _hud_sheets() -> void:
 	faction_panel.show_auto_jobs(sim.autostaff.enabled)
 	var people_open: bool = management_open and hud.management_tab=="faction"
 	faction_panel.refresh(faction,recruits,people_open,settlement,false,sim.job_board,sim.role_facts() if people_open else {},_housing_text() if people_open else "",sim.jobs_snapshot() if people_open else {})
-	strategy_panel.refresh(settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
+	strategy_panel.refresh(settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.waiting() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
 	var auto_open: bool=management_open and hud.management_tab=="auto"
 	if auto_open or _autonomy_panel!=null:
 		autonomy_panel.refresh(self,auto_open)
@@ -1971,7 +1971,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove", "mark_high", "mark_normal", "mark_low"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("line_") and not id.begins_with("limit:") and not id.begins_with("open_perk:")):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "upgrade_cancel", "limit_auto", "limit_none", "site_remove", "mark_high", "mark_normal", "mark_low"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("line_") and not id.begins_with("limit:") and not id.begins_with("open_perk:")):
 		return
 	if str(selection.get("type",""))=="nest":
 		return
@@ -2031,6 +2031,8 @@ func _card_action(id: String) -> void:
 			result=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":b["anchor"]})
 			if result["ok"]:
 				_rebuild_sites()
+		"upgrade_cancel":
+			result=_run_command({"cmd":"strategy","action":"cancel_plan","id":str(settlement.raise_waiting(settlement.building_at_anchor(b["anchor"])).get("id",""))})
 		"staff_up":
 			result=_run_command({"cmd":"jobs","action":"staff","target":sid,"delta":1})
 		"staff_down":
@@ -3111,6 +3113,11 @@ func _rebuild_sites() -> void:
 	_update_sites_view()
 
 func _add_plan_views() -> void:
+	for row in settlement.waiting(): # an upgrade in line: an hourglass over the building
+		if row.has("level_to"):
+			var b: Dictionary = settlement.buildings[settlement.building_at_anchor(row["anchor"])]
+			var over: Vector2 = (b["rect"] as Rect2).get_center()
+			_hourglass(site_root, Vector3(over.x, float(BUILDING_LOOK.get(row["kind"], BUILDING_LOOK["_default"])["height"]) + 0.9, over.y))
 	var plans := settlement.plans_snapshot()
 	if plans.is_empty():
 		return
@@ -3136,13 +3143,16 @@ func _add_plan_views() -> void:
 			height = maxf(height, model.height)
 		for mesh in group.find_children("*", "MeshInstance3D", true, false):
 			(mesh as MeshInstance3D).material_override = tint
-		var icon := Sprite3D.new()
-		icon.texture = preload("res://assets/look/icons/hourglass.svg")
-		icon.position = Vector3(center.x, height + 0.5, center.y)
-		icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		icon.pixel_size = 0.025
-		icon.no_depth_test = true
-		group.add_child(icon)
+		_hourglass(group, Vector3(center.x, height + 0.5, center.y))
+
+func _hourglass(parent: Node3D, at: Vector3) -> void:
+	var icon := Sprite3D.new()
+	icon.texture = preload("res://assets/look/icons/hourglass.svg")
+	icon.position = at
+	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	icon.pixel_size = 0.025
+	icon.no_depth_test = true
+	parent.add_child(icon)
 
 ## The level of the wall a planned gate or tower goes on, 0 without one.
 func _wall_below(anchor: Vector2i) -> int:
@@ -3256,7 +3266,7 @@ func _plan_first_work() -> void:
 	for folder in Pictures.FOLDERS:
 		_first_work.append(Pictures.read_ahead.bind(folder))
 	_first_work.append(func():
-		strategy_panel.refresh(settlement,"build",true,_actor_points(),settlement.plans_snapshot())
+		strategy_panel.refresh(settlement,"build",true,_actor_points(),settlement.waiting())
 		strategy_panel.refresh(settlement,"build",false,[]))
 	for row in [[gear_panel,sim],[skills_panel,self],[trips_panel,sim],[facts_panel,self]]:
 		if row[0]!=null:
@@ -3576,6 +3586,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.hero_work.reset()
 	sim.hero_order={}
 	sim.hero_picked={}
+	sim.hero_picked_at=""
 	sim.hero_site={}
 	sim.flow.samples.clear()
 	resource_view.forget()

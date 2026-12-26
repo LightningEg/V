@@ -104,8 +104,39 @@ static func depositable(sim) -> int:
 		units += maxi(0, int(held[kind]) - mini(int(sim.hero_fetch.get(kind, 0)), int(held[kind])))
 	return units
 
-## The nearest machine is the hero's only production target, including in overlapping work areas.
+## What the hero works on: the nearest machine or site. A machine whose next level can be built on right now is built
+## on first; with nothing to build there he operates it (owner, 2026-12-26).
 static func work_target(sim):
+	var near = nearest(sim)
+	var up = upgrade_here(sim, near)
+	return up if up != null and up.work_done < up.work_total and up.materials_allow_next_unit() else near
+
+## The upgrade this building takes part in. Machines of a kind rise together, so each of them will do (owner,
+## 2026-12-26: "i wish to be able to upgrade any machine i touch not the specific one i chose").
+static func upgrade_here(sim, near):
+	if near == null or not sim.stations.has(near.id):
+		return near if near != null and near.id.begins_with("upgrade_") else null
+	for id in sim.site_ids():
+		var site = sim.sites[id]
+		if id.begins_with("upgrade_") and (site.anchor == near.anchor or site.kind == near.kind and sim.settlement.level_together(site.kind)):
+			return site
+	return null
+
+## The building of a site he stands at: for a shared upgrade the nearest one of its kind.
+static func touched_rect(sim, site) -> Rect2:
+	var rect: Rect2 = site.footprint
+	if not site.id.begins_with("upgrade_") or not sim.settlement.level_together(site.kind):
+		return rect
+	var best := Layout.wall_distance(sim.hero.position, rect, site.point)
+	for b in sim.settlement.buildings:
+		if b["kind"] == site.kind:
+			var distance := Layout.wall_distance(sim.hero.position, b["rect"], b["access"])
+			if distance < best:
+				best = distance
+				rect = b["rect"]
+	return rect
+
+static func nearest(sim):
 	var closest = null
 	var best := INF
 	for id in sim.station_ids():
@@ -126,6 +157,18 @@ static func work_target(sim):
 		if distance < best:
 			closest = site
 			best = distance
+	# A shared upgrade of houses or stores: any of them. Machines are found above.
+	for id in sim.site_ids():
+		var site = sim.sites[id]
+		if not id.begins_with("upgrade_") or not sim.settlement.level_together(site.kind) or sim.settlement.spec(site.kind).has("station"):
+			continue
+		for b in sim.settlement.buildings:
+			if b["kind"] != site.kind or Layout.footprint_distance(sim.hero.position, b["rect"], b["access"], site.reach) == INF:
+				continue
+			var distance := Layout.wall_distance(sim.hero.position, b["rect"], b["access"])
+			if distance < best:
+				closest = site
+				best = distance
 	return closest
 
 static func nearby_station(sim):
@@ -221,6 +264,7 @@ static func take(sim, good: String, amount: int) -> Dictionary:
 			no["reason"] = "Bag full"
 			return no
 		sim.hero_picked[good] = int(sim.hero_picked.get(good, 0)) + got
+		sim.hero_picked_at = holder
 		return {"ok": true, "amount": got, "reason": "Took %d %s" % [got, good.replace("_", " ")]}
 	var loads: Array = []
 	for load in site_loads(sim, holder, good):
@@ -289,12 +333,12 @@ static func station_shortfall(sim) -> Dictionary:
 
 ## Goods in this store that are promised to a site and that nobody fetches yet, the nearest site first:
 ## [{site, good, qty}], as much as the bag holds. `only`: just this good.
-static func site_loads(sim, holder: String, only: String = "") -> Array:
+static func site_loads(sim, holder: String, only: String = "", site: String = "") -> Array:
 	var loads: Array = []
 	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
 	if not hands_out(holder) or sim.combat_active or room <= 0 or sim.sites.is_empty():
 		return loads
-	var ids: Array = sim.site_ids()
+	var ids: Array = sim.site_ids() if site == "" else [site]
 	var far := func(id) -> float: return Rules.planar_delta(sim.hero.position, sim.sites[id].point).length()
 	ids.sort_custom(func(a, b): return far.call(a) < far.call(b))
 	var left := {}
@@ -318,6 +362,113 @@ static func for_site(sim, id: String, good: String) -> int:
 	if sim.clock.ticks >= sim.hero_site_until or not sim.hero_site.has(id):
 		return 0
 	return mini(int(sim.hero_site[id].get(good, 0)), fetched_cargo(sim, good))
+
+static func for_sites(sim, good: String) -> int:
+	return sim.hero_site.keys().reduce(func(sum, id): return sum + (for_site(sim, id, good) if sim.sites.has(id) else 0), 0)
+
+## What each site, each thing in line and each kind of machine still misses, for the Take card (owner, 2026-12-26: "what
+## is missing for each build or a machine to work, so i can press take for smelter"):
+## [{key, kind, level, need: good -> units, can: good -> units to take here now}]. `level` 0: a new building; -1: input.
+static func wants(sim, holder: String) -> Array:
+	var rows: Array = []
+	if not hands_out(holder):
+		return rows
+	var inv = sim.inventory
+	for item in sim.settlement.sites:
+		var id: String = item["id"]
+		if not sim.sites.has(id):
+			continue
+		var row := {"key": "site:" + id, "kind": item["kind"], "level": int(item["level_to"]) if item.get("upgrade", false) and int(item["level_to"]) > 1 else 0, "need": {}, "can": {}}
+		for good in sim.sites[id].needs:
+			var gap: int = sim.site_gap(id, good)
+			var open: int = sim.job_board.site_open(id, good)
+			if gap + open > 0: # the rest is on its way
+				row["need"][good] = gap + open
+				row["can"][good] = open + mini(gap, inv.available(good))
+		if not row["need"].is_empty():
+			rows.append(row)
+	for plan in sim.settlement.waiting():
+		if not plan.has("level_to") and plan["kind"] in sim.settlement.LINE_KINDS:
+			continue # a long wall would fill the card; its open pieces are above
+		if plan.has("level_to") and sim.settlement.raise_busy(plan):
+			continue # comes after what is being built there
+		var row := {"key": "wait:" + str(plan["id"]), "kind": plan["kind"], "level": int(plan.get("level_to", 0)), "need": sim.settlement.waiting_price(plan), "can": {}}
+		for good in row["need"]:
+			row["can"][good] = mini(int(row["need"][good]), inv.available(good))
+		rows.append(row)
+	rows.append_array(_machine_wants(sim))
+	return rows
+
+static func _machine_wants(sim) -> Array:
+	var kinds := {}
+	for sid in sim.station_ids():
+		var station = sim.stations[sid]
+		if station.paused or station.line_of != "" or sim.job_board.limit_reached(station):
+			continue
+		for good in station.recipe_in:
+			var room: int = station.input_room_for(good) - sim.job_board.in_transit_to(good, "station", sid)
+			if room > 0:
+				var row: Dictionary = kinds.get_or_add(station.kind, {"key": "make:" + station.kind, "kind": station.kind, "level": -1, "need": {}, "can": {}, "stands": false})
+				row["need"][good] = int(row["need"].get(good, 0)) + room
+				row["stands"] = row["stands"] or int(station.input.get(good, 0)) < int(station.recipe_in[good])
+	var carried := {}
+	var rows: Array = []
+	for row in kinds.values():
+		for good in row["need"].keys():
+			if not carried.has(good):
+				carried[good] = maxi(0, fetched_cargo(sim, good) - for_sites(sim, good) - for_orders(sim, good))
+			var has := mini(int(carried[good]), int(row["need"][good]))
+			carried[good] -= has
+			row["need"][good] -= has
+			if row["need"][good] <= 0:
+				row["need"].erase(good)
+			else: # what is kept safe is not for machines
+				row["can"][good] = clampi(sim.inventory.available(good) - sim.job_board.safe_of(good), 0, int(row["need"][good]))
+		if not row["need"].is_empty():
+			rows.append(row)
+	# Those that stand still for want of it first.
+	return rows.filter(func(r): return r["stands"]) + rows.filter(func(r): return not r["stands"])
+
+## Take what one row of wants() misses, as much as is here and fits the bag.
+static func take_for(sim, key: String) -> Dictionary:
+	var holder := storage_in_reach(sim)
+	if not hands_out(holder) or sim.combat_active:
+		return {"ok": false, "reason": "Stand at HQ, a Warehouse or a Drop point to take goods."}
+	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
+	if room <= 0:
+		return {"ok": false, "reason": "Bag full"}
+	var rows := wants(sim, holder).filter(func(r): return r["key"] == key)
+	if rows.is_empty() or rows[0]["can"].values().all(func(n): return int(n) <= 0):
+		return {"ok": false, "reason": "None here"}
+	var row: Dictionary = rows[0]
+	if key.begins_with("make:"):
+		return _take(sim, holder, _shared(row["can"], room), "for the " + str(sim.settlement.spec(row["kind"]).get("name", row["kind"])), "None here")
+	var id := key.trim_prefix("site:")
+	if key.begins_with("wait:"):
+		id = sim.start_short(key.trim_prefix("wait:"))
+		if id.is_empty():
+			return {"ok": false, "reason": sim.settlement.last_result}
+	for good in sim.sites[id].needs:
+		var gap: int = sim.site_gap(id, good)
+		if gap > 0:
+			sim.inventory.promise_more(id, good, gap)
+	return _take_for_sites(sim, holder, site_loads(sim, holder, "", id))
+
+## A small bag gets some of each good, so the machine can start.
+static func _shared(goods: Dictionary, room: int) -> Dictionary:
+	var total: int = goods.values().reduce(func(sum, n): return sum + int(n), 0)
+	if total <= room:
+		return goods
+	var out := {}
+	var left := room
+	for good in goods:
+		out[good] = int(goods[good]) * room / total
+		left -= int(out[good])
+	for good in goods:
+		var more := mini(left, int(goods[good]) - int(out[good]))
+		out[good] += more
+		left -= more
+	return out
 
 ## After loading: what a site was promised and nobody else has is what he was bringing it.
 static func resume_errand(sim) -> void:
@@ -451,13 +602,20 @@ static func _take(sim, holder: String, goods: Dictionary, purpose: String, nothi
 func serve_buildings(sim) -> void:
 	if sim.combat_active:
 		return
-	var target = work_target(sim)
+	var near = nearest(sim)
+	var up = upgrade_here(sim, near)
+	if up == null and is_stationary(sim) and sim.clock.ticks % 5 == 0 and sim.inventory.cargo_total() > 0:
+		_open_for_cargo(sim)
+		near = nearest(sim)
+		up = upgrade_here(sim, near)
+	# First the building work, then the machine.
+	var target = up if up != null else near
 	if target != null and sim.sites.has(target.id):
 		for good in target.needs:
 			# First what he fetched for this very site (its promise is settled), then what he has loose. If he was
 			# too long on the way the site was promised other goods: his are taken unless somebody brings those now.
 			var meant: int = mini(for_site(sim, target.id, good), target.missing(good))
-			var wanted := mini(free_cargo(sim, good), target.missing(good) - meant)
+			var wanted := mini(loose_cargo(sim, good), target.missing(good) - meant)
 			var late: int = mini(int(sim.hero_site.get(target.id, {}).get(good, 0)), fetched_cargo(sim, good)) - meant
 			var fetched := clampi(target.missing(good) - meant - wanted - sim.job_board.in_transit_to(good, "site", target.id), 0, maxi(0, late))
 			if meant + wanted + fetched > 0:
@@ -473,9 +631,11 @@ func serve_buildings(sim) -> void:
 					if sim.hero_fetch[good] <= 0:
 						sim.hero_fetch.erase(good)
 				sim.emit_event({"type": "site_fed", "id": target.id, "good": good, "amount": accepted})
-		return
+		if up == null:
+			return
+	target = near if near != null and sim.stations.has(near.id) else null
 	# Hand over household supplies at the building perimeter.
-	for hid in sim.housing.house_ids() if target == null else []:
+	for hid in sim.housing.house_ids() if target == null else []: # also while houses are being raised
 		var home: Dictionary = sim.housing.building_of(hid)
 		if Layout.footprint_distance(sim.hero.position, home["rect"], home["access"], 1.6) == INF:
 			continue
@@ -498,11 +658,29 @@ func serve_buildings(sim) -> void:
 	for line in sim.lines(station.id):
 		_serve(sim, line)
 
+## Free goods a site he stands at may have: not what he takes out of this very store just now.
+static func loose_cargo(sim, good: String) -> int:
+	var kept: int = int(sim.hero_picked.get(good, 0)) if sim.hero_picked_at != "" else 0
+	return maxi(0, free_cargo(sim, good) - kept)
+
+## He stands with goods at something that waits for them in line: it opens, so he can put them down.
+static func _open_for_cargo(sim) -> void:
+	for row in sim.settlement.waiting():
+		var needs: Dictionary = sim.settlement.waiting_price(row)
+		if not needs.keys().any(func(good): return int(needs[good]) > 0 and loose_cargo(sim, good) > 0):
+			continue
+		var places: Array = sim.settlement.plans.filter(func(p): return p["id"] == row["id"])
+		if row.has("level_to"):
+			places = sim.settlement.buildings.filter(func(b): return b["kind"] == row["kind"] and (b["anchor"] == row["anchor"] or sim.settlement.level_together(b["kind"])))
+		if places.any(func(b): return Layout.footprint_distance(sim.hero.position, b["rect"], b.get("access", Vector3.INF), REACH) < INF) and not sim.start_short(row["id"]).is_empty():
+			return
+const REACH := 1.6
+
 ## Put in what this line takes, take out what it made.
 static func _serve(sim, station) -> void:
 	var id: String = station.id
 	for good in station.recipe_in:
-		var carried: int = int(sim.inventory.cargo_snapshot().get(good, 0)) - for_orders(sim, good)
+		var carried: int = int(sim.inventory.cargo_snapshot().get(good, 0)) - for_orders(sim, good) - for_sites(sim, good)
 		var room: int = station.input_room_for(good) if not station.paused else 0
 		if carried > 0 and room > 0:
 			var accepted: int = station.accept_input(good, mini(carried, room))
@@ -536,6 +714,8 @@ static func _serve(sim, station) -> void:
 ## (outside a clearing fight) auto-gather on foot or at rest. Depositing is a tap (Deposit command).
 func tick(sim, delta: float) -> void:
 	_trim_picked(sim)
+	if sim.hero_picked_at != "" and storage_in_reach(sim) != sim.hero_picked_at:
+		sim.hero_picked_at = ""
 	recover(sim)
 	serve_buildings(sim)
 	update_gather(sim, delta)

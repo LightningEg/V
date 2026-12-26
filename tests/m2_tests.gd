@@ -213,7 +213,9 @@ func _run() -> void:
 	check(up.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": up_at})["ok"], "level 3 can be planned")
 	run(up, 8000)
 	check(up.settlement.building_level(up.settlement.building_at(up_at)) == 3 and station_at(up, "sawmill", up_at).spots == 3, "level 3 gives three operator spots")
-	check(not up.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": up_at})["ok"], "there is no level 4")
+	# Owner, 2026-12-26: an upgrade is never refused for want of goods, it waits in line.
+	check(up.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": up_at})["ok"] and up.settlement.sites.is_empty() and up.settlement.raises.size() == 1, "level 4 waits for its goods")
+	up.apply({"cmd": "strategy", "action": "cancel_plan", "id": up.settlement.raises[0]["id"], "cell": Vector2i.ZERO})
 
 	# --- Demolition refunds 50% of everything spent, all levels included, validated.
 	var spent := {}

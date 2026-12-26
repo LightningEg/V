@@ -288,10 +288,13 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = success
 			return
 		"upgrade_building":
-			success = settlement.place_upgrade_site(cell)
-			if success:
+			var outcome: String = settlement.upgrade_or_wait(cell)
+			success = not outcome.is_empty()
+			if outcome == "site_placed":
 				sim.sync_sites()
-				_event(result, "site_placed", {"id": settlement.sites.back()["id"]})
+				_event(result, outcome, {"id": settlement.sites.back()["id"]})
+			elif success:
+				_event(result, outcome)
 		"buy_blueprint":
 			success = settlement.buy_blueprint(id)
 			if success:
@@ -485,6 +488,10 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = picked["ok"]
 			result["reason"] = picked["reason"]
 			result["amount"] = picked["amount"]
+		"take_for":
+			var fetched: Dictionary = HeroWork.take_for(sim, str(c.get("id", "")))
+			result["ok"] = fetched["ok"]
+			result["reason"] = fetched["reason"]
 		"fetch_order":
 			var packed: Dictionary = HeroWork.fetch_for_orders(sim)
 			result["ok"] = packed["ok"]

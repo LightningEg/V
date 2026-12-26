@@ -42,7 +42,7 @@ static func states(town) -> Dictionary:
 	for one in list(town):
 		var lanes: Array = rows[one["name"]]
 		var row := _row(town, pieces, lanes.filter(func(lane): return lane["section"] == one["section"]), _depths(town, pieces, lanes, one["way"]), one["way"])
-		var rising: bool = row["stands"].any(func(b): return town.site_at(b["anchor"]) >= 0)
+		var rising: bool = row["stands"].any(func(b): return _rises(town, b["anchor"]))
 		out[one["id"]] = "" if not row["free"].is_empty() else ("waits" if not row["waits"].is_empty() or rising else "stands")
 	return out
 
@@ -89,7 +89,7 @@ static func view(sim, way: Vector2i, section: Vector2i = ALL) -> Dictionary:
 	for p in missing:
 		_add(price, town.price(p["kind"], p["anchor"]))
 	return {"way": way, "missing": missing, "stands": stands, "waits": waits, "line": line, "price": price, "raise": _raise(town, stands),
-		"rising": stands.filter(func(b): return b["kind"] in Settlement.LINE_KINDS and town.site_at(b["anchor"]) >= 0).size()}
+		"rising": stands.filter(func(b): return b["kind"] in Settlement.LINE_KINDS and _rises(town, b["anchor"])).size()}
 
 static func _row(town, pieces: Dictionary, lanes: Array, depth: Dictionary, way: Vector2i) -> Dictionary:
 	var free: Array = []
@@ -181,6 +181,10 @@ static func _gate_place(town, free: Array, pieces: Dictionary, way: Vector2i) ->
 			best = c
 	return best
 
+## Being built on, or in line for its next level.
+static func _rises(town, anchor: Vector2i) -> bool:
+	return town.site_at(anchor) >= 0 or town.raises.any(func(row): return row["anchor"] == anchor)
+
 ## The lowest pieces of the side and what one level more costs for all of them.
 static func _raise(town, stands: Array) -> Dictionary:
 	var lowest := 99
@@ -188,6 +192,8 @@ static func _raise(town, stands: Array) -> Dictionary:
 	var busy := {}
 	for site in town.sites:
 		busy[site["anchor"]] = true
+	for row in town.raises:
+		busy[row["anchor"]] = true
 	for item in stands:
 		var level := int(item.get("level", 1))
 		if not item["kind"] in Settlement.LINE_KINDS or level >= town.max_level(item["kind"]) or busy.has(item["anchor"]):
@@ -263,17 +269,15 @@ static func undo(sim, anchors: Array) -> bool:
 	town.last_result = ""
 	return true
 
-## One level more for as many of the lowest pieces as goods and free building places allow. Returns how many.
+## One level more for the lowest pieces: at once what goods and free building places allow, the rest stands in line.
+## Returns how many.
 static func raise(sim, way: Vector2i, section: Vector2i = ALL) -> int:
 	var town = sim.settlement
 	var started := 0
 	for anchor in view(sim, way, section)["raise"]["anchors"]:
-		if town.sites.size() >= Settlement.MAX_SAVED_SITES - KEEP_FREE or not town.place_upgrade_site(anchor):
-			break
-		started += 1
+		if town.sites.size() < Settlement.MAX_SAVED_SITES - KEEP_FREE and town.place_upgrade_site(anchor) or town.wait_raise(anchor):
+			started += 1
 	if started > 0:
 		sim.sync_sites()
 		town.last_result = ""
-	elif town.sites.size() >= Settlement.MAX_SAVED_SITES - KEEP_FREE:
-		town.last_result = "Too many building sites"
 	return started

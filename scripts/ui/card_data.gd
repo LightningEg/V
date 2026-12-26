@@ -56,11 +56,17 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		_on_wall(world, model, b)
 	if sim.stations.has(sid) or sim.housing.is_house(b):
 		model["ranks"] = ranks(str(b.get("priority", "normal")))
-	var next_level := level + 1
+	# An upgrade is never refused for want of goods: it stands in line (owner, 2026-12-26).
 	var together: bool = town.level_together(kind)
-	if together and next_level <= town.max_level(kind) and not town.raise_of(kind).is_empty():
-		model["lines"].append({"text": "Level %d is being built" % next_level, "id": "", "calm": true})
-	elif next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
+	var ahead: int = town.level_ahead(index)
+	var next_level := ahead + 1
+	var in_line: Dictionary = town.raise_waiting(index)
+	if ahead > level:
+		model["lines"].append({"text": "Level %d is being built" % ahead, "id": "", "calm": true})
+	if not in_line.is_empty():
+		model["lines"].append({"text": "Level %d is next. %s" % [next_level, town.plan_status(in_line)], "id": "", "calm": true})
+		model["buttons"].append({"id": "upgrade_cancel", "caption": "Cancel upgrade"})
+	elif next_level <= town.max_level(kind) and (ahead > level or town.site_at(b["anchor"]) < 0):
 		var cost: Dictionary = town.price(kind, b["anchor"], next_level)
 		for g in cost:
 			# Like on the Build page: a price that is short says how much of it is there.

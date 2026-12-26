@@ -211,11 +211,11 @@ static func _sites(sim, out: Array) -> void:
 			out.append({"key": ("site_build:" if builds else "site_carry:") + id, "text": ("Nobody is free to build the %s" if builds else "Nobody is free to bring goods to the %s") % name, "fix": "Everybody has another job (People)", "rank": 21 if builds else 22, "open": "faction", "point": site.point})
 
 static func _plans(sim, out: Array) -> void:
-	for plan in sim.settlement.plans:
+	for plan in sim.settlement.waiting():
 		var status: String = sim.settlement.plan_status(plan)
-		if status == "Funded":
+		if status == "Funded" or status.begins_with("After level"):
 			continue
-		var needs: Dictionary = sim.settlement.price(plan["kind"], plan["anchor"])
+		var needs: Dictionary = sim.settlement.waiting_price(plan)
 		var fix := "It starts by itself when this is ready"
 		var first := ""
 		for good in needs:
@@ -224,7 +224,7 @@ static func _plans(sim, out: Array) -> void:
 				if int(sim.inventory.stock_snapshot().get(good, 0)) <= 0:
 					fix = _fix_for(sim, first)
 				break
-		out.append({"key": "plan:" + str(plan["id"]), "text": "%s plan: %s" % [_bname(sim, str(plan["kind"])), status.left(1).to_lower() + status.substr(1)], "fix": fix, "rank": 30, "good": first, "open": "build"})
+		out.append({"key": "plan:" + str(plan["id"]), "text": "%s %s: %s" % [_bname(sim, str(plan["kind"])), "upgrade" if plan.has("level_to") else "plan", status.left(1).to_lower() + status.substr(1)], "fix": fix, "rank": 30, "good": first, "open": "build"})
 
 ## Nobody waits for what this machine makes: its limit is reached, or some is in store and nothing uses it now.
 static func _enough(sim, st, counts: Dictionary, saving: Dictionary, known: Dictionary) -> bool:

@@ -9,6 +9,8 @@ const MAX_SAVED_SITES := 16
 ## Pieces that are built as whole sides (sim_walls). So many of them at a time: the other places stay free.
 const LINE_KINDS := ["wall","gate"]
 const LINE_SITES := 10
+## Building places that walls being raised leave free.
+const LINE_LEAVES := 4
 ## What stands in the row of the wall, one cell each: beside it nobody keeps elbow room. A gate or a tower is also
 ## built on top of a standing wall (owner, 2026-12-23: "a gate, or a tower can be built on top of the wall. So
 ## basically like they combine together"): the wall stays below it and its strength counts ("base" = its level).
@@ -46,6 +48,9 @@ var buildings: Array[Dictionary]=[]
 var sites: Array[Dictionary]=[]
 ## Unfunded footprints in queue order. They do not participate in navigation.
 var plans: Array[Dictionary]=[]
+## Upgrades that wait for their goods, oldest first: {id, kind, anchor} (owner, 2026-12-26: "I can press on upgrade and
+## it wait for queue. If the game cannot find material it goes for the next building").
+var raises: Array[Dictionary]=[]
 var plan_problems := {}
 var reserved := {}
 var occupied := {}
@@ -310,7 +315,8 @@ func claim_gates_clear(section: Vector2i, assigned: bool) -> bool:
 	return not owned.has(section) and Valley.valid_section(section) and _claim_gate_problems(section,assigned).is_empty()
 
 ## What the town is saving up for (good -> units to spend): the pending claim's cost plus the cost
-## of the first waiting plan. The job board keeps this, plus the reserve, free of other uses.
+## of the first waiting plan, and of every good at least as much as any one thing in line costs (so none of them
+## waits only because it is not the first). The job board keeps this, plus the reserve, free of other uses.
 ## "Houses first": the claim's cost only counts once every built house is supplied (houses_stocked).
 func pending_need(assigned: bool, can_pay: Callable = Callable(), houses_stocked: bool = true) -> Dictionary:
 	var need:={}
@@ -320,6 +326,10 @@ func pending_need(assigned: bool, can_pay: Callable = Callable(), houses_stocked
 		var head:=price(str(plans[0]["kind"]),plans[0]["anchor"])
 		for kind in head:
 			need[kind]=int(need.get(kind,0))+int(head[kind])
+	for row in waiting():
+		var one:=waiting_price(row)
+		for kind in one:
+			need[kind]=maxi(int(need.get(kind,0)),int(one[kind]))
 	return need
 
 func footprint(kind: String, anchor: Vector2i, rotated: bool) -> Array[Vector2i]:
@@ -1301,7 +1311,7 @@ func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> b
 	if fallen.get(anchor,kind)!=kind:
 		fallen.erase(anchor)
 	var needs:=price(kind,anchor)
-	if not ledger.reserve_for_site(id,needs):
+	if not _set_aside(id,needs):
 		last_result=short_words(needs)
 		return false
 	var item: Dictionary={"price":needs,"id":id,"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal"}
@@ -1317,7 +1327,7 @@ func _start_on_wall(kind: String,anchor: Vector2i) -> bool:
 	if not _site_slot_free():
 		return false
 	var id:=upgrade_site_id(kind,anchor,1)
-	if not ledger.reserve_for_site(id,price(kind,anchor)):
+	if not _set_aside(id,price(kind,anchor)):
 		last_result=short_words(price(kind,anchor))
 		return false
 	sites.append(_on_wall_item(kind,buildings[building_at(anchor)]))
@@ -1360,7 +1370,9 @@ func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array)
 	return "plan_changed"
 
 func can_fund(kind: String,anchor: Vector2i=Vector2i(-99,-99)) -> bool:
-	var needs := price(kind,anchor)
+	return _have(price(kind,anchor))
+
+func _have(needs: Dictionary) -> bool:
 	for good in needs:
 		if ledger.available(good) < int(needs[good]):
 			return false
@@ -1386,6 +1398,12 @@ func _plan_index(id: String) -> int:
 	return -1
 
 func cancel_plan(id: String) -> bool:
+	for row in raises:
+		if row["id"] == id:
+			raises.erase(row)
+			revision += 1
+			last_result = "Upgrade cancelled."
+			return true
 	var index := _plan_index(id)
 	if index < 0:
 		last_result = "That plan is no longer waiting."
@@ -1446,7 +1464,9 @@ func line_sites() -> int:
 
 func plan_status(plan: Dictionary) -> String:
 	var missing: PackedStringArray = []
-	var needs := price(plan.kind,plan.anchor)
+	if plan.has("level_to") and raise_busy(plan):
+		return "After level %d" % (int(plan["level_to"]) - 1)
+	var needs := waiting_price(plan)
 	for good in needs:
 		var shortfall := int(needs[good]) - ledger.available(good)
 		if shortfall > 0:
@@ -1456,6 +1476,143 @@ func plan_status(plan: Dictionary) -> String:
 	if sites.size() >= MAX_SAVED_SITES:
 		return "Waiting for a free construction slot"
 	return plan_problems.get(plan.id,"Funded")
+
+## Goods for a new site: all of them, or (start_short) what is free now; the rest is set aside as it comes in.
+var _short:=false
+func _set_aside(id: String,needs: Dictionary) -> bool:
+	if not _short:
+		return ledger.reserve_for_site(id,needs)
+	var part:={}
+	for good in needs:
+		part[good]=clampi(ledger.available(good),0,int(needs[good]))
+	return ledger.reserve_for_site(id,part)
+
+## The hero brings goods for something that waits: it opens with what there is, so he can put them down (owner,
+## 2026-12-26). `id` of a waiting() row. The id of the new site, else "" (last_result says why).
+func start_short(id: String,actors: Array) -> String:
+	if not _site_slot_free():
+		return ""
+	var before:=sites.size()
+	_short=true
+	for row in raises.duplicate():
+		if row["id"]==id and not raise_busy(row) and place_upgrade_site(row["anchor"]):
+			raises.erase(row)
+	var index:=_plan_index(id)
+	if index>=0 and not (plans[index]["kind"] in ON_WALL and wall_coming(plans[index]["anchor"])):
+		var plan:=_take_plan(index)
+		if not place_site(plan["kind"],plan["anchor"],plan["rotated"],actors):
+			plans.insert(index,plan)
+			for cell in plan["cells"]:
+				occupied[cell]="plan"
+	_short=false
+	return sites.back()["id"] if sites.size()>before else ""
+
+# --- upgrades in line ---------------------------------------------------------------------------
+## Everything that waits for goods: new buildings, then upgrades (these with "level_to").
+func waiting() -> Array[Dictionary]:
+	var out:=plans.duplicate()
+	for row in raises:
+		var at:=building_at_anchor(row["anchor"])
+		if at>=0 and buildings[at]["kind"]==row["kind"]:
+			out.append({"id":row["id"],"kind":row["kind"],"anchor":row["anchor"],"level_to":level_ahead(at)+1})
+	return out
+
+func waiting_price(row: Dictionary) -> Dictionary:
+	return price(row["kind"],row["anchor"],int(row.get("level_to",1)))
+
+## The level this building has once what is under way at it is done.
+func level_ahead(index: int) -> int:
+	var b: Dictionary=buildings[index]
+	var level:=int(b.get("level",1))
+	for site in sites:
+		if _raises_it(site,b["kind"],b["anchor"]):
+			level=maxi(level,int(site["level_to"]))
+	return level
+
+func _raises_it(site: Dictionary,kind: String,anchor: Vector2i) -> bool:
+	return site.get("upgrade",false) and site["kind"]==kind and (site["anchor"]==anchor or level_together(kind))
+
+## Something is being built at it: the upgrade in line comes after that.
+func raise_busy(row: Dictionary) -> bool:
+	return sites.any(func(site): return site["anchor"]==row["anchor"] or _raises_it(site,row["kind"],row["anchor"]))
+
+## The upgrade in line for this building (for all of its kind where they rise together), {} without one.
+func raise_waiting(index: int) -> Dictionary:
+	var b: Dictionary=buildings[index]
+	for row in waiting():
+		if row.has("level_to") and row["kind"]==b["kind"] and (row["anchor"]==b["anchor"] or level_together(b["kind"])):
+			return row
+	return {}
+
+## Upgrade: at once when the goods are there, else in line. "site_placed", "plan_changed" or "" (last_result says why).
+func upgrade_or_wait(cell: Vector2i) -> String:
+	var index:=building_at(cell)
+	if index<0:
+		last_result="Select a constructed building."
+		return ""
+	var b: Dictionary=buildings[index]
+	if level_ahead(index)>=max_level(b["kind"]):
+		last_result="Already at the highest level."
+		return ""
+	if not raise_waiting(index).is_empty():
+		last_result="The upgrade is waiting already."
+		return ""
+	if not raise_busy(b) and place_upgrade_site(cell):
+		return "site_placed"
+	wait_raise(b["anchor"])
+	last_result="Upgrade in line. "+plan_status(raise_waiting(index))
+	return "plan_changed"
+
+func wait_raise(anchor: Vector2i) -> bool:
+	var index:=building_at_anchor(anchor)
+	if index<0 or level_ahead(index)>=max_level(buildings[index]["kind"]) or not raise_waiting(index).is_empty():
+		return false
+	var kind: String=buildings[index]["kind"]
+	raises.append({"id":"raise_%s_%d_%d" % [kind,anchor.x,anchor.y],"kind":kind,"anchor":anchor})
+	revision+=1
+	return true
+
+## The first upgrade in line that can be paid starts; who cannot be paid lets the next one pass. Its id, else "".
+func start_next_raise() -> String:
+	if sites.size()>=MAX_SAVED_SITES:
+		return ""
+	for row in raises.duplicate():
+		var index:=building_at_anchor(row["anchor"])
+		if index<0 or buildings[index]["kind"]!=row["kind"] or level_ahead(index)>=max_level(row["kind"]):
+			raises.erase(row) # gone, or raised in another way
+			revision+=1
+			continue
+		if row["kind"] in LINE_KINDS and sites.size()>=MAX_SAVED_SITES-LINE_LEAVES: # a long wall leaves room for the rest
+			continue
+		if raise_busy(row) or not _have(price(row["kind"],row["anchor"],int(buildings[index].get("level",1))+1)):
+			continue
+		if place_upgrade_site(row["anchor"]):
+			raises.erase(row)
+			return sites.back()["id"]
+	return ""
+
+## Walls that moved out with new land keep their place in line.
+func move_raises(moved: Dictionary) -> void:
+	for row in raises:
+		if moved.has(row["anchor"]):
+			row["anchor"]=moved[row["anchor"]]
+			row["id"]="raise_%s_%d_%d" % [row["kind"],row["anchor"].x,row["anchor"].y]
+
+func raises_snapshot() -> Array:
+	return raises.map(func(row): return {"kind":row["kind"],"anchor":row["anchor"]})
+
+func restore_raises(records: Variant) -> bool:
+	if not records is Array or records.size()>buildings.size():
+		return false
+	raises=[]
+	for record in records:
+		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i:
+			return false
+		var index:=building_at_anchor(record["anchor"])
+		if index<0 or buildings[index]["kind"]!=record["kind"] or not raise_waiting(index).is_empty():
+			continue
+		raises.append({"id":"raise_%s_%d_%d" % [record["kind"],record["anchor"].x,record["anchor"].y],"kind":record["kind"],"anchor":record["anchor"]})
+	return true
 
 func plans_snapshot() -> Array[Dictionary]:
 	return plans.duplicate(true)
@@ -1579,7 +1736,7 @@ func place_upgrade_site(cell: Vector2i) -> bool:
 		return false
 	var id:=upgrade_site_id(kind,item["anchor"],target)
 	var needs:=price(kind,item["anchor"],target)
-	if not ledger.reserve_for_site(id,needs):
+	if not _set_aside(id,needs):
 		last_result=short_words(needs)
 		return false
 	sites.append({"price":needs,"id":id,"kind":kind,"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"upgrade":true,"level_to":target})

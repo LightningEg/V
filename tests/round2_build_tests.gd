@@ -99,9 +99,12 @@ func _sides() -> void:
 	check(Walls.view(sim, Vector2i.UP)["missing"] == [{"kind": "wall", "anchor": wall["anchor"]}], "only the missing pieces are built")
 	side(sim, Vector2i.UP)
 	finish_all(sim)
-	check(not side(sim, Vector2i.UP, "raise_side")["ok"], "no bricks: nothing is raised")
+	var standing: int = town.sites.size()
+	check(side(sim, Vector2i.UP, "raise_side")["ok"] and town.sites.size() == standing and town.raises.size() == Walls.view(sim, Vector2i.UP)["rising"], "no bricks: the whole side waits in line (%d)" % town.raises.size())
 	sim.inventory.receive_worker("bricks", 100, "hq")
-	check(side(sim, Vector2i.UP, "raise_side")["ok"] and town.sites.size() == Town.MAX_SAVED_SITES - Walls.KEEP_FREE and town.sites.all(func(s): return s["upgrade"]), "a finished side is raised together, and places stay free")
+	for i in 40:
+		sim.step()
+	check(town.sites.size() == Town.MAX_SAVED_SITES - Walls.KEEP_FREE and town.sites.all(func(s): return s["upgrade"]), "a finished side is raised together, and places stay free")
 	# The land grows: the line of that part goes out with it.
 	town.owned[Vector2i(2, 0)] = true
 	town.revision += 1

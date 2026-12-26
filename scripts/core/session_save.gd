@@ -109,6 +109,7 @@ static func _town(sim,people: Array) -> Dictionary:
 		"kind_levels":sim.settlement.kind_levels.duplicate(),
 		"plans":sim.settlement.plans_snapshot().map(func(plan):
 			return {"kind":plan["kind"],"anchor":plan["anchor"],"rotated":plan["rotated"]}),
+		"raises":sim.settlement.raises_snapshot(),
 		"fallen":sim.settlement.fallen.duplicate(),
 		"blueprints":sim.settlement.blueprints.keys(),
 		"housing":sim.housing.snapshot(),
@@ -1260,7 +1261,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		await breathe.call()
 	if not town.restore_kind_levels(data.get("kind_levels",{})) or not town.restore_fallen(data.get("fallen",{})):
 		return {}
-	if not data.get("plans") is Array or not town.restore_plans(data["plans"]):
+	if not data.get("plans") is Array or not town.restore_plans(data["plans"]) or not town.restore_raises(data.get("raises",[])):
 		return {}
 	if breathe.is_valid():
 		await breathe.call()

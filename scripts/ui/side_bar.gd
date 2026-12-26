@@ -130,5 +130,5 @@ func show_side(id: String, v: Dictionary, sides: Array, states: Dictionary, land
 	go.visible = many > 0
 	go.text = "Upgrade" if raising else ("Build later" if price.keys().all(func(g): return int(have.get(g, 0)) < 2) else "Build")
 	Kit.set_icon(go, Kit.texture("taller" if raising else "check"))
-	go.disabled = raising and price.keys().any(func(g): return int(have.get(g, 0)) < ceili(float(price[g]) / float(maxi(1, many))))
+	go.disabled = false # what cannot be paid yet stands in line
 	undo.visible = can_undo

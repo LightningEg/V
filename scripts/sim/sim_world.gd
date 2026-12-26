@@ -75,6 +75,8 @@ var hero_fetch: Dictionary = {}
 var hero_order: Dictionary = {}
 ## What the player took out of a store by choice and still carries loose (runtime only): stored again it is no new delivery.
 var hero_picked: Dictionary = {}
+## The store he took them from: they stay in the bag until he leaves it (runtime only).
+var hero_picked_at := ""
 ## The part taken for building sites, by site, and until when it counts as on its way (runtime only).
 var hero_site: Dictionary = {}
 var hero_site_until := 0
@@ -1327,14 +1329,24 @@ func _close_step() -> void:
 		halt_reason = "Objective reached."
 
 func _start_planned_build() -> void:
-	if settlement.plans.is_empty() or combat_active:
+	if (settlement.plans.is_empty() and settlement.raises.is_empty()) or combat_active:
 		return
 	var id := settlement.start_next_plan(actor_points())
+	if id.is_empty():
+		id = settlement.start_next_raise()
 	if not id.is_empty():
 		sync_sites()
 		job_board.begin_step() # the plans head changed: what the town saves up for did too
 		job_board.enough_for_now()
 		emit_event({"type":"plan_started", "id":id, "kind":sites[id].kind})
+
+## Something in line opens before all its goods are there, because the hero brings some. The site, or "".
+func start_short(id: String) -> String:
+	var site := settlement.start_short(id, actor_points())
+	if not site.is_empty():
+		sync_sites()
+		emit_event({"type": "plan_started", "id": site, "kind": sites[site].kind})
+	return site
 
 func reset_accumulator() -> void:
 	_accumulator_us = 0
@@ -1363,7 +1375,7 @@ func state_parts() -> Dictionary:
 		nest_fights.append([nest["engaged"], infected])
 	var state := {"nest_fights": nest_fights, "combat": combat.snapshot(), "guards": guards.snapshot(), "items": gear.snapshot(), "raids": raids.snapshot(), "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
-		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "raises": settlement.raises_snapshot(), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
 		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "safe": job_board.safe, "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
 	if cities.founded():
 		state["cities"] = cities.snapshot()
