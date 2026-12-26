@@ -174,7 +174,7 @@ func _workers_use_it() -> void:
 	check(sim.job_board.transport_jobs().all(func(job): return job["from"].get("id", "") != camp), "nobody is sent to empty a Camp")
 	check(ledger.held(Ledger.HQ_ID, "wood") == 8, "what Gatherers leave at a Camp can be used anywhere")
 	check(Hubs.drop_target(sim, ledger.holder_position(drop), 1) == drop, "goods made nearby are left at the Drop point")
-	check(Hubs.pickup(sim, ledger.holder_position(drop)) == Ledger.HQ_ID, "but fetched at a store")
+	check(Hubs.pickup(sim, ledger.holder_position(drop)) == drop and Hubs.pickup(sim, ledger.holder_position(camp)) != camp, "and fetched there, but never at a Camp")
 	ledger.receive_worker("scrap", ledger.free_storage(), Ledger.HQ_ID)
 	check(Hubs.drop_target(sim, ledger.holder_position(drop), 1) == "", "full storage takes nothing anywhere")
 	check(Hubs.hub_ids(sim) == [Ledger.HQ_ID], "it never becomes a hub")

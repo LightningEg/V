@@ -397,6 +397,31 @@ func _paving_look(world: World) -> void:
 	var layer: MultiMeshInstance3D = world._path_layers[2]
 	check(layer.multimesh.mesh == tile and layer.multimesh.instance_count >= 1, "paved cells use the cobble tile (one MultiMesh)")
 	check(world._path_layers[1].multimesh.mesh != tile, "worn paths keep their own tile")
+	# Owner, 2026-12-26: "the screen flashes ... when the road covers it and snow as well". Two flat things at one height
+	# flicker, and what lies higher than 0.05 hides shadows, rings and danger marks.
+	var land := 0.025
+	for tier in 2:
+		check(world.PATH_HEIGHTS[tier] >= land + 0.005 and world.PATH_HEIGHTS[tier] < 0.05, "trail %d lies clearly above claimed land and below the marks" % tier)
+	check(world.PATH_HEIGHTS[0] != world.PATH_HEIGHTS[1], "and the two trails not at one height")
+	var top: float = world.PATH_HEIGHTS[2] + tile.get_aabb().end.y * world.PAVED_THICK
+	check(top > land + 0.01 and top < 0.05, "paving stones stand out and still hide no mark (%.3f)" % top)
+	var arrays := tile.surface_get_arrays(0)
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][0]
+	check((v[1] - v[0]).cross(v[2] - v[0]).dot(normal) < 0.0, "the stones show their outside")
+	var clock = world.sim.clock
+	var ticks: int = clock.ticks
+	var day := 1
+	while clock.season_at(day) != "winter" or clock.season_at(day - 1) == "winter":
+		day += 1
+	var snow: Array = []
+	for t in [0, 50, 100]:
+		clock.ticks = day * clock.ticks_per_day + t
+		world._update_daylight()
+		snow.append(float(world.get_meta("snow_amount")))
+	clock.ticks = ticks
+	world._update_daylight()
+	check(snow[0] < 0.05 and snow[1] > 0.4 and snow[1] < 0.6 and snow[2] == 1.0, "snow comes over ten seconds, not at once (%s)" % str(snow))
 	if not had:
 		world.settlement.paved.erase(cell)
 	world._refresh_path_tiles()

@@ -142,9 +142,9 @@ static func is_stationary(sim) -> bool:
 static func storage_in_reach(sim) -> String:
 	return sim.inventory.HQ_ID if sim.in_safe_zone() else sim.settlement.hero_holder_at(sim.hero.position)
 
-## A Drop point or Camp only takes goods in; what is in storage is handed out at HQ, a Depot or a Warehouse.
+## A Camp only takes goods in; what is in storage is handed out at HQ, a Depot, a Warehouse or a Drop point.
 static func hands_out(holder: String) -> bool:
-	return not holder.is_empty() and Hubs.is_hub(holder)
+	return not holder.is_empty() and Hubs.gives_out(holder)
 
 ## The Deposit command: on the HQ pad or at a depot, carried goods go into that holder (what fits;
 ## the rest stays carried). Returns {ok, reason, amount}. One ledger transfer, no other state.
@@ -203,7 +203,7 @@ static func take(sim, good: String, amount: int) -> Dictionary:
 	var holder := storage_in_reach(sim)
 	var no := {"ok": false, "amount": 0, "reason": ""}
 	if not hands_out(holder) or sim.combat_active:
-		no["reason"] = "Stand on the HQ pad or near a warehouse to take goods."
+		no["reason"] = "Stand at HQ, a Warehouse or a Drop point to take goods."
 		return no
 	if not sim.inventory.KINDS.has(good) or amount <= 0 or sim.inventory.held(holder, good) <= 0:
 		no["reason"] = "None here"
@@ -427,7 +427,7 @@ static func _take_for_sites(sim, holder: String, loads: Array) -> Dictionary:
 
 static func _take(sim, holder: String, goods: Dictionary, purpose: String, nothing: String) -> Dictionary:
 	if holder.is_empty() or sim.combat_active:
-		return {"ok": false, "reason": "Stand on the HQ pad or near a warehouse to take goods."}
+		return {"ok": false, "reason": "Stand at HQ, a Warehouse or a Drop point to take goods."}
 	_trim_fetch(sim)
 	var taken := {}
 	for good in goods:

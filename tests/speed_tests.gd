@@ -58,11 +58,11 @@ func _nearest_pickup() -> void:
 	var drop: String = sim.settlement.holder_id("drop_point", drop_at)
 	empty(sim)
 	check(Hubs.walk_seconds(sim, saw.point, drop) < Hubs.walk_seconds(sim, saw.point, Ledger.HQ_ID), "fixture: the Drop point is nearer to the Sawmill than HQ")
-	check(str(Hubs.drop_order(sim, saw.point)[0]) == drop and Hubs.pickup(sim, saw.point) == Ledger.HQ_ID, "goods are left at the nearest door, a Drop point too, and fetched at the nearest store")
+	check(str(Hubs.drop_order(sim, saw.point)[0]) == drop and Hubs.pickup(sim, saw.point) == drop, "goods are left and fetched at the nearest door, a Drop point too")
 	sim.inventory.receive_worker("wood", 30, Ledger.HQ_ID)
 	sim.inventory.receive_worker("wood", 6, drop)
 	var trips: Array = sim.job_board.transport_jobs().filter(func(j): return j["to"]["id"] == saw.id)
-	check(trips.size() == 1 and trips[0]["from"]["id"] == Ledger.HQ_ID, "a Hauler is asked to fetch it all in one place, also what was left at the Drop point")
+	check(trips.size() == 1 and trips[0]["from"]["id"] == drop, "a Hauler is asked to fetch it all at the Drop point, also what was left at HQ")
 	sim.inventory._take("wood", 9999)
 	sim.inventory.receive_worker("wood", 6, drop)
 	var hauler = sim.workers[0]

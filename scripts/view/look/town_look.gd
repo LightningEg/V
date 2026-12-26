@@ -63,7 +63,7 @@ static func _box(st: SurfaceTool, center: Vector3, size: Vector3, color: Color) 
 	for face in faces:
 		var n: Vector3 = face[0]
 		var q: Array = face[1]
-		for i in [0, 1, 2, 0, 2, 3]:
+		for i in [0, 2, 1, 0, 3, 2]: # clockwise is the outside (the other way round the paving stones were not seen)
 			st.set_color(color)
 			st.set_normal(n)
 			st.add_vertex(center + q[i])

@@ -19,7 +19,8 @@ const SEARCH := 6
 const WIDTH := Valley.NAV_MAX - Valley.NAV_MIN + 1
 
 ## Drop points are not hubs and hold nothing (owner, 2026-12-26: "they are just delivering stuff so that I don't have to
-## walk"): what is left there is in storage at once. Goods are only fetched at a hub; every hub reaches all of the stock.
+## walk"): what is left there is in storage at once, and the whole stock can be taken there again, by the hero and by
+## Haulers ("the drop points should act as hauling points so i can take stuff from there").
 const HUB_PREFIXES := ["depot_", "warehouse_"]
 const DROP_PREFIX := "drop_point_"
 
@@ -270,10 +271,14 @@ static func round_trip(sim, from: Vector3) -> float:
 static func section_far(sim, section: Vector2i) -> bool:
 	return round_trip(sim, Valley.section_center(section)) > ring_seconds(sim.config)
 
-## Where goods for this destination are fetched: the hub nearest to it ("" when there is none).
+## Goods can be fetched here: at a hub or a Drop point (a Camp only takes them in).
+static func gives_out(id: String) -> bool:
+	return is_hub(id) or is_drop_point(id)
+
+## Where goods for this destination are fetched: the hub or Drop point nearest to it ("" when there is none).
 static func pickup(sim, to: Vector3) -> String:
 	for id in _order(sim, to):
-		if is_hub(str(id)):
+		if gives_out(str(id)):
 			return str(id)
 	return ""
 

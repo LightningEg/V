@@ -98,6 +98,11 @@ static func set_winter(world: Node, amount: float) -> void:
 	for mat in world.get_meta("ground_materials", []):
 		mat.set_shader_parameter("winter", amount)
 
+## Another material that lies on the ground and is snowed over with it.
+static func add_ground(world: Node, mat: ShaderMaterial) -> void:
+	world.get_meta("ground_materials", []).append(mat)
+	mat.set_shader_parameter("winter", maxf(0.0, world.get_meta("snow_amount", 0.0)))
+
 static func _ground_material(world: Node, worn: float = 0.0) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	if _ground_shader == null:

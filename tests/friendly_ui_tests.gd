@@ -205,7 +205,7 @@ func _full_bag() -> void:
 	var b: Dictionary = world.settlement.buildings[at]
 	var drop: String = world.settlement.holder_id("drop_point", b["anchor"])
 	var card: Dictionary = CardData.building(world, at, false)
-	check(card["title"] == "Drop point" and str(card["about"]).contains("in storage at once") and card["bars"].is_empty(), "a Drop point's card says that its goods are in storage at once")
+	check(card["title"] == "Drop point" and str(card["about"]).contains("take goods") and card["bars"].is_empty(), "a Drop point's card says that goods are left and taken there")
 	world.place_hero(sim.inventory.holder_position(drop) + Vector3(5, 0, 0))
 	sim.inventory.accept_cargo({"wood": sim.inventory.cargo_capacity - sim.inventory.cargo_total()})
 	var spot: Dictionary = world.nearest_dropoff()

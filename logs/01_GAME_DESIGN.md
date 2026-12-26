@@ -280,7 +280,7 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 ## One stock, kept goods, one tap for all gear (2026-12-26, tested on the desktop, not on a phone)
 This goes over everything older about stores, carts, filters and keep rules per store.
 - **One stock.** HQ, Depots and Warehouses share all goods. Whatever store you open, you see and take what the town has. A store adds room, and a nearer door for the people who carry.
-- **Drop points hold nothing.** What is left there, or at a Camp, is in storage at once. A Camp still adds its small room. There are no carts in the town. Goods are handed out only at HQ, a Depot or a Warehouse. A Drop point has one level.
+- **Drop points hold nothing.** What is left there, or at a Camp, is in storage at once. A Camp still adds its small room. There are no carts in the town. Goods are handed out, to the hero and to Haulers, at HQ, a Depot, a Warehouse or a Drop point (not at a Camp). A Drop point has one level.
 - **Storage page** (Town, Storage; also from a store's card and the storage pop-up): all goods in one list. Tap one to choose what is **always kept**, as a number or as a share of all storage, which grows with the stores.
   - Only what is **free** counts. What is promised to building sites and the reserve comes on top: 10 there, 5 promised, keep 10 means 5 more are made.
   - Machines do not use kept goods and Traders, the market and orders carried by Traders do not take them. Below the limit people and machines bring in that good first.

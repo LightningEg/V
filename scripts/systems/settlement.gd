@@ -29,7 +29,7 @@ const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):
 const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2)}
 ## Buildings that store goods (warehouse and the gathering huts) and the good a hut collects.
 const HOLDER_KINDS := ["depot","warehouse","drop_point","camp"]
-## The stores goods stay in (hubs). A Drop point only passes goods on, a Camp only collects them.
+## The stores goods stay in (hubs). A Drop point is a door to them, a Camp only collects.
 const STORE_KINDS := ["depot","warehouse"]
 var ledger: Ledger
 var cfg: Dictionary
@@ -2003,7 +2003,7 @@ func hero_holder_at(p: Vector3) -> String:
 		if not HOLDER_KINDS.has(b["kind"]):
 			continue
 		var distance := Layout.footprint_distance(p, b["rect"], b["access"], 1.05)
-		if not STORE_KINDS.has(b["kind"]): # a real store in reach comes first: it also hands goods out
+		if not STORE_KINDS.has(b["kind"]): # a real store in reach comes first
 			distance += 100.0
 		if distance < best_distance:
 			best = holder_id(b["kind"], b["anchor"])

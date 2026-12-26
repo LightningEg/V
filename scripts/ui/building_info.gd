@@ -103,7 +103,7 @@ static func gives_line(content: Dictionary, kind: String, at: int = 1) -> String
 	var l := level(content, kind, at)
 	match str(spec(content, kind).get("role", "")):
 		"holder":
-			return "Your goods are in storage at once" if kind == "drop_point" else "Holds %d goods" % int(l["capacity"])
+			return "Leave and take goods" if kind == "drop_point" else "Holds %d goods" % int(l["capacity"])
 		"house":
 			return "%d beds · %s" % [int(l["beds"]), _daily_words(content, kind, at)]
 		"camp":

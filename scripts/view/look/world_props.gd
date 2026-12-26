@@ -40,7 +40,7 @@ render_mode diffuse_lambert, specular_disabled, depth_draw_never, cull_back;
 uniform vec3 base : source_color = vec3(0.55, 0.45, 0.32);
 uniform vec3 dark : source_color = vec3(0.42, 0.34, 0.24);
 uniform float strength = 0.8;
-uniform float half_size = 1.7;
+uniform float winter = 0.0;
 varying vec3 wpos;
 varying vec3 lpos;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -48,13 +48,14 @@ NOISE
 void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; lpos = VERTEX; }
 void fragment(){
 	float n = noise(wpos.xz * 1.3) * 0.65 + noise(wpos.xz * 4.1) * 0.35;
-	vec2 q = abs(lpos.xz) / half_size;
-	float d = pow(pow(q.x, 3.0) + pow(q.y, 3.0), 1.0 / 3.0);
+	// Each patch fades out over its neighbour and both together are as strong as one: no rings where they overlap.
+	vec2 bend = (vec2(noise(wpos.xz * 0.9), noise(wpos.zx * 0.9 + 31.0)) - 0.5) * 0.5;
+	vec2 q = 1.0 - smoothstep(0.6, 1.4, abs(lpos.xz + bend));
 	float speck = step(0.97, hash(floor(wpos.xz * 9.0)));
 	vec3 c = mix(dark, base, n);
 	c = mix(c, c * 1.25, speck * 0.6);
-	ALBEDO = c;
-	ALPHA = strength * (1.0 - smoothstep(0.74 - n * 0.30, 0.86 - n * 0.24, d));
+	ALBEDO = mix(c, vec3(0.70, 0.70, 0.68), winter * 0.75); // trodden snow
+	ALPHA = strength * q.x * q.y;
 	ROUGHNESS = 1.0;
 }
 """
@@ -75,11 +76,11 @@ static func soft_path_material(tier: int) -> ShaderMaterial:
 	if tier == 0:
 		mat.set_shader_parameter("base", Color("#b99866"))
 		mat.set_shader_parameter("dark", Color("#94784f"))
-		mat.set_shader_parameter("strength", 0.8)
+		mat.set_shader_parameter("strength", 0.22) # quiet: trails come by themselves and must not hide what lies around (owner, 2026-12-26)
 	else:
 		mat.set_shader_parameter("base", Color("#c79c66"))
 		mat.set_shader_parameter("dark", Color("#a57a4b"))
-		mat.set_shader_parameter("strength", 0.95)
+		mat.set_shader_parameter("strength", 0.42)
 	return mat
 
 static func build(world: Node) -> void:

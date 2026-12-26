@@ -1310,10 +1310,20 @@ func _update_daylight() -> void:
 	_sun.light_color=LookPass.SUN_COLOR.lerp(Color("#cfe0f2"),winter*0.6).lerp(Color("#91b3ec"),night)
 	_environment.ambient_light_energy=lerpf(LookPass.AMBIENT_ENERGY,0.48,night)
 	_environment.ambient_light_color=LookPass.AMBIENT_COLOR.lerp(Color("#aec7f5"),winter*0.4+night*0.6)
-	LookPass.set_winter(self,winter)
+	# Snow comes and goes in the first seconds of the day, not from one picture to the next.
+	var snow:=winter
+	if clock.day_index()>0 and t<SNOW_TICKS:
+		snow=lerpf(1.0 if clock.season_at(clock.day_index()-1)=="winter" else 0.0,winter,snappedf(float(t)/SNOW_TICKS,0.02))
+	LookPass.set_winter(self,snow)
 	TownLook.set_night(night)
 	Backdrop.set_daylight(self,night,winter)
 
+const SNOW_TICKS:=100
+## Heights of the dirt, worn and paved tiles: above claimed land (0.025; at the same height they flickered, owner,
+## 2026-12-26) and below the shadows, rings and marks on the ground (from 0.05 up), which must stay in sight.
+const PATH_HEIGHTS:=[0.033,0.037,0.012]
+## The cobble stones are made 0.07 high and laid at half of that.
+const PAVED_THICK:=0.5
 ## Dirt, worn and paved tiles: one MultiMesh per tier (three draw calls however many cells).
 func _refresh_path_tiles() -> void:
 	var colors: Array=[Color("#8a6f4a"),Color("#7b6a58"),Color("#9a9a96")]
@@ -1331,6 +1341,7 @@ func _refresh_path_tiles() -> void:
 				layer.material_override=TownLook.accent_material()
 			else:
 				layer.material_override=WorldProps.soft_path_material(tier)
+				LookPass.add_ground(self,layer.material_override)
 				layer.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if tile==null:
 				var mesh:=BoxMesh.new()
@@ -1347,13 +1358,13 @@ func _refresh_path_tiles() -> void:
 	for tier in range(3):
 		var picked: Array=[]
 		for cell in cells:
-			if int(cells[cell])==tier+1:
+			if int(cells[cell])==tier+1 and not settlement.occupied.has(cell):
 				picked.append(cell)
 		var multimesh: MultiMesh=_path_layers[tier].multimesh
 		multimesh.instance_count=picked.size()
 		for i in range(picked.size()):
 			var center: Vector3=settlement.cell_center(picked[i])
-			multimesh.set_instance_transform(i,Transform3D(Basis(),Vector3(center.x,0.02+0.005*tier,center.z)))
+			multimesh.set_instance_transform(i,Transform3D(Basis().scaled(Vector3(1,PAVED_THICK if tier==2 else 1.0,1)),Vector3(center.x,PATH_HEIGHTS[tier],center.z)))
 
 ## The first mesh of a static glb, with the shared palette material (view only; null if missing).
 func _glb_mesh(path: String) -> Mesh:
@@ -2870,7 +2881,7 @@ func _hint_order_store(holder: String) -> void:
 	_order_hint[hint["good"]]=true
 	hud.toast.push("%s for the order: %s, %d m" % [Kit.words(hint["good"]),_store_name(hint["id"]),roundi(hint["metres"])],"➤","order_store")
 
-## At a Drop point or Camp: the nearest store that hands out goods for an accepted order: {id, good, metres}, else {}.
+## At a Camp: the nearest store that hands out goods for an accepted order: {id, good, metres}, else {}.
 func order_store_hint(here: String) -> Dictionary:
 	var best:={}
 	if HeroWork.hands_out(here):
@@ -3206,6 +3217,7 @@ func _sync_buildings() -> void:
 	for key in wanted:
 		if not _building_views.has(key):
 			_building_views[key]=_spawn_building(wanted[key])
+	_refresh_path_tiles() # no trail sticks out from under a building
 	_refresh_see_through()
 
 ## S4: reading a model file takes 1-2 ms (a person 20): after the first pictures the ones the town can need soon are

@@ -62,8 +62,11 @@ func _drop_point() -> void:
 	sim.hero.teleport(Vector3(b["access"].x, 0, b["access"].z))
 	check(HeroWork.storage_in_reach(sim) == id, "the hero stands at it")
 	check(HeroWork.deposit(sim)["ok"] and led.stock_of("wood") == wood + 9 and led.cargo_total() == 0, "what he leaves there is in storage at once")
-	check(HeroWork.takeable(sim, id).is_empty() and not HeroWork.take(sim, "wood", 5)["ok"], "it hands nothing out")
-	check(Hubs.pickup(sim, Vector3(b["access"].x, 0, b["access"].z)) != id, "nobody fetches goods there")
+	# Owner, 2026-12-26: "the drop points should act as hauling points so i can take stuff from there".
+	var all: int = led.stock_total() + led.cargo_total()
+	check(HeroWork.takeable(sim, id).has("wood") and HeroWork.take(sim, "wood", 5)["ok"] and led.cargo_snapshot().get("wood", 0) == 5 and led.stock_of("wood") == wood + 4, "and he can take goods out of storage there")
+	check(led.stock_total() + led.cargo_total() == all and led.holder_total(id) == 0, "nothing is made or lost by it")
+	check(Hubs.pickup(sim, Vector3(b["access"].x, 0, b["access"].z)) == id, "Haulers fetch goods there too")
 
 func _safe() -> void:
 	var sim := quiet()

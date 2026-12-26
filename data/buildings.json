@@ -116,8 +116,8 @@
     {
       "id": "drop_point",
       "name": "Drop point",
-      "about": "Drop goods here. They are in storage at once.",
-      "how": [["axe", "Put it near trees or scrap"], ["backpack", "Walk up and tap Store"], ["package", "It is in storage at once"]],
+      "about": "A door to your storage: leave goods and take goods here.",
+      "how": [["axe", "Put it near trees or scrap"], ["backpack", "Walk up and tap Store"], ["package", "Tap Take to get goods out"]],
       "size": [
         1,
         1
