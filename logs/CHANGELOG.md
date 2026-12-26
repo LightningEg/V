@@ -1259,3 +1259,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Roads in the way:** paving was up to 0.10 high and hid the shadows, tap rings and danger marks that lie at 0.05 and 0.06; its top is now 0.047. The boxes of the paving stones were wound inside out, so their tops were not drawn. Trails that come by walking are much fainter (0.22 and 0.42, were 0.8 and 0.95), blend without rings and are not drawn under buildings. Their walking bonus did not change.
 - **Drop points:** the hero takes goods there (Take button) and Haulers fetch there, whichever door is nearest (`Hubs.gives_out`). They still hold nothing and add no room. Camps only take goods in. This replaces the rule of earlier today that they hand nothing out.
 - **Evidence:** one view filmed with a slowly moving camera, points that jump back and forth: summer 6.6% before, 0.1% after; snow 7.4% before, 0.1% after (desktop, software drawing; not tried on a phone). `stage3_rhythm_tests` 79/82; whether its three failures about level 2 house accents are also on `main` was not yet compared. The quick gate was still running when this was committed; its result follows.
+
+## 2026-12-26 — Lumber Yard and Scrap Yard about twice as fast
+- **Asked (owner):** "bump the numbers of scrap yard and lumber yards they are very slow".
+- **Now:** 12, 24, 42, 66, 96 a minute at levels 1 to 5 (were 6, 12, 24, 39, 60), before the start pace, land and skills. Prices did not change.
+- **Tests:** `supply_tests` and `friendly_ui_tests` follow the new numbers and the Drop point rule. The quick gate was running on this state when it was committed; its result follows before the merge into `main`. `--long` was not run.

@@ -53,7 +53,9 @@ func _rates() -> void:
 		check(right, "%s: what it makes at levels 1 to 5 is what the data says" % kind)
 	for good in ["wood", "scrap", "food"]:
 		var r := Content.recipe(Config.load_data()["content"], {"wood": "wood_yard", "scrap": "scrap_yard", "food": "food_farm"}[good])
-		check(is_equal_approx(Info.alone_per_minute(r, 1), 6.0) and is_equal_approx(Info.alone_per_minute(r, 5), 60.0), "%s: 6 a minute at level 1, 60 at level 5" % good)
+		# Owner, 2026-12-26: "bump the numbers of scrap yard and lumber yards they are very slow".
+		var want: Array = [6.0, 60.0] if good == "food" else [12.0, 96.0]
+		check(is_equal_approx(Info.alone_per_minute(r, 1), want[0]) and is_equal_approx(Info.alone_per_minute(r, 5), want[1]), "%s: %d a minute at level 1, %d at level 5" % [good, want[0], want[1]])
 
 ## All nine sections owned: a Farm stands on farm land only.
 func all_land() -> SimWorld:
@@ -118,7 +120,7 @@ func _nobody_sent() -> void:
 		sim.step()
 	check(sim.stations[well].state in ["working", "stock_reached", "output_full"], "the hero beside it changes nothing for the worse")
 	# With yards, fewer have to gather; without, more.
-	check(sim.made_alone("wood") >= 12.0 and sim.made_alone("scrap") >= 12.0, "a level 1 yard gives 12 a day")
+	check(sim.made_alone("wood") >= 24.0 and sim.made_alone("scrap") >= 24.0, "a level 1 yard gives 24 a day")
 	for id in sim.machine_ids():
 		if id.begins_with("lumber_yard"):
 			sim.apply({"cmd": "jobs", "action": "line", "station": id, "off": true})

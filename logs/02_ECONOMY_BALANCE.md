@@ -266,3 +266,5 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - **Skills:** each learned skill makes the next 1% dearer (was 5%), at most 40% in all (`dearer_most`). In every skill price, what is above 12 of a good was halved. Endless skills ×1.2 a step (was 1.35).
 - **Scrap:** more heaps lie about as the town grows: from 6 people on, 0.34 more a time and half a heap more in all for each person.
 - **Room:** Drop points no longer add to storage (they held 40 / 50 / 60). In an older game the total shrinks by that much; what does not fit then waits in the cache.
+
+- **2026-12-26, yards** (owner: "bump the numbers of scrap yard and lumber yards they are very slow"): `wood_yard` and `scrap_yard` `alone` = 2, 4, 7, 11, 16 (were 1, 2, 4, 6.5, 10). Prices, the 85% start pace, the 50% for the right land and the further speed of levels 6 to 8 did not change.

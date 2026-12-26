@@ -218,6 +218,7 @@ func _full_bag() -> void:
 	check(not world._dropoff_arrow.visible, "the arrow goes once you are there")
 	var wood: int = sim.inventory.stock_of("wood")
 	check(world.deposit() and sim.inventory.stock_of("wood") > wood and sim.inventory.holder_total(drop) == 0, "dropping there puts it into storage")
+	check(world._fetch_offered(), "and the Take button shows at the Drop point")
 
 ## Owner, 2026-12-24: "I have no idea what does a camp really do or how to create bricks".
 func _look_up() -> void:
@@ -286,11 +287,11 @@ func _order_store() -> void:
 	var there: String = sim.inventory.holder_ids().filter(func(h): return h != "hq")[-1]
 	var open_before: Dictionary = sim.village_orders.open.duplicate(true)
 	sim.village_orders.open["ashforge"] = {"lines": [{"good": "clothes", "need": 6, "done": 0}], "accepted": true, "gifts": 1, "credit": 0}
-	check(world.order_store_hint("drop_point_1_1").is_empty(), "no hint while no store has the goods")
+	check(world.order_store_hint("camp_1_1").is_empty(), "no hint while no store has the goods")
 	check(sim.inventory.receive_worker("clothes", 3, there) == 3, "fixture: clothes in the second store")
-	var hint: Dictionary = world.order_store_hint("drop_point_1_1")
+	var hint: Dictionary = world.order_store_hint("camp_1_1")
 	check(hint.get("id", "") in ["hq", there] and hint.get("good", "") == "clothes", "the hint names the store that has the order's goods (%s)" % str(hint))
-	check(world.order_store_hint(there).is_empty(), "and says nothing at a store: every store has them")
+	check(world.order_store_hint(there).is_empty() and world.order_store_hint("drop_point_1_1").is_empty(), "and says nothing at a store or Drop point: they are handed out there")
 	sim.village_orders.open = open_before
 
 func _placing() -> void:
