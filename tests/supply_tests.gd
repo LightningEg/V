@@ -226,9 +226,9 @@ func _sawmill() -> void:
 
 func _words() -> void:
 	var content: Dictionary = Config.load_data()["content"]
-	check(Info.rate_line(content, "lumber_yard") == "6 wood a minute, on its own", "the build page: %s" % Info.rate_line(content, "lumber_yard"))
-	check(Info.rate_line(content, "scrap_yard", 1.5) == "9 scrap a minute, on its own", "on its own land: %s" % Info.rate_line(content, "scrap_yard", 1.5))
-	check("12 scrap a minute" in Info.gain_line(content, "scrap_yard", 2), "the next level: %s" % Info.gain_line(content, "scrap_yard", 2))
+	check(Info.rate_line(content, "lumber_yard") == "12 wood a minute, on its own", "the build page: %s" % Info.rate_line(content, "lumber_yard"))
+	check(Info.rate_line(content, "scrap_yard", 1.5) == "18 scrap a minute, on its own", "on its own land: %s" % Info.rate_line(content, "scrap_yard", 1.5))
+	check("24 scrap a minute" in Info.gain_line(content, "scrap_yard", 2), "the next level: %s" % Info.gain_line(content, "scrap_yard", 2))
 	check(Map.yard_for(content, "scrap") == "scrap_yard" and Map.yard_for(content, "planks") == "", "which building brings a good by itself")
 	for kind in ["lumber_yard", "scrap_yard"]:
 		check(Info.about(content, kind) != "" and Info.about(content, kind).length() < 90, "%s: a short line about it" % kind)

@@ -290,7 +290,7 @@ func _order_store() -> void:
 	check(world.order_store_hint("camp_1_1").is_empty(), "no hint while no store has the goods")
 	check(sim.inventory.receive_worker("clothes", 3, there) == 3, "fixture: clothes in the second store")
 	var hint: Dictionary = world.order_store_hint("camp_1_1")
-	check(hint.get("id", "") in ["hq", there] and hint.get("good", "") == "clothes", "the hint names the store that has the order's goods (%s)" % str(hint))
+	check(world.HeroWork.hands_out(hint.get("id", "")) and hint.get("good", "") == "clothes", "the hint names the store that has the order's goods (%s)" % str(hint))
 	check(world.order_store_hint(there).is_empty() and world.order_store_hint("drop_point_1_1").is_empty(), "and says nothing at a store or Drop point: they are handed out there")
 	sim.village_orders.open = open_before
 

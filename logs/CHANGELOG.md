@@ -1264,3 +1264,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Asked (owner):** "bump the numbers of scrap yard and lumber yards they are very slow".
 - **Now:** 12, 24, 42, 66, 96 a minute at levels 1 to 5 (were 6, 12, 24, 39, 60), before the start pace, land and skills. Prices did not change.
 - **Tests:** `supply_tests` and `friendly_ui_tests` follow the new numbers and the Drop point rule. The quick gate was running on this state when it was committed; its result follows before the merge into `main`. `--long` was not run.
+
+## 2026-12-26 — Gate before the merge, and does a town of 32 people and 12 guards feed itself?
+- **Asked (owner):** "then merge"; "how much would you need to sustain a 32 people and 12 guards does the automatic system neatly feed itself?"
+- **Gate:** all 87 quick-gate suites run on the state with the faster yards and compared with `main` line by line. The new failures were four checks with old numbers or the old store rule (`supply_tests`, `friendly_ui_tests`); corrected and both suites run again: only failures that `main` has too. The gate was red on `main` before and stays red for those. `--long` was not run; nothing was tried on a phone.
+- **Need a day (120 s), from the data:** 8 level 1 houses 32 food and 16 water; level 3 houses also 4 tools and 4 medicine; winter 8 fuel. Guards need no food and no bed, only ammo and repairs.
+- **Measured** (made-up towns, Auto jobs on, attacks on, nobody playing, 24 days with a winter, two maps for the first and last town, one for the middle one): machines at level 1 (2 Farms, 2 Wells, one each of the rest), level 2, and level 3 with level 3 houses. Houses that went short: none after the first day, but for 3 houses on one day in one level 1 town. All 32 people and 12 guards lived. With level 1 machines metal ran out from about day 9 or 18 on.
+- **Speed:** 2.4 to 3.1 ms a simulated step on average (a step is 100 ms of game time), worst 21 to 28 ms, on this computer without drawing.
