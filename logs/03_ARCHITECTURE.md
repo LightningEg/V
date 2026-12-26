@@ -144,6 +144,7 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 ### Automation and speed (2026-12-22)
 - `sim_autostore.gd` moves finished goods from machines and Camps into the nearest hub with room. `transport_jobs()` therefore lists no output trips.
 - **Figures of a step:** `SimWorld.step()` brackets each step with `job_board.begin_step()` / `end_step()`. Between them pending need, limits, use a day and house wants are worked out once each. Outside a step nothing is kept, so cards, commands and tests read the present state. Nothing of it is saved.
+- **Figures that outlive a step (2026-12-24):** `job_board._home_figures()` (what homes use and take) is worked out again only when the day, the layout, a House level, the beds or who lives where changed; `settlement.regional_factor()` when land is won; `job_board.plan_room()` within a step when a store, the layout or the plans changed. Something new that these depend on belongs in their key. `speed_tests` compares them with the long way round.
 - **One list for those who wait:** idle Haulers read one transport list; `tick_workers` drops it as soon as anybody's load, trip or state changed.
 - Houses, lamps, stations and building specs are looked up by id; the indexes follow `settlement.revision`.
 - **Autosave** still checks the whole save before writing. `Settlement.restore_layout` skips the route search for buildings this session already proved in the same place and order (`trust_repeat`, set only by `SessionSave.write`). Loading a file always checks everything.

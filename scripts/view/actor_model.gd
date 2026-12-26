@@ -212,15 +212,19 @@ func flash(on: bool, weak: bool = false) -> void:
 	for mesh in _flashing:
 		mesh.material_overlay = (_pale if weak else _white) if on else null
 
+## Outside "detail" a crowd takes its lighter versions (tools/assets/lighter.gd) at half the usual distance: at the size
+## of a man in the follow camera the two look the same.
+const CROWD_FINE := 0.5
+
 ## The sun shadow of the figure, or of a prop just put in its hand or on its back.
 func shade(part: Node) -> void:
 	if not is_in_group(CROWD):
 		return
 	var how := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if crowd_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if part is GeometryInstance3D:
-		part.cast_shadow = how
-	for mesh in part.find_children("*", "GeometryInstance3D", true, false):
+	var fine := 1.0 if crowd_shadows else CROWD_FINE
+	for mesh in part.find_children("*", "GeometryInstance3D", true, false) + ([part] if part is GeometryInstance3D else []):
 		mesh.cast_shadow = how
+		mesh.lod_bias = fine
 	if part == self:
 		# The round spot under the feet lies above the ground decor, and darker when it is the only shadow.
 		for spot in _own_spots():

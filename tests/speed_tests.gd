@@ -14,6 +14,7 @@ func _run() -> void:
 	_nearest_pickup()
 	_same_answers()
 	_few_searches()
+	_kept_figures()
 	_whole_valley()
 	_all_find_cover()
 	await _slow_pictures()
@@ -72,6 +73,71 @@ func _nearest_pickup() -> void:
 	sim.hero.position = Vector3(-30, 0, -30)
 	var took := seconds(sim, 60.0, func(): return int(saw.input.get("wood", 0)) == 6)
 	check(int(saw.input.get("wood", 0)) == 6 and sim.inventory.stock_of("wood") == 0, "wood left at the Drop point is in the machine %.1f s later" % took)
+
+## Owner, 2026-12-24: "the game lags on 35 people". What everybody who gathers or carries asks for is kept until something
+## it is made of changes: through building, winter, another level, new land and a changing store it stays what working
+## it out anew gives.
+func _kept_figures() -> void:
+	var sim := town()
+	sim.inventory.storage_capacity += 3000
+	for kind in ["house", "sawmill", "well", "house", "shelter"]:
+		for good in sim.settlement.cost(kind):
+			sim.inventory.receive_worker(good, int(sim.settlement.cost(kind)[good]))
+		machine(sim, kind, 2) if sim.settlement.spec(kind)["role"] == "station" else put(sim, kind)
+	while sim.workers.size() < 36 and sim.debug_admit_survivor() >= 0:
+		pass
+	sim.autostaff.set_enabled(true)
+	var board = sim.job_board
+	var town = sim.settlement
+	var wrong := {"room": 0, "homes": 0, "land": 0, "fields": 0}
+	var rooms := {}
+	var uses := {}
+	var lands := {}
+	for i in 400:
+		match i:
+			60:
+				for good in ["planks", "metal", "wood"]:
+					sim.inventory._take(good, 9999)
+				for kind in ["workshop", "house"]: # planned, not paid for: the plans ask for room in the store
+					sim.apply({"cmd": "strategy", "action": "place", "id": kind, "cell": town.nearest_valid_cell(kind, Vector3(8, 0, 0))})
+			120:
+				for section in [Vector2i(1, 2), Vector2i(3, 2), Vector2i(2, 1), Vector2i(2, 3)]:
+					town.owned[section] = true
+				town.revision += 1
+			180:
+				town._lift("house", 2)
+				town.revision += 1
+			240: # the day before winter, with a few steps to go
+				while sim.clock.season_at(sim.clock.day_index() + 1) != "winter":
+					sim.clock.ticks += sim.clock.ticks_per_day
+				sim.clock.ticks += sim.clock.ticks_per_day - sim.clock.tick_of_day() - 20
+			320:
+				for kind in ["wood", "scrap"]:
+					for id in sim.fields.order.duplicate():
+						if sim.fields.nodes.has(id) and sim.fields.nodes[id]["kind"] == kind:
+							sim.fields.take_node(id, 9999)
+		sim.step()
+		sim.drain_events()
+		board.begin_step()
+		for amount in [0, 3]: # the store changes in the middle of a step too
+			sim.inventory.receive_worker("planks", amount)
+			var room: int = board.plan_room()
+			rooms[room] = true
+			wrong["room"] += int(room != (0 if town.plans.is_empty() else board._plan_room()))
+		var homes: Dictionary = board._home_figures().duplicate(true)
+		board.begin_step()
+		board._homes_of = []
+		wrong["homes"] += int(homes != board._home_figures())
+		uses[homes["use"].hash()] = true
+		board.end_step()
+		for good in board.RAW:
+			var factor: float = town.regional_factor(good)
+			lands[factor] = true
+			wrong["land"] += int(factor != 1.0 / town.land.gather_bonus(good, town.owned))
+			wrong["fields"] += int(sim.fields.has_any(good) != sim.fields.nodes.values().any(func(node): return node["kind"] == good and int(node["units"]) > 0))
+	check(rooms.size() > 1 and uses.size() > 2 and lands.size() > 1, "fixture: plans, homes and land did change (%d, %d, %d)" % [rooms.size(), uses.size(), lands.size()])
+	for what in wrong:
+		check(wrong[what] == 0, "kept figures of 36 people equal those worked out anew: %s (%d wrong)" % [what, wrong[what]])
 
 ## Owner, 2026-12-23: "kinda smooth but a little bit laggy". What made single steps long was everybody looking for work
 ## at once and every map and distance worked out anew after each building. This counts that work instead of the time.

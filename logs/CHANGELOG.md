@@ -1285,3 +1285,20 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Evidence (desktop, headless, Godot 4.4.1):** warden 33/33 with eight new checks, five of which fail on the code before. All suites of the quick gate against `main`: still red there and here, no suite failing in a new way; those that differed were run again by themselves.
 - **How hard he is (`road_probe.gd`, 4 fights each, mark II, skills 2, 4 Guards; before -> now):** rifle 3/4 -> 4/4, 107 to 158 s -> 71 to 101 s; shotgun 4/4 -> 4/4, 125 to 221 s -> 84 to 125 s; hammer 4/4 -> 4/4, 118 to 191 s -> 118 to 261 s. Long rifle without Guards 0/4 -> 0/4. Fights with guns are shorter because he no longer walks off in the middle of them.
 - **Limits:** not looked at on the screen, not played on a phone; four fights each are few.
+## 2026-12-24 — Lag with 35 people
+- **Owner:** "the game lags on 35 people".
+- **Found:** with 36 people in 45 buildings the biggest part of a simulation step was the people, and much of that was the same few figures worked out again for each of them: the room the plans need in the store (about 15 times a step), what the homes use and take, how fast each good is gathered on the land owned, whether a good still grows anywhere.
+- **Changed:** those figures are kept until something they are made of changes (logs/03, "Figures that outlive a step"). Outside "detail" people and infected take their lighter models earlier. No rule or number of the game changed.
+- **Simulation (desktop, headless, `step_probe.gd`, 2 game minutes, before → after):** 36 people 4.58 → 3.38 ms a step on average, 60 people 6.04 → 4.48 ms. The town ended in exactly the same state (same digest) in both.
+- **Whole frames without drawing (desktop, headless, ready-made models, 36 people, one run each):** 2.33 → 2.17 ms on average, slowest hundredth 5.26 → 4.72 ms.
+- **Drawing (desktop, software GL, 540 x 960, ready-made models, all 36 people in the picture):** the people 71,000 → 52,000 triangles; draw calls unchanged. Full and lighter models compared side by side at that size: no difference seen.
+- **Still the dearest in the picture (software drawing, a hint only):** the shadow of the sun, and people with their moving limbs, each about a quarter of a frame.
+- **Suites:** all 84 of the quick gate on this change and on `main`, compared line by line. Both are red in the same places (28 without a fault); nothing fails in a new way. The errors of `crowd_marks.gd` came and went between runs on both. New in `speed_tests`: kept figures equal those worked out anew through building, land, House levels, winter and bare fields.
+- **Tried and taken out:** calm people moving their limbs at half pace when the phone is slow already; `smooth_tests` says on purpose that they do not.
+- **Limits:** not tried on a phone, so whether the lag is gone there is not known. The two slowest single steps (jobs dealt out anew, a new day) are about as long as before.
+
+## 2026-12-26 — Open pull requests settled
+- **Asked (owner):** "There are other open prs merge or close them n give m apk".
+- **Merged:** #49 (the Warden no longer drops a fight) and #50 (lag with 35 people). Where #50 and `main` had sped up the same thing, `main`'s way stayed (`housing.lists`, `has_any`); what #50 kept of its own: home use, plan room, the land's factor, lighter figures sooner.
+- **Closed:** #2, the first import of Batch 0: no shared history with `main`, which holds newer versions. Its branch stays.
+- **Evidence (headless desktop):** the 88 quick-gate suites on the merged state; none fails in a new way against the state before. `warden_tests` 33/33, `speed_tests` has its five new checks. The gate stays red for the older failures. Not tried on a phone; the times in #50 were not measured again.
