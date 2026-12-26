@@ -216,7 +216,7 @@ func levels_owned() -> int:
 
 ## How many times the first price everything costs now.
 func dearer() -> float:
-	return pow(float(_rules["dearer"]), levels_owned())
+	return minf(float(_rules["dearer_most"]), pow(float(_rules["dearer"]), levels_owned()))
 
 static func _cost_at(def: Dictionary, at: int) -> Dictionary:
 	var row: Dictionary = def["levels"][at - 1]["cost"] if def.has("levels") else def["cost"]

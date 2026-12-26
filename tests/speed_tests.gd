@@ -58,20 +58,20 @@ func _nearest_pickup() -> void:
 	var drop: String = sim.settlement.holder_id("drop_point", drop_at)
 	empty(sim)
 	check(Hubs.walk_seconds(sim, saw.point, drop) < Hubs.walk_seconds(sim, saw.point, Ledger.HQ_ID), "fixture: the Drop point is nearer to the Sawmill than HQ")
-	check(str(Hubs.pickup_order(sim, saw.point)[0]) == drop, "the nearest store comes first, a Drop point too")
+	check(str(Hubs.drop_order(sim, saw.point)[0]) == drop and Hubs.pickup(sim, saw.point) == Ledger.HQ_ID, "goods are left at the nearest door, a Drop point too, and fetched at the nearest store")
 	sim.inventory.receive_worker("wood", 30, Ledger.HQ_ID)
 	sim.inventory.receive_worker("wood", 6, drop)
 	var trips: Array = sim.job_board.transport_jobs().filter(func(j): return j["to"]["id"] == saw.id)
-	check(trips.size() == 2 and trips[0]["from"]["id"] == drop and int(trips[0]["qty"]) == 6 and trips[1]["from"]["id"] == Ledger.HQ_ID, "a Hauler is asked to fetch the 6 wood there and only the rest from HQ")
+	check(trips.size() == 1 and trips[0]["from"]["id"] == Ledger.HQ_ID, "a Hauler is asked to fetch it all in one place, also what was left at the Drop point")
 	sim.inventory._take("wood", 9999)
 	sim.inventory.receive_worker("wood", 6, drop)
 	var hauler = sim.workers[0]
 	hauler.recover_health()
-	hauler.position = sim.inventory.holder_position(drop)
+	hauler.position = sim.inventory.holder_position(Ledger.HQ_ID)
 	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "hauler", "quantity": 1})
 	sim.hero.position = Vector3(-30, 0, -30)
 	var took := seconds(sim, 60.0, func(): return int(saw.input.get("wood", 0)) == 6)
-	check(int(saw.input.get("wood", 0)) == 6 and sim.carts.loaded("wood") == 0 and sim.inventory.stock_of("wood") == 0, "the wood goes straight from the Drop point into the machine in %.1f s; the cart leaves it to the Hauler" % took)
+	check(int(saw.input.get("wood", 0)) == 6 and sim.inventory.stock_of("wood") == 0, "wood left at the Drop point is in the machine %.1f s later" % took)
 
 ## Owner, 2026-12-23: "kinda smooth but a little bit laggy". What made single steps long was everybody looking for work
 ## at once and every map and distance worked out anew after each building. This counts that work instead of the time.
@@ -123,7 +123,7 @@ func _few_searches() -> void:
 			for sid in sim.station_ids():
 				var to: Vector3 = sim.stations[sid].point
 				var all_stores: Dictionary = Hubs._new_orders(sim, sim.inventory.holder_ids(), town.worker_nav)
-				wrong += 1 if Hubs.pickup_order(sim, to) != Hubs.ranked(sim, to, all_stores["hubs"]) + Hubs.ranked(sim, to, all_stores["others"], false) else 0
+				wrong += 1 if Hubs.drop_order(sim, to) != Hubs.ranked(sim, to, all_stores["hubs"]) + Hubs.ranked(sim, to, all_stores["others"], false) else 0
 	check(begun >= 6 and kept >= 6, "a finished building keeps the maps it was planned on (%d begun, %d kept)" % [begun, kept])
 	check(fields > 200 and wrong == 0, "distances put right after a building are the ones measured anew (%d fields, %d wrong)" % [fields, wrong])
 	check(all["loads"] > 0 and all["machines"] > 0, "fixture: people look for loads and machines")

@@ -232,30 +232,24 @@ func _run() -> void:
 		exact_refund = exact_refund and int(after_stock[g]) - int(before_stock[g]) == floori(float(spent[g]) * float(cfg["strategy"]["demolition_refund"]))
 	check(exact_refund, "demolition refunds exactly 50% of the cost of every level built")
 
-	# --- Warehouse levels and per-good filters.
+	# --- Warehouse levels and one stock.
 	var wh := make(304)
 	stock(wh, {"wood": 20, "scrap": 10, "planks": 40, "metal": 10})
 	var depot_at := build(wh, "depot")
 	var depot_id: String = wh.settlement.holder_id("depot", depot_at)
 	var cap1 := wh.inventory.holder_capacity(depot_id)
 	check(wh.inventory.has_holder(depot_id) and cap1 == int(wh.settlement.level_spec("depot", 1)["capacity"]), "a warehouse is a storage holder with its level's capacity")
-	check(wh.apply({"cmd": "jobs", "action": "filter", "holder": depot_id, "goods": ["planks"]})["ok"], "a warehouse accepts a per-good filter")
-	check(not wh.apply({"cmd": "jobs", "action": "filter", "holder": "hq", "goods": ["planks"]})["ok"] and not wh.apply({"cmd": "jobs", "action": "filter", "holder": depot_id, "goods": ["gold"]})["ok"], "the HQ cannot be filtered and unknown goods are rejected")
-	check(wh.inventory.receive_worker("wood", 5, depot_id) == 0 and wh.inventory.receive_worker("planks", 5, depot_id) == 5, "a filtered warehouse refuses other goods and takes the listed one")
+	# Owner, 2026-12-26: all stores share one stock, so a store has no filter of its own any more.
+	check(not wh.apply({"cmd": "jobs", "action": "filter", "holder": depot_id, "goods": ["planks"]})["ok"], "a warehouse has no filter: every store opens onto the whole stock")
 	var cargo_probe := Inventory.new(20, 10, {})
 	cargo_probe.add_holder("w", 30, Vector3.ZERO)
-	cargo_probe.set_filter("w", ["planks"])
 	cargo_probe.receive_worker("wood", 8, "hq")
-	check(not cargo_probe.transact({}, {"wood": 5}) and cargo_probe.stock_of("wood") == 8 and cargo_probe.holder_free("hq") == 2 and cargo_probe.free_storage() == 32, "a filtered reward rolls back a partial deposit and restores free space")
-	cargo_probe.set_filter("w", [])
-	check(cargo_probe.transact({}, {"wood": 5}) and cargo_probe.holder_stock("w")["wood"] == 3 and cargo_probe.stock_total() == 13, "clearing the filter lets the same goods fill HQ and the Warehouse")
-	check(wh.settlement.deposit_route_with_room(Vector3(0, 0, 4), "wood") != wh.settlement.deposit_route_with_room(Vector3(0, 0, 4), "planks") or wh.inventory.holder_free("hq") > 0, "drop-off routing skips holders whose filter refuses the good")
+	check(cargo_probe.transact({}, {"wood": 5}) and cargo_probe.stock_total() == 13 and cargo_probe.free_storage() == 27 and cargo_probe.held("w", "wood") == 13, "a reward goes into the shared stock")
+	check(not cargo_probe.transact({}, {"wood": 28}) and cargo_probe.stock_total() == 13 and cargo_probe.free_storage() == 27, "one that does not fit rolls back whole")
 	var remover := Inventory.new(20, 10, {})
 	remover.add_holder("w", 30, Vector3.ZERO)
-	remover.set_filter("w", ["planks"])
-	remover.receive_worker("planks", 20, "w")
-	check(not remover.remove_holder("w") and remover.holder_stock("w")["planks"] == 20 and remover.holder_free("hq") == 10 and remover.stock_total() == 20, "failed Warehouse removal rolls back the partial transfer and restores both holder totals")
-	wh.apply({"cmd": "jobs", "action": "filter", "holder": depot_id, "goods": []})
+	remover.receive_worker("planks", 25, "w")
+	check(not remover.remove_holder("w") and remover.stock_of("planks") == 25 and remover.free_storage() == 15, "a Warehouse whose goods fit nowhere else is not removed and nothing is lost")
 	stock(wh, {"planks": 20, "metal": 10})
 	wh.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": depot_at})
 	assign(wh, 0, "builder")
@@ -268,8 +262,8 @@ func _run() -> void:
 	stock(huts, {"wood": 30})
 	var lodge_at := build(huts, "camp")
 	var lodge_id: String = huts.settlement.holder_id("camp", lodge_at)
-	check(huts.inventory.has_holder(lodge_id) and huts.inventory.holder_filter(lodge_id) == ["wood", "scrap", "food"], "a camp is local storage that takes wood, scrap and food")
-	check(huts.inventory.receive_worker("planks", 3, lodge_id) == 0 and huts.inventory.receive_worker("wood", 3, lodge_id) == 3 and huts.inventory.receive_worker("scrap", 3, lodge_id) == 3, "the camp refuses planks and accepts wood and scrap")
+	check(huts.inventory.has_holder(lodge_id), "a camp is a place to leave goods at")
+	check(huts.inventory.receive_worker("wood", 3, lodge_id) == 3 and huts.inventory.receive_worker("scrap", 3, lodge_id) == 3, "it accepts wood and scrap")
 	check(huts.settlement.at_depot(huts.settlement.buildings[0]["access"]), "a camp door is a drop-off point")
 
 	# --- Blueprint gating, regions and locked buildings.
@@ -306,7 +300,7 @@ func _run() -> void:
 	world.inventory.receive_worker("scrap", 20)
 	var w_saw := build(world.sim, "sawmill")
 	var w_depot := build(world.sim, "depot")
-	world.sim.apply({"cmd": "jobs", "action": "filter", "holder": world.settlement.holder_id("depot", w_depot), "goods": ["planks", "wood"]})
+	world.sim.apply({"cmd": "jobs", "action": "safe", "good": "planks", "share": 10})
 	world.sim.workers[2].earned_tier = "settlers"
 	world.sim.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": w_saw})
 	assign(world.sim, 0, "operator")
@@ -317,7 +311,7 @@ func _run() -> void:
 	check(world.sim.stations[world.sim.station_id("sawmill", w_saw)].cycles > 0 or not world.sim.sites.is_empty(), "fixture: production or construction is mid-way when saving")
 	var path := "user://m2-regression.dat"
 	Save.clear(path)
-	check(world.save_checkpoint(path), "checkpoint with sawmill, upgrade site, filtered warehouse and a Settlers worker")
+	check(world.save_checkpoint(path), "checkpoint with sawmill, upgrade site, a kept good, warehouse and a Settlers worker")
 	var restored := MAIN.instantiate() as World
 	root.add_child(restored)
 	restored.set_physics_process(false)
@@ -329,7 +323,7 @@ func _run() -> void:
 		if var_to_str(parts_a[key]) != var_to_str(parts_b[key]):
 			printerr("DIVERGE ", key, ": ", var_to_str(parts_a[key]).left(300), " | ", var_to_str(parts_b[key]).left(300))
 	check(restored.sim.state_digest() == world.sim.state_digest(), "restored sim state digest equals the saved state")
-	check(restored.inventory.holder_filter(restored.settlement.holder_id("depot", w_depot)) == ["planks", "wood"] and restored.sim.workers[2].earned_tier == "settlers" and restored.sim.workers[2].tier == world.sim.workers[2].tier, "filters and worker earned tiers survive the save")
+	check(restored.sim.job_board.safe == {"planks": {"share": 10}} and restored.sim.workers[2].earned_tier == "settlers" and restored.sim.workers[2].tier == world.sim.workers[2].tier, "what is kept and worker earned tiers survive the save")
 	check(restored.settlement.blueprints == world.settlement.blueprints and restored.settlement.sites.size() == world.settlement.sites.size(), "blueprints and the upgrade site survive the save")
 	for i in range(900):
 		world._tick_workers(0.1)

@@ -139,9 +139,6 @@ static func _storage(sim, out: Array) -> void:
 		out.append({"key": "storage", "text": "Storage is full (%d/%d)" % [used, cap], "fix": "Build a Warehouse, or spend some goods", "rank": 0, "act": "store", "now": true})
 	elif float(used) >= NEARLY_FULL * float(cap):
 		out.append({"key": "storage_soon", "text": "Storage is nearly full (%d/%d)" % [used, cap], "fix": "A Warehouse adds room for %d" % int(sim.settlement.level_spec("warehouse", 1)["capacity"]), "rank": 60, "act": "store", "now": true})
-	for id in sim.carts.ids():
-		if bool(sim.carts.carts[id]["blocked"]):
-			out.append({"key": "cart:" + id, "text": "A Drop point cart cannot unload", "fix": "Every store it can reach is full: build a Warehouse", "rank": 5, "act": "store"})
 
 static func _houses(sim, out: Array) -> void:
 	for row in _short_homes(sim):

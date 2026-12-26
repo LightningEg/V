@@ -15,11 +15,13 @@ const Content=preload("res://scripts/core/content.gd")
 ## v33 (Stage 3, M5-02): housing arrivals per day and village migrants. (v31 and v33 were built in parallel;
 ## v32 was never used.)
 ## v34 stores hero training and station cargo intent.
-## v35 stores the Drop point carts (top-level "carts"); older saves have no Drop points.
+## v35 stored the Drop point carts (top-level "carts", gone in v37); older saves have no Drop points.
 ## v36 (owner, 2026-12-22): attacks, guards that are no people, items that wear. Feasts, comforts, gifts and
 ## the Fast/Thrifty choice are gone.
-const VERSION:=36
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,33,34,35]
+## v37 (owner, 2026-12-26): one stock for the whole town. Drop points hold nothing and have no carts (what rolled on one
+## is back in storage), storage rules per building are gone, `jobs.safe` says how much of a good is always kept.
+const VERSION:=37
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,33,34,35,36]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Combat=preload("res://scripts/sim/sim_combat.gd")
@@ -34,7 +36,6 @@ const Dealer=preload("res://scripts/sim/sim_dealer.gd")
 const Roads=preload("res://scripts/sim/sim_roads.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
-const Carts=preload("res://scripts/sim/sim_carts.gd")
 const Orders=preload("res://scripts/sim/sim_orders.gd")
 const Skills=preload("res://scripts/sim/sim_skills.gd")
 const Trips=preload("res://scripts/sim/sim_trips.gd")
@@ -53,6 +54,7 @@ const Roles=preload("res://scripts/core/roles.gd")
 const Housing=preload("res://scripts/sim/sim_housing.gd")
 const Site=preload("res://scripts/sim/sim_site.gd")
 const Station=preload("res://scripts/sim/sim_station.gd")
+const JobBoard=preload("res://scripts/sim/sim_job_board.gd")
 const DIFFICULTIES:=["relaxed","standard","challenge"]
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
@@ -114,14 +116,13 @@ static func _town(sim,people: Array) -> Dictionary:
 		"stations":sim.station_ids().reduce(func(acc,id):
 			acc[id]=sim.stations[id].snapshot()
 			return acc,{}),
-		"jobs":{"orders":sim.job_board.orders.duplicate(),"keep":sim.job_board.keep_at_hq.duplicate(),"keep_at":sim.job_board.keep_at.duplicate(true),"max_stock":sim.job_board.max_stock.duplicate(),"first":sim.job_board.load_order.duplicate()},
+		"jobs":{"orders":sim.job_board.orders.duplicate(),"safe":sim.job_board.safe.duplicate(true),"max_stock":sim.job_board.max_stock.duplicate(),"first":sim.job_board.load_order.duplicate()},
 		"paths":sim.paths.snapshot(),
 		"neighbors":sim.neighbors.snapshot(),
 		"nests":sim.nests.snapshot(),
 		"combat":sim.combat.snapshot(),"items":sim.gear.snapshot(),"guards":sim.guards.snapshot(),"raids":sim.raids.snapshot(),
 		"v2":sim.v2_snapshot(),
 		"ambitions":sim.ambitions.snapshot(),
-		"carts":sim.carts.snapshot(),
 		"fields":sim.fields.snapshot(),
 		"facts":sim.facts.snapshot(),
 		"threats":sim.risk.snapshot(),"autonomy":sim.autonomy.snapshot(),
@@ -326,7 +327,7 @@ static func valid_time_in(value: Variant) -> bool:
 ## A job names all the units a place still wants; the Hauler takes what fits. The biggest pack holds 24, a strong back
 ## 4 more, and a Trader with every skill for it far more (sim_neighbors MAX_PACK). (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
 ## SimJobBoard.LOADS, in any order.
-const JOB_LOADS := ["homes","machines","sites","rest"]
+const JOB_LOADS := ["sites","homes","machines","rest"]
 const MAX_JOB_UNITS := 1000
 const MAX_CARGO := Neighbors.MAX_PACK
 
@@ -762,19 +763,45 @@ static func _migrate_v36(data: Dictionary) -> void:
 	var hp: Variant=pd.get("hp") if pd is Dictionary else null
 	data["combat"]={"hurt":{},"hq":0.0,"people":{},"down":{},"hero":clampi(hp,1,1000) if hp is int else 100}
 
-## v36 holds less everywhere (goods are precious). What no longer fits waits in the cache; nothing is deleted.
+## v37: what a cart carried is in storage. Who had the old order of carrying (it was never touched) gets the new one:
+## building sites first.
+static func _migrate_v37(data: Dictionary) -> void:
+	var ld: Variant=data.get("ledger")
+	if ld is Dictionary and ld.get("holders") is Dictionary and ld["holders"].get(Ledger.HQ_ID) is Dictionary and ld.get("stock") is Dictionary:
+		for cart in data["carts"] if data.get("carts") is Array else []:
+			for good in cart["load"] if cart is Dictionary and cart.get("load") is Dictionary else {}:
+				if good in Ledger.KINDS and cart["load"][good] is int and cart["load"][good]>0:
+					for pile in [ld["stock"],ld["holders"][Ledger.HQ_ID]["stock"]]:
+						pile[good]=int(pile.get(good,0))+int(cart["load"][good])
+	data.erase("carts")
+	var jobs: Variant=data.get("jobs")
+	if jobs is Dictionary:
+		jobs.erase("keep")
+		jobs.erase("keep_at")
+		if jobs.get("first")==["homes","machines","sites","rest"]:
+			jobs.erase("first")
+
+## Older saves may hold more under a roof than fits there now. It goes to where there is room, goods that are promised to
+## a building site first; what fits nowhere waits in the cache. Nothing is deleted.
 static func _fit_storage(data: Dictionary,cfg: Dictionary) -> void:
 	var ld: Variant=data.get("ledger")
 	if not ld is Dictionary or not ld.get("holders") is Dictionary or not ld.get("stock") is Dictionary or not data.get("buildings") is Array:
 		return
 	var homes: Variant=data.get("housing")
-	var rooms:={Ledger.HQ_ID:Housing.hq_capacity(cfg,str(homes.get("tier","survivors")) if homes is Dictionary else "survivors")}
-	var town:=Settlement.new(Ledger.new(),cfg)
+	var ground:=Settlement.Land.new()
+	ground.configure(cfg["content"])
+	if Settlement.Land.valid_data(data.get("run_land",{}),cfg["content"]):
+		ground.restore(data.get("run_land",{}))
+	var town:=Settlement.new(Ledger.new(),cfg,ground)
+	if data.has("skills") and Skills.valid_data(data["skills"],cfg["content"]):
+		town.store_factor=Skills.saved_store(data["skills"],cfg["content"])
+	var rooms:={Ledger.HQ_ID:Housing.hq_capacity(cfg,str(homes.get("tier","survivors")) if homes is Dictionary else "survivors",town.store_factor)}
 	for b in data["buildings"]:
 		if b is Dictionary and b.get("kind") is String and b.get("anchor") is Vector2i and Settlement.HOLDER_KINDS.has(b["kind"]):
 			rooms[town.holder_id(b["kind"],b["anchor"])]=town.holder_capacity_of(b)
 	var cache: Dictionary=ld["cache"] if ld.get("cache") is Dictionary else {}
 	ld["cache"]=cache
+	var homeless:={}
 	for id in ld["holders"]:
 		var row: Variant=ld["holders"][id]
 		if not rooms.has(id) or not row is Dictionary or not row.get("stock") is Dictionary:
@@ -788,18 +815,48 @@ static func _fit_storage(data: Dictionary,cfg: Dictionary) -> void:
 			var most: String=row["stock"].keys().reduce(func(a,b): return a if int(row["stock"][a])>=int(row["stock"][b]) else b)
 			var moved:=mini(over,maxi(1,int(row["stock"][most])/2))
 			row["stock"][most]=int(row["stock"][most])-moved
-			ld["stock"][most]=int(ld["stock"].get(most,0))-moved
-			cache[most]=int(cache.get(most,0))+moved
+			homeless[most]=int(homeless.get(most,0))+moved
 			over-=moved
-	var jobs: Variant=data.get("jobs")
-	if jobs is Dictionary:
-		var kept: Dictionary={Ledger.HQ_ID:jobs.get("keep")}
-		if jobs.get("keep_at") is Dictionary:
-			kept.merge(jobs["keep_at"])
-		for id in kept:
-			for good in kept[id] if kept[id] is Dictionary and rooms.has(id) else {}:
-				if kept[id][good] is int:
-					kept[id][good]=mini(kept[id][good],int(rooms[id]))
+	var promised:=_promised(ld)
+	var goods: Array=homeless.keys()
+	goods.sort_custom(func(a,b): return int(promised.get(a,0))>int(promised.get(b,0)))
+	for sites_first in [true,false]:
+		for good in goods:
+			for id in ld["holders"]:
+				var row: Variant=ld["holders"][id]
+				if not rooms.has(id) or not row is Dictionary or not row.get("stock") is Dictionary:
+					continue
+				var room:=int(rooms[id])
+				for kind in row["stock"]:
+					room-=int(row["stock"][kind])
+				var put:=mini(room,int(homeless[good]))
+				if sites_first:
+					put=mini(put,int(promised.get(good,0))-(int(ld["stock"].get(good,0))-int(homeless[good])))
+				if put>0:
+					row["stock"][good]=int(row["stock"].get(good,0))+put
+					homeless[good]-=put
+	for good in goods:
+		if int(homeless[good])>0:
+			ld["stock"][good]=int(ld["stock"].get(good,0))-int(homeless[good])
+			cache[good]=int(cache.get(good,0))+int(homeless[good])
+			# Not even room for what the sites were promised: they are promised again as soon as there is.
+			var over: int=int(promised.get(good,0))-int(ld["stock"][good])
+			for site in ld["site_reserved"] if ld.get("site_reserved") is Dictionary else {}:
+				var cut:=mini(maxi(0,over),int(ld["site_reserved"][site].get(good,0)))
+				if cut>0:
+					ld["site_reserved"][site][good]-=cut
+					over-=cut
+	var all_room:=0
+	for id in rooms:
+		all_room+=int(rooms[id])
+	for w in data["workers"] if data.get("workers") is Array else []:
+		if w is Dictionary and w.get("until") is int:
+			w["until"]=mini(w["until"],all_room)
+	var policy: Variant=data.get("autonomy")
+	if policy is Dictionary and policy.get("keep") is Dictionary:
+		for good in policy["keep"]:
+			if policy["keep"][good] is int:
+				policy["keep"][good]=mini(policy["keep"][good],all_room)
 	var fd: Variant=data.get("faction")
 	if fd is Dictionary and fd.get("targets") is Dictionary:
 		for good in fd["targets"]:
@@ -810,6 +867,13 @@ static func _fit_storage(data: Dictionary,cfg: Dictionary) -> void:
 		held+=int(cache[good])
 	if held>int(cfg["economy"]["cache_capacity"]):
 		ld["cache_limit"]=held
+
+static func _promised(ld: Dictionary) -> Dictionary:
+	var out:={}
+	for site in ld["site_reserved"].values() if ld.get("site_reserved") is Dictionary else []:
+		for good in site if site is Dictionary else {}:
+			out[good]=int(out.get(good,0))+(int(site[good]) if site[good] is int else 0)
+	return out
 
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
@@ -962,7 +1026,7 @@ static func _cheaper_site(record: Variant,promised: Variant,site,stock) -> void:
 	record["delivered"]["planks"]=got-back
 	promised["planks"]=need-(got-back)
 	for holder in stock.holder_ids():
-		if back>0 and stock.accepts(holder,"planks"):
+		if back>0:
 			back-=stock.receive_worker("planks",back,holder)
 	if back>0:
 		stock._cache["planks"]=int(stock._cache.get("planks",0))+back
@@ -1044,9 +1108,9 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 			_migrate_v31(data)
 		if source_schema<33:
 			_migrate_v33(data)
-		if source_schema<35:
-			data["carts"]=[]
-		_migrate_v36(data)
+		if source_schema<36:
+			_migrate_v36(data)
+		_migrate_v37(data)
 		_fit_storage(data,cfg)
 	data=_to_yards(_to_lines(data,cfg),cfg)
 	if breathe.is_valid():
@@ -1423,11 +1487,6 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		return {}
 	if not Roads.valid_data(data.get("roads",{}),neighbor_record["places"],cfg["content"]["combat"]["enemies"]):
 		return {}
-	if not Carts.valid_data(data.get("carts"),stock):
-		return {}
-	var on_carts:=Carts.protected_in(data["carts"])
-	for good in on_carts:
-		moving[good]=int(moving.get(good,0))+int(on_carts[good])
 	stock.restore_moving(moving)
 	var player: Dictionary=data["player"]
 	var looks: Variant=player.get("facing",Vector3.FORWARD) # older saves have none
@@ -1486,22 +1545,15 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	else:
 		# Older saves had no sites; nothing is reserved.
 		stock.restore_site_reservations({})
-	var jobs_data: Variant=data.get("jobs",{"keep":{}})
-	if not jobs_data is Dictionary or not jobs_data.get("keep") is Dictionary:
+	var jobs_data: Variant=data.get("jobs",{})
+	if not jobs_data is Dictionary:
 		return {}
-	for good in jobs_data["keep"]:
-		if not good in Ledger.KINDS or not integer(jobs_data["keep"][good],1,stock.holder_capacity(Ledger.HQ_ID)):
-			return {}
-	var keep_at_data: Variant=jobs_data.get("keep_at",{})
-	if not keep_at_data is Dictionary:
+	jobs_data["safe"]=jobs_data.get("safe",{})
+	if not jobs_data["safe"] is Dictionary:
 		return {}
-	for holder in keep_at_data:
-		if not holder is String or holder==Ledger.HQ_ID or not stock.has_holder(holder) or not keep_at_data[holder] is Dictionary or keep_at_data[holder].is_empty():
+	for good in jobs_data["safe"]:
+		if not good in Ledger.KINDS or not JobBoard.valid_safe(jobs_data["safe"][good]):
 			return {}
-		for good in keep_at_data[holder]:
-			if not good in Ledger.KINDS or not integer(keep_at_data[holder][good],1,stock.holder_capacity(holder)):
-				return {}
-	jobs_data["keep_at"]=keep_at_data
 	# What is carried first (2026-12-24, optional): every kind once.
 	var first: Variant=jobs_data.get("first",JOB_LOADS)
 	if not first is Array or first.size()!=JOB_LOADS.size() or not JOB_LOADS.all(func(what): return first.has(what)):

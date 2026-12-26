@@ -1,6 +1,6 @@
 extends SceneTree
 ## Owner, 2026-12-23: "remove the door idea why have a door". People come to any side of a building, and reach over to
-## one that is closed in; people, stores, carts and saves go with what is built round it.
+## one that is closed in; people, stores and saves go with what is built round it.
 const MAIN := preload("res://scenes/main.tscn")
 const World := preload("res://scripts/world/bootstrap_world.gd")
 const Save := preload("res://scripts/core/session_save.gd")
@@ -148,10 +148,8 @@ func _store() -> void:
 		check(done["ok"] and b["access"] != before and sim.inventory.holder_position(id) == b["access"], "%s: its goods are met at the new door (%s)" % [kind, done["reason"]])
 		seconds(0.5)
 		if kind == "drop_point":
-			check(sim.carts.carts[id]["position"].distance_to(b["access"]) < 0.4, "the cart waits at the new door")
-			sim.inventory.receive_worker("wood", 10, id)
-			seconds(40.0)
-			check(sim.inventory.held(id, "wood") == 0, "and takes the goods away")
+			var wood: int = sim.inventory.stock_of("wood")
+			check(sim.inventory.receive_worker("wood", 10, id) == 10 and sim.inventory.stock_of("wood") == wood + 10, "it still takes goods in")
 
 ## Buildings put down square beside square, with people at work, saved and loaded again.
 func _crowded() -> void:

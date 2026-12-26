@@ -126,25 +126,12 @@ func _run() -> void:
 	cmd(rules, {"cmd": "jobs", "action": "worker_rule", "id": 0, "amount": -1})
 	run(rules, 1500)
 	check(rules.inventory.stock_snapshot()["wood"] > 60, "clearing the rule returns to the settlement target (300)")
+	# Owner, 2026-12-26: what is kept is set for the town, not for one store (shared_store_tests plays it).
 	var keep := make()
-	stock(keep, {"wood": 80, "planks": 40, "scrap": 30})
-	var keep_depot := place_near(keep, "depot", Vector3(0, 0, 8), 8.0)
-	assign(keep, 0, "transporter")
-	check(not cmd(keep, {"cmd": "jobs", "action": "keep", "holder": "nowhere", "good": "wood", "amount": 10})["ok"] and not cmd(keep, {"cmd": "jobs", "action": "keep", "holder": keep_depot, "good": "wood", "amount": 9999})["ok"], "keep rules need a real holder and a sane amount")
-	check(cmd(keep, {"cmd": "jobs", "action": "keep", "holder": keep_depot, "good": "wood", "amount": 25})["ok"], "keep 25 wood at the depot")
-	run(keep, 1500)
-	check(keep.inventory.holder_stock(keep_depot)["wood"] == 25, "a transporter moves wood in until the depot holds exactly 25 (%d)" % keep.inventory.holder_stock(keep_depot)["wood"])
-	cmd(keep, {"cmd": "jobs", "action": "keep", "holder": keep_depot, "good": "wood", "amount": 0})
-	check(keep.job_board.keep_at.is_empty(), "clearing the last rule removes the holder from the rule table")
-	var floor_world := make()
-	stock(floor_world, {"wood": 40, "scrap": 20})
-	var floor_depot := place_near(floor_world, "depot", Vector3(0, 0, 8), 8.0)
-	floor_world.inventory.receive_worker("wood", 10, floor_depot)
-	assign(floor_world, 0, "transporter")
-	cmd(floor_world, {"cmd": "jobs", "action": "keep", "holder": "hq", "good": "wood", "amount": 30})
-	cmd(floor_world, {"cmd": "jobs", "action": "keep", "holder": floor_depot, "good": "wood", "amount": 10})
-	run(floor_world, 1500)
-	check(floor_world.inventory.holder_stock(floor_depot)["wood"] >= 10, "a holder's own keep level is never stripped to fill another")
+	check(not cmd(keep, {"cmd": "jobs", "action": "keep", "holder": "hq", "good": "wood", "amount": 10})["ok"] and not cmd(keep, {"cmd": "jobs", "action": "safe", "good": "wood", "amount": 99999})["ok"], "no keep rule for one store, and only a sane amount")
+	check(cmd(keep, {"cmd": "jobs", "action": "safe", "good": "wood", "amount": 25})["ok"] and keep.job_board.safe_of("wood") == 25, "keep 25 wood in the town")
+	cmd(keep, {"cmd": "jobs", "action": "safe", "good": "wood", "amount": 0})
+	check(keep.job_board.safe.is_empty(), "0 clears the rule")
 
 	# --- Desire paths.
 	var paths := make()
@@ -303,7 +290,7 @@ func _run() -> void:
 	world.sim.apply({"cmd": "jobs", "action": "route", "id": 1, "good": "wood", "from": {"type": "holder", "id": "hq"}, "to": {"type": "holder", "id": w_depot}})
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood", "quantity": 1})
 	world.sim.apply({"cmd": "jobs", "action": "worker_rule", "id": 0, "amount": 40})
-	world.sim.apply({"cmd": "jobs", "action": "keep", "holder": w_depot, "good": "planks", "amount": 6})
+	world.sim.apply({"cmd": "jobs", "action": "safe", "good": "planks", "amount": 6})
 	world.sim.apply({"cmd": "strategy", "action": "pave", "id": "", "cell": Vector2i(12, 12)})
 	world.sim.strategy.add_gear("backpack_12", 2)
 	world.sim.strategy.add_gear("hero_pack_1", 1)
@@ -329,7 +316,7 @@ func _run() -> void:
 		if var_to_str(parts_a[key]) != var_to_str(parts_b[key]):
 			printerr("DIVERGE ", key, ": ", var_to_str(parts_a[key]).left(240), " | ", var_to_str(parts_b[key]).left(240))
 	check(restored.sim.state_digest() == world.sim.state_digest(), "restored state digest equals the saved state")
-	check(restored.sim.workers[1].route_def == world.sim.workers[1].route_def and restored.sim.workers[0].gather_until == 40 and restored.sim.job_board.keep_at == world.sim.job_board.keep_at and restored.sim.workers[2].pack == 12 and restored.sim.strategy.hero_pack == 1 and restored.settlement.paved.has(Vector2i(13, 12)), "route, gather rule, keep rule, backpacks and paving survive the save")
+	check(restored.sim.workers[1].route_def == world.sim.workers[1].route_def and restored.sim.workers[0].gather_until == 40 and restored.sim.job_board.safe == {"planks": {"n": 6}} and restored.sim.workers[2].pack == 12 and restored.sim.strategy.hero_pack == 1 and restored.settlement.paved.has(Vector2i(13, 12)), "route, gather rule, keep rule, backpacks and paving survive the save")
 	for i in range(1200):
 		world.sim.step()
 		restored.sim.step()
@@ -357,12 +344,12 @@ func _run() -> void:
 	corrupt["paths"]["paved"] = [Vector2i(99, 99)]
 	check(Save.decode(corrupt, cfg).is_empty(), "paving outside the map is rejected")
 	corrupt = data.duplicate(true)
-	corrupt["jobs"]["keep_at"] = {"ghost": {"wood": 5}}
-	check(Save.decode(corrupt, cfg).is_empty(), "a keep rule for a missing holder is rejected")
+	corrupt["jobs"]["safe"] = {"ghost": {"n": 5}}
+	check(Save.decode(corrupt, cfg).is_empty(), "a keep rule for an unknown good is rejected")
 	var v11 := data.duplicate(true)
 	v11["schema"] = 11
 	v11.erase("paths")
-	v11["jobs"].erase("keep_at")
+	v11["jobs"].erase("safe")
 	for key in ["store", "hero_pack"]:
 		v11["gear"].erase(key)
 	for record in v11["workers"]:

@@ -245,6 +245,7 @@ func _warehouse_and_station() -> void:
 	var holder := town.depot_id(placed[1])
 	var rear := _far_edge(warehouse["rect"], warehouse["access"])
 	world.place_hero(rear)
+	var wood: int = sim.inventory.stock_of("wood")
 	sim.inventory.accept_cargo({"wood": 4})
 	world._update_hud()
 	check(town.holder_id_at(rear) == "" and world.mobile.deposit_button.is_visible_in_tree(), "Warehouse Deposit appears at the side away from its worker entrance")
@@ -252,22 +253,24 @@ func _warehouse_and_station() -> void:
 	var tap := world.mobile.deposit_button.get_global_rect().get_center()
 	world.mobile.touch_action(0, tap, true)
 	world.mobile.touch_action(0, tap, false)
-	check(sim.inventory.holder_stock(holder)["wood"] == 4 and sim.inventory.holder_stock(town.depot_id(placed[0]))["wood"] == 0, "Deposit credits only the nearby Warehouse")
+	check(sim.inventory.stock_of("wood") == wood + 4 and sim.inventory.cargo_total() == 0 and sim.inventory.held(town.depot_id(placed[0]), "wood") == wood + 4, "Deposit puts it into the stock all stores share")
 
 	var mill_cell := town.nearest_valid_cell("sawmill", Vector3(-6, 0, 6))
+	for good in town.cost("sawmill"):
+		sim.inventory.receive_worker(good, int(town.cost("sawmill")[good]))
 	var mill_placed := town.place("sawmill", mill_cell, false)
 	check(mill_placed, "fixture: a sawmill is built (%s)" % town.last_result)
 	if mill_placed:
 		sim.sync_stations()
 		var mill = sim.stations[sim.station_ids()[0]]
 		world.place_hero(_far_edge(town.buildings[0]["rect"], town.buildings[0]["access"]))
-		# Take opens at any store with something in it (owner, 2026-12-25), but only ever offers what lies in that store.
+		# Owner, 2026-12-26: every store hands out what the town has.
 		var near_id := town.depot_id(placed[0])
-		var near_goods: Dictionary = sim.inventory.holder_stock(near_id)
-		check(int(near_goods.get("wood", 0)) == 0 and world.HeroWork.fetchable_goods(sim, near_id).is_empty() and not world.HeroWork.takeable(sim, near_id).has("wood") and world._fetch_offered() == (sim.inventory.holder_total(near_id) > 0), "a Warehouse without the input cannot offer what is held elsewhere (%s)" % near_goods)
+		check(int(world.HeroWork.takeable(sim, near_id).get("wood", 0)) > 0 and world._fetch_offered(), "any Warehouse offers what the town has")
 		world.place_hero(rear)
+		wood = sim.inventory.stock_of("wood")
 		var fetched: Dictionary = sim.apply({"cmd": "hero", "action": "fetch"})
-		check(fetched["ok"] and sim.inventory.cargo_snapshot()["wood"] == 4 and sim.inventory.holder_stock(holder)["wood"] == 0, "the hero can take station inputs from the Warehouse perimeter")
+		check(fetched["ok"] and sim.inventory.cargo_snapshot()["wood"] >= 4 and sim.inventory.stock_of("wood") == wood - sim.inventory.cargo_snapshot()["wood"], "the hero can take station inputs from the Warehouse perimeter")
 		var prior := sim.inventory.deposited_snapshot()
 		sim.inventory.accept_cargo({"wood":1})
 		world._update_hud()
@@ -276,7 +279,7 @@ func _warehouse_and_station() -> void:
 		tap = world.mobile.supplies_button.get_global_rect().get_center()
 		world.mobile.touch_action(0,tap,true)
 		world.mobile.touch_action(0,tap,false)
-		check(sim.hero_fetch.is_empty() and sim.inventory.holder_stock(holder).wood==4 and sim.inventory.cargo_snapshot().wood==1 and sim.inventory.deposited_snapshot()==prior, "return only reserved goods to the nearby store without counting a new delivery")
+		check(sim.hero_fetch.is_empty() and sim.inventory.stock_of("wood")==wood and sim.inventory.cargo_snapshot().wood==1 and sim.inventory.deposited_snapshot()==prior, "return only reserved goods to the nearby store without counting a new delivery")
 		sim.apply({"cmd":"hero","action":"fetch"})
 		world.place_hero(_far_edge(mill.footprint, mill.point))
 		check(not mill.within_reach(sim.hero.position), "the hero is outside the sawmill's old entrance radius")

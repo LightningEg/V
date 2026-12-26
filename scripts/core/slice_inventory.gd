@@ -11,9 +11,11 @@ const RAW3 := ["wood", "scrap", "food"]
 const HQ_ID := "hq"
 var cargo_capacity: int
 var _cargo := _zeros()
-## Physical storage: one inventory per holder (HQ, then depots in build order).
-## Settlement totals (stock_snapshot, stock_total, storage_capacity, free_storage)
-## are derived read-only views over the holders.
+## ONE STOCK (owner, 2026-12-26: "every warehouse holds not just their own thing but the universal stuff as well").
+## Every store opens onto the same goods and the same room: who puts something away or takes something out at one door
+## reaches all of it. The holders below only say how the room adds up and which share of the goods stands under which
+## roof, because a store that falls in an attack takes its own share with it (lose_holder). Nothing else may ask for that
+## share: `held` and `holder_free` are those of the whole town.
 var _holders: Dictionary = {}
 ## Derived views only. Invalidate on mutation so the next worker sees live values,
 ## even when a transfer or rollback happens in the middle of a simulation tick.
@@ -80,41 +82,23 @@ func holder_capacity(id: String) -> int:
 func holder_total(id: String) -> int:
 	return int(_holders[id]["total"]) if _holders.has(id) else 0
 
+## Room for goods at this door: that of all stores together.
 func holder_free(id: String) -> int:
+	return free_storage() if _holders.has(id) else 0
+
+func _room_under(id: String) -> int:
 	return maxi(0, holder_capacity(id) - holder_total(id))
 
+## The share that stands under this one roof (saves and attacks only).
 func holder_stock(id: String) -> Dictionary:
 	return (_holders[id]["stock"] as Dictionary).duplicate() if _holders.has(id) else {}
 
-## Units of one good in a holder (no copy of the whole stock).
+## Units of one good that can be reached at this store: all there is.
 func held(id: String, good: String) -> int:
-	return int(_holders[id]["stock"].get(good, 0)) if _holders.has(id) else 0
+	return stock_of(good) if _holders.has(id) else 0
 
 func holder_position(id: String) -> Vector3:
 	return _holders[id]["position"] if _holders.has(id) else Vector3.ZERO
-
-## Per-good filter of a holder: an empty list accepts everything, otherwise only the
-## listed goods are placed there. The HQ cannot be filtered (it is the safety net).
-func set_filter(id: String, goods: Array) -> bool:
-	if id == HQ_ID or not _holders.has(id):
-		return false
-	var clean: Array = []
-	for kind in goods:
-		if not KINDS.has(kind) or clean.has(kind):
-			return false
-		clean.append(kind)
-	_holders[id]["filter"] = clean
-	changes += 1
-	return true
-
-func holder_filter(id: String) -> Array:
-	return (_holders[id].get("filter", []) as Array).duplicate() if _holders.has(id) else []
-
-func accepts(id: String, kind: String) -> bool:
-	if not _holders.has(id):
-		return false
-	var filter: Array = _holders[id].get("filter", [])
-	return filter.is_empty() or filter.has(kind)
 
 ## Resize a holder (upgrade). Never below what it already holds.
 func set_holder_capacity(id: String, capacity: int) -> bool:
@@ -129,7 +113,7 @@ func set_holder_capacity(id: String, capacity: int) -> bool:
 func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> bool:
 	if id.is_empty() or _holders.has(id) or capacity < 0:
 		return false
-	_holders[id] = {"capacity": capacity, "stock": _zeros(), "total": 0, "position": position, "filter": []}
+	_holders[id] = {"capacity": capacity, "stock": _zeros(), "total": 0, "position": position}
 	_order.append(id)
 	changes += 1
 	_free_slots = -1
@@ -147,7 +131,7 @@ func remove_holder(id: String) -> bool:
 	if id == HQ_ID or not _holders.has(id):
 		return false
 	var moving: Dictionary = (_holders[id]["stock"] as Dictionary).duplicate()
-	# Dry run on copies: every unit must find a holder that accepts it.
+	# Dry run on copies: every unit must find room.
 	var backup := {}
 	for other in _order:
 		if other != id:
@@ -207,9 +191,7 @@ func lose_holder(id: String, whole: bool) -> Dictionary:
 func take_from_holder(id: String, kind: String, amount: int) -> int:
 	if not _holders.has(id) or not KINDS.has(kind) or amount <= 0:
 		return 0
-	var moved := mini(amount, mini(int(_holders[id]["stock"][kind]), available(kind)))
-	_change_holder_stock(id, kind, -moved)
-	return moved
+	return _take(kind, mini(amount, available(kind)), id)
 
 ## Stage 1: take goods out of a holder to carry them into another storage holder (a Camp's store into a
 ## warehouse, a keep rule). The goods stay the town's stock, so the reserve and the site promises do not
@@ -225,9 +207,8 @@ func move_out(id: String, kind: String, amount: int) -> Dictionary:
 	if not _holders.has(id) or not KINDS.has(kind) or amount <= 0:
 		return {"moved": 0, "protected": 0}
 	var free_before := available(kind)
-	var moved := mini(amount, int(_holders[id]["stock"][kind]))
+	var moved := _take(kind, amount, id)
 	var guarded := maxi(0, moved - free_before)
-	_change_holder_stock(id, kind, -moved)
 	_moving[kind] += guarded
 	changes += 1
 	return {"moved": moved, "protected": guarded}
@@ -294,10 +275,9 @@ func take_reserved(holder_id: String, kind: String, amount: int, site_id: String
 	if not _holders.has(holder_id) or not _site_reserved.has(site_id) or amount <= 0:
 		return 0
 	var promised := int(_site_reserved[site_id].get(kind, 0))
-	var moved := mini(amount, mini(promised, int(_holders[holder_id]["stock"][kind])))
+	var moved := _take(kind, mini(amount, promised), holder_id)
 	if moved <= 0:
 		return 0
-	_change_holder_stock(holder_id, kind, -moved)
 	_site_reserved[site_id][kind] = promised - moved
 	changes += 1
 	return moved
@@ -345,7 +325,7 @@ func restore_site_reservations(data: Dictionary) -> bool:
 func holders_snapshot() -> Dictionary:
 	var out := {}
 	for id in _order:
-		out[id] = {"capacity": int(_holders[id]["capacity"]), "stock": (_holders[id]["stock"] as Dictionary).duplicate(), "filter": (_holders[id].get("filter", []) as Array).duplicate()}
+		out[id] = {"capacity": int(_holders[id]["capacity"]), "stock": (_holders[id]["stock"] as Dictionary).duplicate()}
 	return out
 
 ## Replace holder contents from validated data (ids must already exist with matching capacity).
@@ -364,15 +344,7 @@ func restore_holder_stock(data: Dictionary) -> bool:
 			total += int(amount)
 		if total > holder_capacity(id):
 			return false
-		var filter: Variant = record.get("filter", [])
-		if not filter is Array:
-			return false
-		for kind in filter:
-			if not KINDS.has(kind):
-				return false
 	for id in _order:
-		if id != HQ_ID:
-			_holders[id]["filter"] = (data[id].get("filter", []) as Array).duplicate()
 		var fresh := _zeros()
 		for kind in KINDS:
 			fresh[kind] = int(data[id]["stock"][kind])
@@ -420,24 +392,28 @@ func stock_of(kind: String) -> int:
 		_stock_by_kind[kind] = total
 	return total
 
-## Add up to amount into holders in order (HQ first). Returns units placed.
-func _put(kind: String, amount: int, only: String = "") -> int:
+## The roofs to try, the one somebody stands at first, then HQ and the others in the order they were built.
+func _doors(first: String) -> Array:
+	if first.is_empty() or first == HQ_ID or not _holders.has(first):
+		return _order
+	return [first] + _order.filter(func(id): return id != first)
+
+## Add up to amount. Returns units placed.
+func _put(kind: String, amount: int, first: String = "") -> int:
 	var left := amount
-	for id in (_order if only.is_empty() else [only]):
+	for id in _doors(first):
 		if left == 0:
 			break
-		if not _holders.has(id) or not accepts(id, kind):
-			continue
-		var room := mini(left, holder_free(id))
+		var room := mini(left, _room_under(id))
 		if room > 0:
 			_change_holder_stock(id, kind, room)
 			left -= room
 	return amount - left
 
-## Remove up to amount from holders in order (HQ first). Returns units removed.
-func _take(kind: String, amount: int) -> int:
-	var left := amount
-	for id in _order:
+## Remove up to amount. Returns units removed.
+func _take(kind: String, amount: int, first: String = "") -> int:
+	var left := maxi(0, amount)
+	for id in _doors(first):
 		if left == 0:
 			break
 		var have := mini(left, int(_holders[id]["stock"][kind]))
@@ -495,8 +471,7 @@ func gather(targets: Array, units_per_target: int, max_targets: int) -> int:
 		gained += amount
 	return gained
 
-## Move backpack cargo into a holder (physical drop-off). With no id, fill holders
-## in order. Overflow stays in the backpack.
+## Move backpack cargo into storage at a store's door. What finds no room stays in the backpack.
 func deposit(holder_id: String = "", keep: Dictionary = {}) -> int:
 	var moved := 0
 	# Stable order: wood, scrap, food. `keep`: units of a kind that stay in the backpack
@@ -559,7 +534,7 @@ func free_storage() -> int:
 	if _free_slots < 0:
 		_free_slots = 0
 		for id in _order:
-			_free_slots += holder_free(id)
+			_free_slots += _room_under(id)
 	return _free_slots
 
 func available(kind: String) -> int:
@@ -570,10 +545,9 @@ func available(kind: String) -> int:
 	var physical := stock_of(kind)
 	return maxi(0, mini(physical, physical + int(_moving[kind]) - int(reserves.get(kind,0)) - site_reserved_total(kind)))
 
-## Worker drop-off. With a holder id the goods go into that holder only (partial
-## if it is full); without one they fill holders in order.
+## Somebody puts goods away at a store's door (any store when none is named).
 func receive_worker(kind: String, amount: int, holder_id: String = "") -> int:
-	if not KINDS.has(kind) or amount <= 0:
+	if not KINDS.has(kind) or amount <= 0 or (holder_id != "" and not _holders.has(holder_id)):
 		return 0
 	return _put(kind, amount, holder_id)
 
@@ -596,8 +570,7 @@ func transact(costs: Dictionary, rewards: Dictionary) -> bool:
 		new_total += int(rewards.get(kind,0)) - int(costs.get(kind,0))
 	if new_total < 0 or new_total > storage_capacity:
 		return false
-	# Spend first (HQ first), then store rewards. Filters can make a reward unplaceable even
-	# when the totals fit, so the whole change rolls back if any unit finds no holder.
+	# Spend first (HQ first), then store rewards; the whole change rolls back if any unit finds no room.
 	var backup := {}
 	for id in _order:
 		backup[id] = (_holders[id]["stock"] as Dictionary).duplicate()

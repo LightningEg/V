@@ -252,3 +252,17 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - **Powder:** 2 sulphur + 1 fuel make 2 powder in 16 s of work. A Sulphur pit runs by itself: 1 sulphur in 10 s of work.
 - **Grenades** (`combat.json` `launcher`): 62 damage in 2.3 m, reach 8 m, 1 powder a throw, 1.8 s from throw to throw. **Mortar tower:** 120 / 170 / 240 damage every 5.0 / 4.6 / 4.2 s, reach 17 / 19 / 21 m, not closer than 4 m.
 - **Mines** (`combat.json` `powder.mine`): 130 damage in 2.6 m, one laid every 6 quiet seconds for 1 powder, as long as more than 6 powder are left.
+
+## Softer prices, more scrap, one stock (2026-12-26)
+- **Next building of a kind:** machines ×1.2 each (was 1.6), houses ×1.08 (1.35), stores and Camps ×1.1 (1.2 / 1.3), market, Barracks, Armoury ×1.2 (1.5). Never more than ×3 the base price (`by_kind.most`, was no end).
+
+| | 1st | 4th was | 4th now | 7th was | 7th now |
+|---|---|---|---|---|---|
+| Sawmill | 12 wood, 8 scrap | 50, 33 | 21, 14 | 202, 135 | 36, 24 |
+| House | 4 wood, 8 planks | 10, 20 | 6, 11 | 25, 49 | 7, 13 |
+| Smelter | 12 scrap, 8 planks | 50, 33 | 21, 14 | 202, 135 | 36, 24 |
+
+- **Upgrades:** `by_kind.raise` 1 / 1.25 / 1.4 / 1.5 (was 1 / 2 / 2.2 / 2.5).
+- **Skills:** each learned skill makes the next 1% dearer (was 5%), at most 40% in all (`dearer_most`). In every skill price, what is above 12 of a good was halved. Endless skills ×1.2 a step (was 1.35).
+- **Scrap:** more heaps lie about as the town grows: from 6 people on, 0.34 more a time and half a heap more in all for each person.
+- **Room:** Drop points no longer add to storage (they held 40 / 50 / 60). In an older game the total shrinks by that much; what does not fit then waits in the cache.

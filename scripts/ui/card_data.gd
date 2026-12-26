@@ -42,18 +42,11 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 	elif kind == "camp":
 		_camp(world, model, b)
 	elif town.HOLDER_KINDS.has(kind):
+		# One stock for the whole town (owner, 2026-12-26): every store shows all of it.
 		var hid: String = town.holder_id(kind, b["anchor"])
-		model["bars"].append({"label": "Stored", "value": inv.holder_total(hid), "max": inv.holder_capacity(hid), "text": "%d/%d" % [inv.holder_total(hid), inv.holder_capacity(hid)]})
-		var filter: Array = inv.holder_filter(hid)
-		if not filter.is_empty():
-			model["more_lines"].append("Only " + ", ".join(filter))
-		if kind == "drop_point":
-			# Only a cart that cannot unload is news.
-			var stuck: bool = sim.carts.carts.has(hid) and bool(sim.carts.carts[hid]["blocked"])
-			model["lines" if stuck else "more_lines"].append(cart_line(sim, hid))
-		else:
-			# M4-12 hub card: what the hub holds and which buildings use it (it is their nearest hub).
-			model["more_lines"].append(hub_holds_line(world, hid))
+		if kind != "drop_point":
+			_stock(model, sim)
+			model["more_lines"].append("Adds room for %d" % inv.holder_capacity(hid))
 			model["more_lines"].append(Hubs.users_line(sim, hid))
 	elif sim.housing.is_house(b):
 		_house(world, model, b)
@@ -95,39 +88,13 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 static func ranks(mark: String) -> Array:
 	return [["high", "First"], ["normal", "Normal"], ["low", "Last"]].map(func(row): return {"id": "mark_" + row[0], "caption": row[1], "picked": mark == row[0]})
 
-## Where a Drop point's goods go and what its cart is doing now.
-static func cart_line(sim, hid: String) -> String:
-	if not sim.carts.carts.has(hid):
-		return "Its cart arrives in a moment"
-	var cart: Dictionary = sim.carts.carts[hid]
-	if bool(cart["blocked"]):
-		return "Cart waits: every store it can reach is full. Build a Warehouse."
-	var goal: Dictionary = sim.carts.destination(hid)
-	var store := str(goal.get("target", ""))
-	if store == "":
-		return "Its cart has no store to go to"
-	var name := "HQ" if store == sim.inventory.HQ_ID else BuildingInfo.name_of(sim.config["content"], Hubs.kind_of(store))
-	var load: int = sim.carts.units(cart["load"])
-	var doing := "cart is here"
-	match str(cart["state"]):
-		"out":
-			doing = "cart on its way with %d" % load
-		"back":
-			doing = "cart coming back"
-	return "Goes to %s, %d s away · %s" % [name if name == "HQ" else "the " + name, roundi(float(goal["seconds"])), doing]
-
-## "Holds wood 24 · food 12 · planks 6" (the largest stocks first, at most four), or "Empty".
-static func hub_holds_line(world, hid: String) -> String:
-	var stock: Dictionary = world.sim.inventory.holder_stock(hid)
-	var goods: Array = []
-	for g in stock:
-		if int(stock[g]) > 0:
-			goods.append(str(g))
-	goods.sort_custom(func(a, b): return int(stock[a]) > int(stock[b]) or (int(stock[a]) == int(stock[b]) and a < b))
-	var parts: PackedStringArray = []
-	for g in goods.slice(0, 4):
-		parts.append("%s %d" % [str(g).replace("_", " "), int(stock[g])])
-	return ("Holds " + " · ".join(parts)) if not parts.is_empty() else "Empty"
+## All that is in storage, wherever it is looked at, and the way to the page that sets what is kept.
+static func _stock(model: Dictionary, sim) -> void:
+	var inv = sim.inventory
+	model["bars"].append({"label": "Storage", "value": inv.stock_total(), "max": inv.storage_capacity, "text": "%d/%d" % [inv.stock_total(), inv.storage_capacity]})
+	var stock: Dictionary = inv.stock_snapshot()
+	model["stock"] = inv.KINDS.filter(func(good): return int(stock[good]) > 0).map(func(good): return {"good": good, "text": str(int(stock[good]))})
+	model["buttons"].append({"id": "stock_page", "caption": "All goods"})
 
 static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var sim = world.sim
@@ -323,8 +290,7 @@ static func _camp(world, model: Dictionary, b: Dictionary) -> void:
 	var trees := int(reach.get("trees", 0))
 	var bushes := int(reach.get("bushes", 0))
 	model["more_lines"].append("In reach: %d tree%s, %d bush%s" % [trees, "" if trees == 1 else "s", bushes, "" if bushes == 1 else "es"])
-	var inv = sim.inventory
-	model["bars"].append({"label": "Stored", "value": inv.holder_total(hid), "max": inv.holder_capacity(hid), "text": "%d/%d" % [inv.holder_total(hid), inv.holder_capacity(hid)]})
+	_stock(model, sim)
 
 ## House card: the buffer of each supply the house uses and which one is missing.
 static func _house(world, model: Dictionary, b: Dictionary) -> void:

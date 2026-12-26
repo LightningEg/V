@@ -182,11 +182,7 @@ static func station(sim, st) -> Dictionary:
 				links.append(ProductionMap.limit_words(sim, out))
 				levers.append("Keep + under More")
 			else:
-				var free := 0
-				for hid in sim.inventory.holder_ids():
-					if sim.inventory.accepts(hid, out):
-						free += sim.inventory.holder_free(hid)
-				if free <= 0:
+				if sim.inventory.free_storage() <= 0:
 					links.append("storage full")
 					links.append("no room for " + _gname(sim, out))
 					levers.append("Build or upgrade a %s (Build)" % _bname(sim, "warehouse"))
@@ -303,8 +299,7 @@ static func person(sim, w) -> Dictionary:
 		"target met":
 			levers.append("Keep + on the station card")
 		"camp full":
-			levers.append("Upgrade the Camp")
-			levers.append("Build a %s nearby" % _bname(sim, "drop_point"))
+			levers.append("Build or upgrade a %s (Build)" % _bname(sim, "warehouse"))
 		"no route":
 			if Roles.job_of(w.requested_role) == "trader":
 				links.append(str(w.wait_reason) if str(w.wait_reason) != "" and str(w.wait_reason) != "no route" else "nothing chosen on Trade")

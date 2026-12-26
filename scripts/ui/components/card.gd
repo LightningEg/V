@@ -403,6 +403,11 @@ func _build() -> void:
 			_picks(s["picks"])
 	if not second and not model.get("ranks", []).is_empty():
 		_picks(model["ranks"], "users", "Come")
+	# What is in storage, the same on every store.
+	if not second and not model.get("stock", []).is_empty():
+		var r := _flow("Stock", 10)
+		for c in model["stock"]:
+			Kit.good_amount(r, str(c["good"]), str(c["text"]), Kit.TEXT, 16, 24)
 	# The price stands right over the Upgrade button.
 	var chips: Array = model.get("chips", []) if second == bool(model.get("chips_more", false)) else []
 	if not chips.is_empty():

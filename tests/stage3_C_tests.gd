@@ -253,33 +253,22 @@ func _nearest_hub() -> void:
 	check(Hubs.hub_ids(sim) == [Ledger.HQ_ID, depot_id], "HQ and the Warehouse are the hubs; the Camp is not (%s)" % str(Hubs.hub_ids(sim)))
 	check(Hubs.walk_seconds(sim, door, depot_id) < Hubs.walk_seconds(sim, door, Ledger.HQ_ID) and Hubs.nearest_hub(sim, door) == depot_id, "the Warehouse is the Camp's nearest hub by walk time (%.1f s vs %.1f s)" % [Hubs.walk_seconds(sim, door, depot_id), Hubs.walk_seconds(sim, door, Ledger.HQ_ID)])
 	clear_stock(sim)
-	check(ledger.receive_worker("scrap", 6, camp_id) == 6, "fixture: 6 scrap wait in the Camp")
+	check(ledger.receive_worker("scrap", 6, camp_id) == 6 and ledger.held(depot_id, "scrap") == 6 and ledger.held(Ledger.HQ_ID, "scrap") == 6, "6 scrap left at the Camp are there at every store")
 	check(board.transport_jobs().all(func(job): return str(job["from"].get("id", "")) != camp_id), "nobody is sent to empty the Camp")
 	check(Hubs.users_of(sim, depot_id)["camps"] == 1 and Hubs.users_line(sim, depot_id).contains("1 Camp"), "the hub card names the buildings that use it (%s)" % Hubs.users_line(sim, depot_id))
-	# The Camp stores it by itself, in its nearest hub; nothing is created or lost on the way.
 	for i in range(sim.workers.size()):
 		sim.apply({"cmd": "faction", "action": "assign", "id": i, "value": "hauler"})
 	sim.hero.position = Vector3(-23.4, 0, -23.4)
 	var total := goods_total(sim)
-	var steps := 0
-	while steps < sim.clock.ticks_per_day * 2 and int(ledger.holder_stock(camp_id).get("scrap", 0)) > 0:
-		sim.step()
-		steps += 1
 	for i in range(600):
 		sim.step()
-	check(int(ledger.holder_stock(depot_id).get("scrap", 0)) == 6 and int(ledger.holder_stock(Ledger.HQ_ID).get("scrap", 0)) == 0, "the scrap arrived at the Warehouse (%d there, %d at HQ)" % [int(ledger.holder_stock(depot_id).get("scrap", 0)), int(ledger.holder_stock(Ledger.HQ_ID).get("scrap", 0))])
 	check(goods_total(sim) == total, "conservation: %d goods before, %d after" % [total, goods_total(sim)])
-	# The Warehouse full: the next nearest hub takes it.
-	ledger.receive_worker("wood", ledger.holder_free(depot_id), depot_id)
-	check(ledger.holder_free(depot_id) == 0, "fixture: the Warehouse is full")
-	ledger.receive_worker("scrap", 6, camp_id)
-	var at_hq: int = int(ledger.holder_stock(Ledger.HQ_ID).get("scrap", 0))
-	check(Autostore.bank_camp(sim, camp_id) == 6 and int(ledger.holder_stock(Ledger.HQ_ID).get("scrap", 0)) == at_hq + 6, "with the Warehouse full the Camp's load goes to HQ")
-	check(Hubs.drop_target(sim, "planks", door, 1) == Ledger.HQ_ID and board.holder_with_room("planks", door, 1) == Ledger.HQ_ID, "drop-offs fall back the same way")
+	# One stock: a load is put away at the nearest door until everything is full, and fetched at the nearest store.
+	check(board.holder_with_room(door, 1) == depot_id and Hubs.pickup(sim, door) == depot_id and Hubs.pickup(sim, Vector3(0, 0, 6)) == Ledger.HQ_ID, "goods are left and fetched at the nearest hub (%s, %s, %s)" % [board.holder_with_room(door, 1), Hubs.pickup(sim, door), Hubs.pickup(sim, Vector3(0, 0, 6))])
+	ledger.receive_worker("wood", ledger.free_storage(), depot_id)
+	check(ledger.free_storage() == 0 and board.holder_with_room(door, 1) == "", "with storage full no door takes anything")
 	ledger._take("wood", 9999)
-	check(board.holder_with_room("planks", door, 1) == depot_id, "and return to the nearest hub once it has room")
-	# Pick-ups: the nearest hub first.
-	check(Hubs.pickup_order(sim, door)[0] == depot_id and Hubs.pickup_order(sim, Vector3(0, 0, 6))[0] == Ledger.HQ_ID, "pick-ups start at the nearest hub")
+	check(board.holder_with_room(door, 1) == depot_id, "and all do again once there is room")
 
 # --- M5-02 ----------------------------------------------------------------------------------------
 ## A town with two supplied houses (8 beds, 3 founders) and food above the reserve.
@@ -394,7 +383,7 @@ func _save_v33(world: World) -> void:
 	world.sim.housing.arrivals_on_day = 1
 	world.sim.housing.last_arrival_day = 2
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 36 and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 36 retains previous save readers")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 37 and Save.LEGACY_VERSIONS.has(36) and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 37 retains previous save readers")
 	check(base["housing"]["arrivals"] == 1 and base["housing"]["migrants"] == {"fixture_village": 3}, "the growth counters are saved (%s)" % str(base["housing"]))
 	var back := Save.decode(base.duplicate(true), cfg)
 	check(not back.is_empty() and back["data"]["housing"]["migrants"] == {"fixture_village": 3} and back["data"]["housing"]["arrivals"] == 1, "and load back")

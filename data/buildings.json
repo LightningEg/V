@@ -116,13 +116,14 @@
     {
       "id": "drop_point",
       "name": "Drop point",
-      "about": "Drop goods here. A cart brings them home.",
-      "how": [["axe", "Put it near trees or scrap"], ["backpack", "Walk up and tap Store"], ["truck", "The cart does the rest"]],
+      "about": "Drop goods here. They are in storage at once.",
+      "how": [["axe", "Put it near trees or scrap"], ["backpack", "Walk up and tap Store"], ["package", "It is in storage at once"]],
       "size": [
         1,
         1
       ],
       "role": "holder",
+      "top_level": 1,
       "unlock": "start",
       "requires_blueprint": false,
       "levels": [
@@ -132,7 +133,7 @@
             "scrap": 4
           },
           "build_work": 4,
-          "capacity": 40
+          "capacity": 0
         },
         {
           "cost": {
@@ -140,7 +141,7 @@
             "scrap": 4
           },
           "build_work": 5,
-          "capacity": 50
+          "capacity": 0
         },
         {
           "cost": {
@@ -148,7 +149,7 @@
             "metal": 2
           },
           "build_work": 6,
-          "capacity": 60
+          "capacity": 0
         }
       ]
     },

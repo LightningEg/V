@@ -311,7 +311,7 @@ func _purchases(w, id: String, cap: int) -> Array:
 ## What may be sold now: not the amount to keep, the protected reserve, or what orders, sites, the next planned
 ## building and houses wait for.
 func spare(good: String) -> int:
-	return maxi(0, mini(sim.inventory.available(good) - _planned(good) - sim.job_board.house_wants(good), sim.inventory.stock_of(good) - at_of(good)) - sim.village_orders.missing(good))
+	return maxi(0, mini(sim.inventory.available(good) - maxi(_planned(good) + sim.job_board.house_wants(good), sim.job_board.safe_of(good)), sim.inventory.stock_of(good) - at_of(good)) - sim.village_orders.missing(good))
 
 func _planned(good: String) -> int:
 	var total := 0
@@ -430,7 +430,7 @@ func state(good: String) -> String:
 	else:
 		if sim.inventory.stock_of(good) >= at_of(good):
 			return "Enough here"
-		if Trader._room_home(sim, good) <= 0:
+		if sim.inventory.free_storage() <= 0:
 			return "No room"
 		open = open.filter(func(id): return int(nb.places[id]["stock"].get(good, 0)) > 0)
 		if open.is_empty():

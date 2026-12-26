@@ -27,7 +27,6 @@ const Station = preload("res://scripts/sim/sim_station.gd")
 const Flow = preload("res://scripts/sim/sim_flow.gd")
 const Neighbors = preload("res://scripts/sim/sim_neighbors.gd")
 const Nests = preload("res://scripts/sim/sim_nests.gd")
-const Carts = preload("res://scripts/sim/sim_carts.gd")
 const Orders = preload("res://scripts/sim/sim_orders.gd")
 const Skills = preload("res://scripts/sim/sim_skills.gd")
 const Trips = preload("res://scripts/sim/sim_trips.gd")
@@ -110,8 +109,6 @@ var gear: Gear = Gear.new()
 var guards: Guards = Guards.new()
 var raids: Raids = Raids.new()
 var job_board: JobBoard = JobBoard.new()
-## The carts that empty Drop points into the Warehouse (owner, 2026-12-22).
-var carts: Carts = Carts.new()
 ## What the villages ask for, and the gifts they gave (owner, 2026-12-22).
 var village_orders := Orders.new()
 ## Trade in two taps: what to sell and buy, the Traders work out the trips (owner, 2026-12-22).
@@ -180,7 +177,6 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	settlement = Settlement.new(inventory, config, ground)
 	risk = Threats.new(config)
 	job_board.configure(self, config)
-	carts.configure(self)
 	village_orders.configure(self)
 	dealer.configure(self)
 	roads.configure(self)
@@ -519,9 +515,6 @@ func machine_ids() -> Array:
 
 ## Nobody keeps a place, an errand or a route at a building that is gone (a save would be refused).
 func _let_go() -> void:
-	for cart in carts.carts.values():
-		if cart["target"] != "" and not inventory.has_holder(cart["target"]):
-			carts._send(cart)
 	var gone := func(end) -> bool:
 		if not end is Dictionary:
 			return false
@@ -1277,8 +1270,6 @@ func _open_step() -> void:
 	_mark("hero, paths")
 	hero_work.tick(self, fixed_step)
 	_mark("hero_work")
-	carts.step(fixed_step)
-	_mark("carts")
 	land.step(self)
 	fields.step()
 	_mark("land, fields")
@@ -1373,7 +1364,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "combat": combat.snapshot(), "guards": guards.snapshot(), "items": gear.snapshot(), "raids": raids.snapshot(), "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "safe": job_board.safe, "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
 	if cities.founded():
 		state["cities"] = cities.snapshot()
 	if land.number > 0:

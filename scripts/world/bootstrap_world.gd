@@ -35,7 +35,6 @@ const Save = preload("res://scripts/core/session_save.gd")
 const Threats = preload("res://scripts/systems/threats.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
-const CartView = preload("res://scripts/view/cart_view.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const TownNeeds = preload("res://scripts/ui/town_needs.gd")
 const SiteCard = preload("res://scripts/ui/site_card.gd")
@@ -430,6 +429,9 @@ func _ready() -> void:
 	hud.menu_requested.connect(_menu_command)
 	hud.good_info = _good_info
 	hud.look_requested.connect(look_up)
+	hud.keep_requested.connect(func(good: String):
+		hud.close_menu()
+		open_stock(good))
 	hud.build_requested.connect(func(kind: String):
 		set_management(true, "build")
 		strategy_panel.focus_building(kind))
@@ -470,8 +472,6 @@ func _ready() -> void:
 		sound.enabled = not sound.enabled
 		hud.set_sound_state(sound.enabled)
 		_save_if_enabled())
-	cart_view.name = "Carts"
-	add_child(cart_view)
 	recruit_root = Node3D.new()
 	recruit_root.name = "Recruits"
 	add_child(recruit_root)
@@ -504,6 +504,14 @@ func _ready() -> void:
 	facts_panel.focus.connect(_facts_focus)
 	facts_panel.open_tab.connect(_open_management_tab)
 	facts_panel.build_store.connect(open_store_builds)
+	facts_panel.look.connect(func(good: String): look_up("good",good))
+	facts_panel.command.connect(func(cmd: Dictionary):
+		var done:=_run_command(cmd)
+		if done["ok"]:
+			_save_if_enabled()
+		else:
+			hud.toast.push(str(done["reason"]))
+		_update_hud())
 	facts_panel.buy_ammo.connect(func(): world_gear.run({"cmd":"raid","action":"ammo"}))
 	facts_panel.open_goals.connect(func(): set_management(false); _show_goal_card())
 	facts_panel.mode_changed.connect(func(index: int):
@@ -780,7 +788,6 @@ func _process(delta: float) -> void:
 				_show_worker_dropoffs()
 			field_feedback.tick(delta)
 			_animate_buildings(delta)
-		cart_view.refresh(sim, delta, view_part())
 		_update_dropoff_arrow()
 		resource_view.refresh(sim)
 		if not paused_game:
@@ -885,15 +892,12 @@ func _recover_at_hq() -> void:
 
 ## The Deposit button and key (owner, 2026-12-17: no automatic deposit at HQ or depots).
 func deposit() -> bool:
-	var store:=HeroWork.storage_in_reach(sim)
 	var stored:=_run_command({"cmd":"hero","action":"deposit"})
 	_apply_sim_events()
 	var ok:=bool(stored["ok"])
-	# The goods fly in with their number; only a Drop point needs words (its cart takes them on). What a full store
-	# left in the bag has the arrow to the next one.
-	var full:=not ok and not _full_store().is_empty()
-	notice="" if full or (ok and not Hubs.is_drop_point(store)) else str(stored["reason"])
-	_dropoff_wanted=full or (ok and _dropoff_wanted and inventory.cargo_total()>0)
+	# The goods fly in with their number.
+	notice="" if ok or not _full_store().is_empty() else str(stored["reason"])
+	_dropoff_wanted=ok and _dropoff_wanted and inventory.cargo_total()>0
 	_update_hud()
 	return ok
 
@@ -1002,8 +1006,6 @@ func _apply_sim_events() -> void:
 				var made_at: Vector3=sim.stations[event["id"]].point if sim.stations.has(event["id"]) else inventory.holder_position(str(event["id"]))
 				if Rules.planar_delta(sim.hero.position,made_at).length()<=AUTO_STORED_SEEN:
 					field_feedback.show_picture("+%d" % int(event["amount"]),Kit.good_texture(str(event["good"])),made_at,Color("#b6e0a2"))
-			"cart_unloaded":
-				field_feedback.show_value("+%d" % int(event["amount"]),event["position"],Color("#b6e0a2"))
 			"hero_deposited":
 				if int(event["healed"])>0:
 					field_feedback.show_value("+%d HP" % int(event["healed"]),sim.hero.position,Color("#b6e0a2"))
@@ -1044,8 +1046,7 @@ func _refresh_gather_view() -> void:
 	var holder := HeroWork.storage_in_reach(sim)
 	if not holder.is_empty() and inventory.holder_free(holder) == 0 and inventory.cargo_total() > 0:
 		_highlight([])
-		var next := nearest_dropoff()
-		interaction = _store_name(holder) + (" full · no room anywhere" if next.is_empty() else " full → %s %d m" % [_store_name(next["id"]), roundi(float(next["metres"]))])
+		interaction = "Storage full"
 		return
 	if _return_offered():
 		_highlight([])
@@ -1079,42 +1080,26 @@ func _refresh_gather_view() -> void:
 		return
 	interaction = _gather_preview(targets, inventory.cargo_capacity - inventory.cargo_total())
 
-## Stored goods plus what rolls between two stores on a cart, so the numbers do not dip on every trip.
-func town_stock() -> Dictionary:
-	var stock: Dictionary = inventory.stock_snapshot()
-	for id in sim.carts.carts:
-		var load: Dictionary = sim.carts.carts[id]["load"]
-		for good in load:
-			stock[good] = int(stock.get(good, 0)) + int(load[good])
-	return stock
-
 func _store_name(holder: String) -> String:
 	return "HQ" if holder == Inventory.HQ_ID else BuildingInfo.name_of(config["content"], Hubs.kind_of(holder))
 
-## The store in reach that is full while the bag holds goods for it; "" otherwise.
+## The store in reach while the bag holds goods and storage has no room; "" otherwise.
 func _full_store() -> String:
 	var here := HeroWork.storage_in_reach(sim)
 	return here if not here.is_empty() and inventory.holder_free(here) == 0 and HeroWork.depositable(sim) > 0 else ""
 
 ## Goods to put down and not one store with room: a new Depot helps, unless a store is being built already.
 func _depot_offered() -> bool:
-	if _full_store().is_empty() or not nearest_dropoff().is_empty() or not settlement.has_blueprint("depot"):
+	if _full_store().is_empty() or not settlement.has_blueprint("depot"):
 		return false
 	return not sim.site_ids().any(func(id): return settlement.HOLDER_KINDS.has(sim.sites[id].kind))
 
-## The nearest place that takes the whole bag, else the one with the most room: {id, point, metres}, {} when every
-## store is full.
+## The nearest door to storage: {id, point, metres}, {} when storage is full.
 func nearest_dropoff() -> Dictionary:
 	var best := {}
-	var most := 0
-	for id in inventory.holder_ids():
-		most = maxi(most, inventory.holder_free(id))
-	if most == 0:
+	if inventory.free_storage() == 0:
 		return {}
-	most = mini(most, maxi(1, HeroWork.depositable(sim)))
 	for id in inventory.holder_ids():
-		if inventory.holder_free(id) < most:
-			continue
 		var point := _deposit_center if id == Inventory.HQ_ID else inventory.holder_position(id)
 		var metres := Rules.planar_delta(sim.hero.position, point).length()
 		if best.is_empty() or metres < float(best["metres"]):
@@ -1125,7 +1110,7 @@ func nearest_dropoff() -> Dictionary:
 func _full_bag_line() -> String:
 	var spot := nearest_dropoff()
 	if spot.is_empty():
-		return "Bag full · no room anywhere"
+		return "Bag full · storage full"
 	return "Bag full → %s %d m" % [_store_name(spot["id"]), roundi(float(spot["metres"]))]
 
 var _dropoff_arrow: MeshInstance3D
@@ -1434,7 +1419,6 @@ func celebrate_built(event: Dictionary) -> void:
 ## Presentation only: when a person's load goes into a store, "+N wood" rises from them (read from the
 ## sim, never written). Loads handed to sites, stations or houses are not shown.
 var _seen_cargo := {}
-var cart_view := CartView.new()
 var town_needs := TownNeeds.new()
 var tower_marks := TowerMarks.new()
 func _show_worker_dropoffs() -> void:
@@ -2022,6 +2006,9 @@ func _card_action(id: String) -> void:
 			_rebuild_sites()
 	elif id.begins_with("line_on:") or id.begins_with("line_off:"):
 		result=_run_command({"cmd":"jobs","action":"line","station":id.get_slice(":",1),"off":id.begins_with("line_off:")})
+	elif id=="stock_page":
+		open_stock()
+		return
 	elif id=="bag":
 		result=_run_command({"cmd":"strategy","action":"sew_bag","id":"","cell":b["anchor"]})
 	var line=sim.stations.get(sid)
@@ -2239,7 +2226,7 @@ func toggle_pause() -> void:
 	_update_hud()
 
 func _refresh_inventory() -> void:
-	hud.refresh_inventory(inventory,sim.hero_fetch,encounter_active,town_stock(),held_back_snapshot(),sim.neighbors.coins)
+	hud.refresh_inventory(inventory,sim.hero_fetch,encounter_active,inventory.stock_snapshot(),held_back_snapshot(),sim.neighbors.coins)
 
 func _confirm_discard(kind: String, source: String, amount: int) -> void:
 	if amount<=0 or kind.is_empty():
@@ -2845,7 +2832,7 @@ func gather_spot(kind: String) -> Vector3:
 ## The "Take" button shows at every store that holds something: the player picks what he wants (world_take.gd).
 func _fetch_offered() -> bool:
 	var holder := HeroWork.storage_in_reach(sim)
-	return not holder.is_empty() and not sim.combat_active and inventory.holder_total(holder) > 0
+	return HeroWork.hands_out(holder) and not sim.combat_active and inventory.stock_total() > 0
 
 ## The "Order" button: goods for an accepted village order lie here and fit the bag.
 func _order_offered() -> bool:
@@ -2883,9 +2870,11 @@ func _hint_order_store(holder: String) -> void:
 	_order_hint[hint["good"]]=true
 	hud.toast.push("%s for the order: %s, %d m" % [Kit.words(hint["good"]),_store_name(hint["id"]),roundi(hint["metres"])],"➤","order_store")
 
-## The nearest other store that holds goods for an accepted order: {id, good, metres}, {} when there is none.
+## At a Drop point or Camp: the nearest store that hands out goods for an accepted order: {id, good, metres}, else {}.
 func order_store_hint(here: String) -> Dictionary:
 	var best:={}
+	if HeroWork.hands_out(here):
+		return best
 	for id in inventory.holder_ids():
 		if id==here:
 			continue
@@ -3535,8 +3524,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.clock.restore(data["sim"])
 	_took(sim.housing.restore(data["housing"]),"housing")
 	_took(sim.daynight.restore(data["daynight"]),"daynight")
-	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
-	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
+	sim.job_board.safe=data["jobs"]["safe"].duplicate(true)
 	sim.job_board.load_order=data["jobs"]["first"].duplicate()
 	sim.job_board.orders=data["jobs"]["orders"].duplicate()
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
@@ -3658,15 +3646,12 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	# Stage 3 (M5-01): the Ambitions board (Save already checked the record).
 	if not sim.ambitions.restore(data.get("ambitions", SimWorld.Ambitions.default_data())):
 		sim.ambitions.restore(SimWorld.Ambitions.default_data())
-	# After everything that can touch navigation, so a saved cart route stays valid.
-	sim.carts.restore(data["carts"])
 	sim.trips.restore(data.get("trips",{}))
 	sim.squads.restore(data.get("squads",{}))
 	sim.masters.restore(data.get("masters",{}))
 	sim.cities.restore(data.get("cities",{}))
 	for recruit in recruits: # who is beyond the valley is not seen
 		recruit._sync()
-	cart_view.clear()
 	town_needs.clear()
 	player.reset_position()
 	player.place(data["player"]["position"])
@@ -3910,6 +3895,12 @@ func _tick_autonomy(delta: float) -> void:
 		_save_soon()
 	if not sim.halt_reason.is_empty():
 		_stop_observation(sim.halt_reason,true)
+
+## The Storage page, on one good if given.
+func open_stock(good: String="") -> void:
+	set_management(true,"facts")
+	facts_panel.focus_storage(good)
+	_update_hud()
 
 func _facts_focus(point: Vector3) -> void:
 	set_management(false)

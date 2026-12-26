@@ -244,10 +244,9 @@ func _route_context() -> Array:
 		var point: Vector3 = sim.job_board.holder_point(id)
 		if Hubs.is_hub(str(id)):
 			stores[point] = true
-		var stock: Dictionary = sim.inventory.holder_stock(id)
-		for good in inputs:
-			if int(stock.get(good, 0)) > 0:
-				supplies[point] = true
+			for good in inputs:
+				if sim.inventory.stock_of(good) > 0:
+					supplies[point] = true
 	for station in sim.stations.values():
 		for good in station.recipe_out:
 			if inputs.has(good):

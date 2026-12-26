@@ -1,15 +1,14 @@
 extends RefCounted
 ## Owner, 2026-12-22: "I want hauling to be input only, output is auto deposited". What a machine makes and
-## what a Camp's Gatherers bring in goes straight into the town's storage; nobody carries it. Haulers only
+## what a Camp's Gatherers bring in is in the town's storage at once; nobody carries it. Haulers only
 ## bring goods to where they are used (machines, building sites, homes, lamps).
-## The storage rules stay: the nearest store that accepts the good and has room, the stock limits ("Keep"),
-## and the room kept for what the town saves up for. What does not fit waits in the machine or the Camp.
+## The storage rules stay: the stock limits and the room kept for what the town saves up for. What does not fit
+## waits in the machine.
 ## Every unit leaves one place and enters one other in the same call, so goods are always conserved.
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 ## A blocked load asks again this often (ticks); a finished batch is stored at once.
 const RETRY_TICKS := 10
-const CAMP_GOODS := ["wood", "scrap", "food"]
 
 ## Store what waits in one machine. Returns the units moved.
 static func bank_station(sim, station) -> int:
@@ -42,19 +41,9 @@ static func bank_station(sim, station) -> int:
 				if processed < 0:
 					processed = maxi(0, board.processed_room(board.pending_need()))
 				allowed = mini(allowed, processed)
-			while allowed > 0:
-				var target: String = board.output_holder(station, name)
-				if target == "":
-					break
-				var part := mini(allowed, sim.inventory.holder_free(target) - board.in_transit_to(name, "holder", target))
-				if part <= 0:
-					break
-				part = sim.inventory.receive_worker(name, part, target)
-				if part <= 0:
-					break
-				station.take_output(name, part)
-				stored += part
-				allowed -= part
+			if allowed > 0:
+				stored = sim.inventory.receive_worker(name, allowed, Hubs.pickup(sim, station.point))
+				station.take_output(name, stored)
 			if not board.RAW.has(name):
 				processed -= stored
 		if stored > 0:
@@ -62,38 +51,8 @@ static func bank_station(sim, station) -> int:
 			sim.emit_event({"type": "auto_stored", "id": station.id, "good": name, "amount": stored})
 	return moved
 
-## Store what lies in one Camp. A move between two stores: reserved and promised goods stay counted.
-static func bank_camp(sim, camp_id: String) -> int:
-	var ledger = sim.inventory
-	if not ledger.has_holder(camp_id):
-		return 0
-	var moved := 0
-	for good in CAMP_GOODS:
-		var waiting: int = int(ledger.holder_stock(camp_id).get(good, 0)) - sim.job_board.in_transit_from(good, "holder", camp_id)
-		if waiting <= 0:
-			continue
-		for target in Hubs.pickup_order(sim, sim.job_board.holder_point(camp_id)):
-			if waiting <= 0:
-				break
-			if not Hubs.is_hub(str(target)) or not ledger.accepts(target, good):
-				continue
-			var part := mini(waiting, Hubs.drop_room(sim, str(target), good))
-			if part <= 0:
-				continue
-			var split: Dictionary = ledger.move_out(camp_id, good, part)
-			var out := int(split["moved"])
-			var stored: int = ledger.receive_worker(good, out, str(target))
-			if stored < out:
-				ledger.receive_worker(good, out - stored, camp_id)
-			ledger.settle_move(good, int(split["protected"]))
-			waiting -= stored
-			moved += stored
-			if stored > 0:
-				sim.emit_event({"type": "auto_stored", "id": camp_id, "good": good, "amount": stored})
-	return moved
-
-## A machine whose wall touches a store takes what it needs from that store itself (owner, 2026-12-24: "putting
-## storage spaces matter"): nobody has to carry it. Only what lies in that store, and only what a Hauler could take.
+## A machine whose wall touches a store takes what it needs from storage itself (owner, 2026-12-24: "putting
+## storage spaces matter"): nobody has to carry it. Only what a Hauler could take.
 static func feed_station(sim, station) -> int:
 	if station.recipe_in.is_empty() or station.paused:
 		return 0
@@ -116,13 +75,10 @@ static func feed_station(sim, station) -> int:
 		room = mini(room, board.saved_draw(station, good, saving))
 		if board.orders.has(board._product_of(station)):
 			room = mini(room, board.input_for_limit(station, good))
-		for store in stores:
-			var part := mini(room, sim.inventory.held(store, good) - board.in_transit_from(good, "holder", store))
-			if part <= 0:
-				continue
-			var got: int = sim.inventory.take_from_holder(store, good, part)
+		var part := mini(room, sim.inventory.available(good) - board.being_fetched(good))
+		if part > 0:
+			var got: int = sim.inventory.take_from_holder(stores[0], good, part)
 			station.accept_input(good, got)
-			room -= got
 			moved += got
 	return moved
 
@@ -146,13 +102,10 @@ static func touching(sim, anchor: Vector2i) -> Array:
 		_touch[anchor] = out
 	return _touch[anchor]
 
-## One in ten machines and Camps asks in each step, so they never ask all at once.
+## One in ten machines asks in each step, so they never ask all at once.
 static func tick(sim) -> void:
 	var turn := int(sim.clock.ticks) % RETRY_TICKS
 	var ids: Array = sim.station_ids()
 	for i in range(turn, ids.size(), RETRY_TICKS):
 		bank_station(sim, sim.stations[ids[i]])
 		feed_station(sim, sim.stations[ids[i]])
-	var camps: Array = sim.job_board.camps().keys()
-	for i in range(turn, camps.size(), RETRY_TICKS):
-		bank_camp(sim, camps[i])

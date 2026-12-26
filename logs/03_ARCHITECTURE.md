@@ -136,7 +136,7 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 
 ## Storage routes and plain-language UI (2026-12-22, save schema 35)
 - `data/buildings.json`: every building needs an `about` sentence (validated, 100 characters at most).
-- `sim_carts.gd` owns one cart per Drop point. Goods on a cart leave the ledger through `move_out`/`settle_move`, like a Hauler's load. `sim_job_board` counts carts as in transit. Saved as top-level `carts`; schema 34 saves migrate to an empty list.
+- *(Superseded 2026-12-26, see the end of this file: `sim_carts.gd` is gone and Drop points hold nothing.)* `sim_carts.gd` owns one cart per Drop point. Goods on a cart leave the ledger through `move_out`/`settle_move`, like a Hauler's load. `sim_job_board` counts carts as in transit. Saved as top-level `carts`; schema 34 saves migrate to an empty list.
 - `sim_hubs.gd`: hubs are HQ, Depots and Warehouses. A Drop point is no hub, but people put goods down there and Haulers fetch from it when it is the nearest store. `settlement.has_store()` replaces checks for a Depot.
 - `building_info.gd` (pure) turns content into words for the Build cards, the placing bar, building cards and the tapped-good card. `town_needs.gd` lists what is stuck, from WhyChain, the ledger, sites, plans, houses and the forecast; waiting rows show after 12 s. Neither changes the sim.
 - `cart_view.gd` draws the carts. The HUD's good counts include cart loads; the storage meter does not.
@@ -252,3 +252,13 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `land.never(kind)`: what this city cannot build. `"only"` / `"after"` in `buildings.json` and `combat.json`: only in that city / only once it is founded. `release_gate.CITY_GOODS`: goods nobody hears of before.
 - `sim_blasts.gd`: shells in the air, burning ground, mines. Only the number of mines is saved. Views in `world_blasts.gd`.
 - UI: `convoy_view.gd` on the Trade page.
+
+## One stock and kept goods (2026-12-26, save schema 37)
+- `slice_inventory.gd`: `held(id, good)` and `holder_free(id)` answer for the whole town, whichever store is asked. The goods still lie in holders (`holder_stock`, `holder_total`) so that removing a store and its room are exact; nothing outside the ledger, the save and `demolish` should read those. Filters are gone.
+- `sim_hubs.gd`: `pickup(sim, to)` is the nearest store that hands goods out; `drop_target(sim, near, qty)` the nearest door to leave goods at.
+- `sim_job_board.gd`: `safe` is good → `{"n": units}` or `{"share": percent}`. `safe_of`, `unsafe` (still missing), `set_aside` (reserve and promised to sites), `for_machines(station, good)` (what a machine may take). Set by `{"cmd": "jobs", "action": "safe", "good", "amount" | "share"}`; 0 clears. `keep` and `filter` are gone.
+- `LOADS` is sites, homes, machines, rest. `site_forgotten` lets others carry after `SITE_PATIENCE` steps; `site_stands_still` sends one builder before a machine.
+- `sim_gear.gd`: `repair_plan` / `repair_all`, `arm_plan` / `arm_best` (commands `gear/repair_all`, `gear/arm_best`).
+- `stock_page.gd` draws the Storage page from `StockPage.facts(sim)`; `bootstrap_world.open_stock(good)` opens it.
+- Save: `_migrate_v37` puts cart loads into HQ, drops `carts` and the keep rules per store, and gives who never touched it the new order of carrying. `_fit_storage` moves what no longer fits to other stores, the rest to the cache. `tests/fixtures/stores_before.save` is a real v36 save with full stores and a loaded cart.
+- `cart_view.gd` draws only the convoy between the cities.

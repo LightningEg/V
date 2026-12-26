@@ -60,6 +60,8 @@ var _text_percent := 100
 ## Close to the mini map's right edge.
 const STACK_LEFT := 132.0
 signal inventory_requested
+## "Always keep" on the storage pop-up: the Storage page, on this good.
+signal keep_requested(good: String)
 signal discard_requested(kind: String, source: String, amount: int)
 var inventory_source := "stock"
 var inventory_good := ""
@@ -83,6 +85,7 @@ var inventory_fact: Label
 ## To the pages of Help: how the picked good is made, and the list of all goods, also those you have none of.
 var inventory_look: Button
 var inventory_goods: Button
+var inventory_keep: Button
 ## good -> {lines, build}: set by the world (BuildingInfo).
 var good_info: Callable
 var _inventory_key := ""
@@ -565,6 +568,7 @@ func _build_inventory(page: VBoxContainer) -> void:
 	inventory_bin.tooltip_text = "Delete"
 	inventory_fact = Kit.label(inventory_card, "", 15, Kit.QUIET, true)
 	inventory_look = Kit.button(inventory_card, "How to get it", func(): look_requested.emit("good", inventory_good), false, Kit.texture("circle-help"))
+	inventory_keep = Kit.button(page, "Choose what is always kept", func(): keep_requested.emit(inventory_good), true, Kit.texture("shield"))
 	inventory_goods = Kit.button(page, "All goods and how to get them", func(): look_requested.emit("goods", ""), false, Kit.texture("circle-help"))
 	var amounts := HBoxContainer.new()
 	inventory_card.add_child(amounts)
@@ -614,7 +618,7 @@ func open_inventory(source: String, good: String = "") -> void:
 func inventory_open() -> bool:
 	return menu.visible and _menu_page=="inventory"
 
-## `stock`: stored goods with those on a cart counted; `held`: per good what is kept as reserve and for sites.
+## `stock`: stored goods; `held`: per good what is kept as reserve and for sites.
 ## Tiles and the big number say what can be spent.
 func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dictionary = {}, held: Dictionary = {}, coins: int = 0) -> void:
 	var stored := inventory_source=="stock"
@@ -663,6 +667,7 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dict
 	inventory_fact.visible = picked
 	inventory_look.visible = picked
 	inventory_goods.visible = not picked
+	inventory_keep.visible = stored
 	inventory_amount.get_parent().visible = picked and _deleting
 	inventory_build.visible = false
 	if not picked:
@@ -680,7 +685,6 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dict
 		inventory_fact.text = "\n".join(PackedStringArray(info.get("lines", [])))
 		inventory_build.visible = str(info.get("build", "")) != ""
 		inventory_build.set_meta("kind", str(info.get("build", "")))
-		# Goods on a cart cannot be deleted, so the ledger has the last word.
 		var free: int = ledger.available(inventory_good) if stored else total - kept[inventory_good]
 		inventory_delete.disabled=fighting or free<=0
 		inventory_max.disabled=inventory_delete.disabled

@@ -275,11 +275,7 @@ static func station_reason(sim, st) -> String:
 			var product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
 			if product != "" and sim.job_board.has_limit(product) and sim.job_board.stock_room(product) <= 0:
 				return "Paused: storage reached %s (Keep + under More)" % limit_words(sim, product, content)
-			var free := 0
-			for hid in sim.inventory.holder_ids():
-				if sim.inventory.accepts(hid, product):
-					free += sim.inventory.holder_free(hid)
-			if free <= 0:
+			if sim.inventory.free_storage() <= 0:
 				return "Output full: storage has no room for %s — build or upgrade a Warehouse" % good_name(content, product)
 			# Stage 1: processed goods may not take the storage room the pending claim or plan still needs.
 			if not sim.job_board.RAW.has(product) and sim.job_board.processed_room(sim.job_board.pending_need()) <= 0:

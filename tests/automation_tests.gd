@@ -111,7 +111,7 @@ func seconds(sim, amount: float, until: Callable = Callable()) -> float:
 	return steps * sim.fixed_step
 
 func units(sim) -> int:
-	var total: int = sim.inventory.stock_total() + sim.inventory.cargo_total() + sim.carts.loaded_total()
+	var total: int = sim.inventory.stock_total() + sim.inventory.cargo_total()
 	for w in sim.workers:
 		total += int(w.cargo)
 	return total
@@ -160,7 +160,7 @@ func _limits() -> void:
 	check(saw.output_total() == 0 and sim.inventory.stock_of("planks") == 8, "it goes in by itself once there is room")
 	check(board.transport_jobs().all(func(j): return j["from"]["type"] != "station"), "Haulers get no output trips")
 	var far := put(sim, "drop_point", saw.anchor)
-	check(far.x >= 0 and Hubs.is_hub(board.output_holder(saw, "planks")), "machines store in a real store, never in a Drop point")
+	check(far.x >= 0 and sim.inventory.storage_capacity == sim.inventory.holder_capacity(Ledger.HQ_ID), "a Drop point beside the machine adds no room")
 
 func _ammo_and_packs() -> void:
 	var sim := town()
@@ -180,7 +180,7 @@ func _camp() -> void:
 	sim.inventory.receive_worker("food", 3, camp)
 	var total := units(sim)
 	seconds(sim, 1.5)
-	check(sim.inventory.holder_total(camp) == 0 and sim.inventory.holder_stock(Ledger.HQ_ID)["wood"] == 6 and sim.inventory.holder_stock(Ledger.HQ_ID)["food"] == 3 and units(sim) == total, "a Camp empties itself into storage, every unit counted")
+	check(sim.inventory.held(Ledger.HQ_ID, "wood") == 6 and sim.inventory.held(Ledger.HQ_ID, "food") == 3 and units(sim) == total, "what lies in a Camp can be used everywhere, every unit counted")
 	# Goods the town protects stay protected on the way.
 	sim.inventory.receive_worker("food", 4, camp)
 	sim.inventory.reserves = {"food": 5}
@@ -234,7 +234,6 @@ func _drop_point(world: World) -> void:
 	empty(sim)
 	check(store_at.x >= 0 and near_at.x >= 0 and far_at.x >= 0, "fixture: a Warehouse, a Drop point near it and one far away")
 	var store: String = sim.settlement.holder_id("warehouse", store_at)
-	var times := {}
 	for row in [["near", near_at], ["far", far_at]]:
 		var drop: String = sim.settlement.holder_id("drop_point", row[1])
 		var ground: Vector3 = sim.settlement.buildings[sim.settlement.building_at(row[1])]["access"]
@@ -247,56 +246,16 @@ func _drop_point(world: World) -> void:
 		world._update_hud()
 		check(world.mobile.deposit_button.visible, "%s: standing at the Drop point shows the Deposit button" % row[0])
 		world.mobile.deposit_button.pressed.emit()
-		check(sim.inventory.cargo_total() == 0 and sim.inventory.holder_total(drop) == bag, "%s: one tap leaves the whole bag there" % row[0])
-		var whole := true
-		var steps := 0
-		while int(sim.inventory.holder_total(store)) < bag and steps * sim.fixed_step < 120.0:
-			sim.step()
-			steps += 1
-			whole = whole and units(sim) == total
-		times[row[0]] = steps * sim.fixed_step
-		check(sim.inventory.holder_stock(store)["wood"] == bag - 5 and sim.inventory.holder_stock(store)["scrap"] == 5, "%s: everything is in the Warehouse %.1f s later (%.0f m away)" % [row[0], times[row[0]], ground.distance_to(sim.inventory.holder_position(store))])
-		check(whole, "%s: no unit is missing at any moment" % row[0])
-	check(times["near"] >= 1.0 and times["near"] <= 15.0 and times["far"] > times["near"] and times["far"] <= 40.0, "it takes some seconds: near %.1f s, far %.1f s" % [times["near"], times["far"]])
-	print("DROP POINT SECONDS near=%.1f far=%.1f" % [times["near"], times["far"]])
-	# Three bags, one after the other, while the cart is still travelling.
+		check(sim.inventory.cargo_total() == 0 and sim.inventory.stock_of("wood") == bag - 5 and sim.inventory.stock_of("scrap") == 5 and units(sim) == total, "%s: one tap and the whole bag is in storage, no cart, no wait" % row[0])
+		check(sim.inventory.holder_total(drop) == 0 and sim.inventory.held(store, "wood") == bag - 5, "%s: the Drop point keeps nothing, the Warehouse has it" % row[0])
+	# With storage full it stays in the bag, and goes in once there is room.
 	empty(sim)
-	var left := 0
-	var gone := 0
-	for i in 3:
-		sim.inventory.accept_cargo({"wood": 13})
-		gone += 13
-		world._update_hud()
-		world.mobile.deposit_button.pressed.emit()
-		seconds(sim, 4.0)
-	left = sim.inventory.cargo_total()
-	seconds(sim, 120.0, func(): return sim.inventory.holder_total(store) >= gone - left)
-	check(left == 0 and sim.inventory.holder_stock(store)["wood"] == gone, "three quick drops all arrive (%d of %d)" % [sim.inventory.holder_stock(store)["wood"], gone])
-	# A second full bag while the cart is on its long way: it fits.
-	empty(sim)
-	seconds(sim, 60.0, func(): return sim.carts.ids().all(func(id): return sim.carts.carts[id]["state"] == "home"))
-	for i in 2:
-		sim.inventory.accept_cargo({"scrap": sim.inventory.cargo_capacity})
-		world._update_hud()
-		world.mobile.deposit_button.pressed.emit()
-		seconds(sim, 6.0)
-	check(sim.inventory.cargo_total() == 0, "a second full bag fits while the cart is away")
-	seconds(sim, 120.0, func(): return int(sim.inventory.holder_stock(store)["scrap"]) == 2 * sim.inventory.cargo_capacity)
-	check(int(sim.inventory.holder_stock(store)["scrap"]) == 2 * sim.inventory.cargo_capacity, "and both bags arrive")
-	seconds(sim, 60.0, func(): return sim.carts.ids().all(func(id): return sim.carts.carts[id]["state"] == "home"))
-	# With every store full it waits, says so, and nothing is lost.
-	empty(sim)
-	for id in Hubs.hub_ids(sim):
-		sim.inventory.receive_worker("water", sim.inventory.holder_free(id), id)
+	sim.inventory.receive_worker("water", sim.inventory.free_storage(), store)
 	sim.inventory.accept_cargo({"wood": 10})
 	world._update_hud()
-	world.mobile.deposit_button.pressed.emit()
-	seconds(sim, 20.0)
-	var far_id: String = sim.settlement.holder_id("drop_point", far_at)
-	check(sim.inventory.stock_of("wood") + sim.carts.loaded("wood") == 10 and bool(sim.carts.carts[far_id]["blocked"]), "with full stores the goods wait at the Drop point and the cart says it is blocked")
+	check(not world.deposit() and sim.inventory.cargo_total() == 10, "with full storage the goods stay in the bag")
 	sim.inventory._take("water", 40)
-	seconds(sim, 120.0, func(): return sim.inventory.holder_total(far_id) == 0 and sim.carts.loaded_total() == 0)
-	check(sim.inventory.holder_total(far_id) == 0 and sim.inventory.stock_of("wood") == 10, "and move on once there is room")
+	check(world.deposit() and sim.inventory.stock_of("wood") == 10, "and go in once there is room")
 
 func _save(world: World) -> void:
 	var sim = world.sim

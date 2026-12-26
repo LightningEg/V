@@ -568,7 +568,7 @@ func _save() -> void:
 	sim.neighbors.add_growth("greenrow", 50)
 	run_seconds(sim, 2.0)
 	var data := Save.capture(world)
-	check(data["schema"] == Save.VERSION and Save.VERSION == 36 and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(27) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25), "schema 36 retains previous save readers")
+	check(data["schema"] == Save.VERSION and Save.VERSION == 37 and Save.LEGACY_VERSIONS.has(36) and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(27) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25), "schema 37 retains previous save readers")
 	var staged := Save.decode(data.duplicate(true), cfg)
 	check(not staged.is_empty(), "a V2 save decodes")
 	var before: Dictionary = sim.v2_snapshot()

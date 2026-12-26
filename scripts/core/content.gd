@@ -468,7 +468,8 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 		if not _is_int(work) or int(work) < 1 or int(work) > 40:
 			return "buildings.%s: build_work must be 1-40 work units" % id
 		if b["role"] == "holder":
-			if not _pos_int(level.get("capacity")) or int(level["capacity"]) < previous_capacity:
+			# A holder of 0 only takes goods in (the Drop point: they are in storage at once).
+			if not (_pos_int(level.get("capacity")) or _is_int(level.get("capacity")) and int(level["capacity"]) == 0) or int(level["capacity"]) < previous_capacity:
 				return "buildings.%s: capacity must grow with level" % id
 			previous_capacity = int(level["capacity"])
 		if b["role"] == "station":

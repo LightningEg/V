@@ -2,6 +2,8 @@ extends PanelContainer
 ## The Gear sheet (owner, 2026-12-22: "build the UI for inventory, my armor, my shoes … and also do the same for the
 ## guards"). Two pages. You: the hero as they look now, three slots, and under them everything for the picked slot
 ## (what you own with its wear, what can be made). Guards: the order, every guard with their gun, and who can be hired.
+## Owner, 2026-12-26 ("too much to scroll, too many buttons"): everything is a small tile, only the picked one opens, and
+## one button repairs all that is worn.
 ## It reads sim.gear and sim.guards and knows no rules; every change is one sim command.
 signal command(cmd: Dictionary)
 signal open_trips()
@@ -25,6 +27,9 @@ var guards_page := false
 var slot := "weapon"
 ## The guard whose gun is being changed (0 = nobody).
 var arming := 0
+## The picked thing of the slot and the picked guard to hire ("" = the first that makes sense).
+var kind := ""
+var hiring := ""
 var doll: SubViewport
 var _figure: Node3D
 var _shown_doll := []
@@ -82,6 +87,8 @@ static func light(all: Dictionary, now: String, sim) -> void:
 func _open(guards: bool) -> void:
 	guards_page = guards
 	arming = 0
+	kind = ""
+	hiring = ""
 	scroll.scroll_vertical = 0
 	_key = ""
 
@@ -94,6 +101,10 @@ func show_guards() -> void:
 func show_slot(id: String) -> void:
 	_open(false)
 	slot = id
+
+func show_kind(id: String) -> void:
+	kind = id
+	_key = ""
 
 func refresh(sim, shown: bool) -> void:
 	visible = shown
@@ -114,7 +125,7 @@ func refresh(sim, shown: bool) -> void:
 		for good in mark["cost"]:
 			goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(mark["cost"][good])))
 	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay, g.squad, g.fights])
-	var key := var_to_str([guards_page, slot, arming, _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
+	var key := var_to_str([guards_page, slot, kind, hiring, arming, sim.gear.repair_plan(), sim.gear.arm_plan().size(), _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:
 		return
 	_key = key
@@ -159,9 +170,80 @@ func _you(sim) -> void:
 	Kit.amount(facts, Kit.texture("shield"), "%d%%" % roundi(gear.block() * 100.0)).tooltip_text = "Damage you do not take"
 	Kit.amount(facts, Kit.texture("footprints"), "+%d%%" % roundi((gear.speed_factor() - 1.0) * 100.0)).tooltip_text = "Walking speed"
 	Kit.good_amount(facts, "ammo", str(sim.strategy.ammo_total()), Kit.TEXT if sim.strategy.ammo_total() > 0 else Kit.WARN)
-	for kind in gear.cfg[gear.TABLE[slot]]:
-		if not gear.rule(kind).has("after") or sim.cities.founded(): # nobody knows of it before
-			_kind(sim, kind)
+	_repair_all(sim)
+	# Nobody knows of some before the town beyond the pass.
+	var kinds: Array = gear.cfg[gear.TABLE[slot]].keys().filter(func(id): return not gear.rule(id).has("after") or sim.cities.founded())
+	if not kind in kinds:
+		var on := int(gear.worn[slot])
+		kind = str(gear.items[on]["kind"]) if gear.items.has(on) else str(kinds[0])
+	var tiles := _grid("Kinds")
+	for id in kinds:
+		_kind_tile(tiles, sim, id)
+	_kind(sim, kind)
+
+func _grid(id: String) -> GridContainer:
+	var tiles := GridContainer.new()
+	tiles.name = id
+	tiles.columns = 4
+	for side in ["h_separation", "v_separation"]:
+		tiles.add_theme_constant_override(side, 6)
+	page.add_child(tiles)
+	return tiles
+
+## One kind of thing: its picture, how many you have, and how worn the best of them is.
+func _kind_tile(tiles: Control, sim, id: String) -> void:
+	var rule: Dictionary = sim.gear.rule(id)
+	var own := _own(sim, id)
+	var b := Kit.tile(tiles, Kit.texture(str(rule["icon"])), str(rule["name"]), id == kind, func():
+		kind = id
+		_key = "")
+	b.name = "Tile_" + id
+	b.custom_minimum_size = Vector2(100, 92)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var words: VBoxContainer = b.get_child(0)
+	if own.is_empty():
+		words.get_child(0).modulate.a = 0.45
+		return
+	if sim.gear.wearer(own[0]) == "hero" or own.size() > 1:
+		var line := Kit.row(words, 4)
+		line.alignment = BoxContainer.ALIGNMENT_CENTER
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if sim.gear.wearer(own[0]) == "hero":
+			Kit.picture(line, Kit.texture("check"), 18, Kit.GOOD)
+		if own.size() > 1:
+			Kit.label(line, "×%d" % own.size(), 15, Kit.QUIET)
+
+## What you own of a kind: what you wear first, then what lies spare (the best first), then what guards carry.
+func _own(sim, id: String) -> Array:
+	var gear = sim.gear
+	var rank := {"hero": 0, "": 1, "guard": 2}
+	var own: Array = gear.items.keys().filter(func(item): return gear.items[item]["kind"] == id and not _lent(sim, item))
+	own.sort_custom(func(a, b):
+		var ka := [rank[gear.wearer(a)], -gear.mark_of(a), -gear.left(a), a]
+		var kb := [rank[gear.wearer(b)], -gear.mark_of(b), -gear.left(b), b]
+		return ka < kb)
+	return own
+
+## One button for everything that is worn, with what it takes.
+func _repair_all(sim) -> void:
+	var plan: Dictionary = sim.gear.repair_plan()
+	if plan["all"] == 0:
+		return
+	var many: int = plan["ids"].size()
+	if many == 0:
+		var short := Kit.amount(page, Kit.texture("wrench"), "%d worn, no goods to repair" % plan["all"], Kit.WARN, 16, 24)
+		short.name = "RepairShort"
+		return
+	var row := Kit.row(page, 8)
+	row.name = "Repairs"
+	var line := Kit.flow(row, 12)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for good in plan["cost"]:
+		Kit.good_amount(line, good, str(int(plan["cost"][good])))
+	if int(plan["coins"]) > 0:
+		Kit.coins(line, str(int(plan["coins"])))
+	Kit.button(row, "Repair all" if many == plan["all"] else "Repair %d of %d" % [many, plan["all"]], func(): command.emit({"cmd": "gear", "action": "repair_all"}), true, Kit.texture("wrench"), 160).name = "RepairAll"
 
 ## One of the three slots: picture, what is on, how worn it is.
 func _slot(parent: Control, sim, id: String) -> void:
@@ -180,6 +262,7 @@ func _slot(parent: Control, sim, id: String) -> void:
 		b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 14, 3, 8))
 	b.pressed.connect(func():
 		slot = id
+		kind = ""
 		_key = "")
 	parent.add_child(b)
 	var line := Kit.row(b, 10)
@@ -206,10 +289,11 @@ static func _bar(parent: Control, share: float, height: int = 10) -> ProgressBar
 	return bar
 
 ## Everything of one kind: what it does, the ones you own, and making another.
+@warning_ignore("shadowed_variable")
 func _kind(sim, kind: String) -> void:
 	var gear = sim.gear
 	var rule: Dictionary = gear.rule(kind)
-	var own: Array = gear.items.keys().filter(func(id): return gear.items[id]["kind"] == kind and not _lent(sim, id))
+	var own := _own(sim, kind)
 	var c := Kit.card(page)
 	c.get_parent().name = "Kind_" + kind
 	var head := Kit.row(c, 10)
@@ -239,8 +323,21 @@ func _kind(sim, kind: String) -> void:
 		Kit.amount(head, Kit.texture("shield"), "%d%%" % roundi(float(rule["block"]) * 100.0)).tooltip_text = "Damage you do not take"
 	elif rule.has("speed"):
 		Kit.amount(head, Kit.texture("footprints"), "+%d%%" % roundi((float(rule["speed"]) - 1.0) * 100.0)).tooltip_text = "Walking speed"
-	for id in own:
+	# The one you wear and the best spare one; the rest is a number.
+	var with_guards: int = own.filter(func(id): return gear.wearer(id) == "guard").size()
+	var here: Array = own.filter(func(id): return gear.wearer(id) != "guard")
+	var shown: Array = here.slice(0, 2)
+	for id in shown:
 		_item(c, sim, id)
+	if not shown.is_empty():
+		_improve(c, sim, shown[0])
+	var more: PackedStringArray = []
+	if here.size() > shown.size():
+		more.append("%d more spare" % (here.size() - shown.size()))
+	if with_guards > 0:
+		more.append("%d with guards" % with_guards)
+	if not more.is_empty():
+		Kit.label(c, " · ".join(more), 15, Kit.QUIET).name = "More"
 	if rule.has("master") and not sim.masters.gives(str(rule["master"])):
 		Kit.amount(c, Kit.texture("lock"), "First: a Master of the %s" % str(rule["master"]).capitalize(), Kit.QUIET, 15, 22)
 		return
@@ -272,10 +369,6 @@ func _item(parent: Control, sim, id: int) -> void:
 		Kit.button(row, "Use", func(): command.emit({"cmd": "gear", "action": "wear", "id": id, "guard": 0}), false, null, 74).name = "Use"
 	elif slot != "weapon":
 		Kit.button(row, "", func(): command.emit({"cmd": "gear", "action": "off", "slot": slot}), false, Kit.texture("close"), 48).tooltip_text = "Take off"
-	var cost: Dictionary = gear.repair_cost(id)
-	if not cost.is_empty():
-		_repair(parent, sim, id, cost)
-	_improve(parent, sim, id)
 
 ## The next mark: shown once the town has Engineers; without the right Master it says who is missing.
 func _improve(parent: Control, sim, id: int) -> void:
@@ -326,10 +419,39 @@ func _guards(sim) -> void:
 			b.set_pressed_no_signal(guards.order == id)
 	if own.size() < guards.units.size():
 		_lent_row(guards)
-	for g in own:
-		_guard(sim, g)
-	for kind in guards.cfg["guards"]:
-		_hire(sim, kind)
+	_repair_all(sim)
+	var better: int = sim.gear.arm_plan().size()
+	if better > 0:
+		Kit.button(page, "Give out %d better gun%s" % [better, "" if better == 1 else "s"], func(): command.emit({"cmd": "gear", "action": "arm_best"}), false, Kit.texture("crosshair")).name = "ArmBest"
+	# Two in a row; the picked one opens under its row.
+	for i in range(0, own.size(), 2):
+		var pair := Kit.row(page, 6)
+		for g in own.slice(i, i + 2):
+			_guard_tile(pair, sim, g)
+		if own.size() - i == 1:
+			Kit.space(pair)
+		for g in own.slice(i, i + 2):
+			if g.id == arming:
+				_guard(sim, g)
+	Kit.label(page, "Hire", 15, Kit.QUIET)
+	var kinds: Array = guards.cfg["guards"].keys()
+	if not hiring in kinds:
+		hiring = kinds[0]
+		for id in kinds:
+			if guards.hire_problem(id) == "":
+				hiring = id
+				break
+	var tiles := _grid("Hires")
+	for id in kinds:
+		var rule: Dictionary = guards.rule(id)
+		var far: bool = rule.has("from") and not sim.neighbors.found(str(rule["from"]))
+		var b := Kit.tile(tiles, Kit.texture("lock" if far else str(rule["icon"])), str(rule["name"]), id == hiring, func():
+			hiring = id
+			_key = "")
+		b.name = "HireTile_" + id
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.x = 100
+	_hire(sim, hiring)
 
 ## Hired help and friends: who they are, and that they leave again. Nothing to change on them.
 func _lent_row(guards) -> void:
@@ -347,48 +469,70 @@ func _lent_row(guards) -> void:
 		# A friend from a village, or paid with coins.
 		Kit.picture(one, Kit.texture("handshake" if who[0] == "friend" else "coins"), 22)
 
+## A guard in one glance: who, how healthy, which gun and how worn it is.
+func _guard_tile(parent: Control, sim, g) -> void:
+	var gear = sim.gear
+	var b := Button.new()
+	b.name = "Guard_%d" % g.id
+	b.toggle_mode = true
+	b.set_pressed_no_signal(arming == g.id)
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(150, 66)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Kit.picks(b, 6)
+	b.pressed.connect(func():
+		arming = 0 if arming == g.id else g.id
+		_sure = 0
+		_key = "")
+	parent.add_child(b)
+	var line := Kit.row(b, 8)
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	Kit.picture(line, Kit.texture(str(sim.guards.rule(g.kind)["icon"])), 36)
+	var words := Kit.column(line, 4)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	var top := Kit.row(words, 4)
+	var name_label := Kit.label(top, g.title, 16)
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var state := _state(sim, g)
+	if state != "":
+		Kit.label(top, state, 14, Kit.WARN)
+	_bar(words, float(g.hp) / g.max_hp, 8)
+	var gun: Dictionary = gear.item_rule(g.gun)
+	var arm := Kit.column(line, 2)
+	arm.size_flags_horizontal = Control.SIZE_SHRINK_END
+	arm.alignment = BoxContainer.ALIGNMENT_CENTER
+	Kit.picture(arm, Kit.texture(str(gun.get("icon", "crosshair"))), 32).modulate.a = 0.4 if gun.is_empty() else 1.0
+	if not gun.is_empty():
+		_bar(arm, gear.left(g.gun), 6).custom_minimum_size.x = 36
+
+static func _state(sim, g) -> String:
+	return "Out" if g.squad > 0 else "Away" if g.away or sim.trips.has(g.id) else ("Down" if g.state == "down" else ("→ %s" % sim.neighbors.stop_name(g.road) if g.road != "" else ""))
+
 func _guard(sim, g) -> void:
 	var gear = sim.gear
-	var rule: Dictionary = sim.guards.rule(g.kind)
 	var c := Kit.card(page)
-	c.get_parent().name = "Guard_%d" % g.id
-	var row := Kit.row(c, 10)
-	Kit.picture(row, Kit.texture(str(rule["icon"])), 44)
-	var words := Kit.column(row, 4)
-	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	var name_row := Kit.row(words, 8)
+	c.get_parent().name = "GuardCard_%d" % g.id
+	var name_row := Kit.row(c, 8)
 	Kit.title(name_row, g.title, 20)
-	Kit.label(name_row, str(rule["name"]), 15, Kit.QUIET)
+	Kit.label(name_row, "%s · %s" % [str(sim.guards.rule(g.kind)["name"]), gear.name_of(g.gun) if gear.items.has(g.gun) else "No gun"], 15, Kit.QUIET)
 	for i in sim.guards.stripes(g):
 		Kit.picture(name_row, Kit.texture("star"), 18)
-	var state := "Out" if g.squad > 0 else "Away" if g.away or sim.trips.has(g.id) else ("Down" if g.state == "down" else ("→ %s" % sim.neighbors.stop_name(g.road) if g.road != "" else ""))
-	if state != "":
-		Kit.label(name_row, state, 15, Kit.WARN)
-	var health := Kit.row(words, 6)
-	Kit.picture(health, Kit.texture("heart"), 20)
-	_bar(health, float(g.hp) / g.max_hp)
-	var gun: Dictionary = gear.item_rule(g.gun)
-	var b := Kit.button(row, gear.name_of(g.gun) if not gun.is_empty() else "No gun", func():
-		arming = 0 if arming == g.id else g.id
-		_key = "", false, Kit.texture(str(gun.get("icon", "crosshair"))), 128)
-	b.name = "Gun"
-	if not gun.is_empty():
-		var wear := _bar(b, gear.left(g.gun), 5)
-		wear.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		wear.offset_left = 10
-		wear.offset_right = -10
-		wear.offset_top = -14
-		wear.offset_bottom = -8
-	if arming != g.id:
-		return
 	# The gun of this guard: repair it, take a spare one, or let the guard go.
 	var cost: Dictionary = gear.repair_cost(g.gun)
 	if not cost.is_empty():
 		_repair(c, sim, g.gun, cost)
 	_improve(c, sim, g.gun)
+	# One of each kind of gun he could have: the best that lies spare, or yours.
+	var offered := {}
 	for id in gear.items:
 		if id == g.gun or not bool(gear.item_rule(id).get("guard", false)) or gear.wearer(id) == "guard":
 			continue
+		var like := [gear.items[id]["kind"], gear.mark_of(id), gear.wearer(id)]
+		if not offered.has(like) or gear.left(id) > gear.left(offered[like]):
+			offered[like] = id
+	for id in offered.values():
 		var spare := Kit.row(c, 8)
 		Kit.picture(spare, Kit.texture(str(gear.item_rule(id)["icon"])), 24)
 		Kit.label(spare, gear.name_of(id) + (" (yours)" if gear.wearer(id) == "hero" else ""), 16)

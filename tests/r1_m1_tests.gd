@@ -396,7 +396,7 @@ func _camps() -> void:
 		if w.camp_id == camp_id:
 			slotted += 1
 	check(slotted == 1, "a Camp with 1 slot takes exactly 1 Gatherer (%d)" % slotted)
-	check(int(sim.inventory.stock_snapshot()["scrap"]) > int(before["scrap"]) and int(sim.inventory.holder_stock(camp_id).get("wood", 0)) == 0, "the Camp's Gatherer brings scrap to the Camp, which stores it by itself (%d)" % int(sim.inventory.stock_snapshot()["scrap"]))
+	check(int(sim.inventory.stock_snapshot()["scrap"]) > int(before["scrap"]), "the Camp's Gatherer brings scrap to the Camp, which stores it by itself (%d)" % int(sim.inventory.stock_snapshot()["scrap"]))
 	var wood_taken: int = int(sim.facts.gathered["wood"])
 	check(wood_taken > 0, "the second Gatherer, with no slot, gathers as in M1-05 (wood %d)" % wood_taken)
 	var slotted_worker = null
@@ -687,7 +687,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 36 and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(27) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25) and Save.LEGACY_VERSIONS.has(24) and Save.LEGACY_VERSIONS.has(23) and Save.LEGACY_VERSIONS.has(22) and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "schema 36 retains previous save readers")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 37 and Save.LEGACY_VERSIONS.has(36) and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(27) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25) and Save.LEGACY_VERSIONS.has(24) and Save.LEGACY_VERSIONS.has(23) and Save.LEGACY_VERSIONS.has(22) and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "schema 37 retains previous save readers")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]
@@ -736,7 +736,7 @@ func _old_save() -> void:
 		camp_ok = at >= 0 and m17["settlement"].buildings[at]["kind"] == "camp"
 		camp_level = m17["settlement"].building_level(at) if at >= 0 else 0
 	check(not m17.is_empty() and camp_ok and camp_level == 2 and m17["inventory"].has_holder(camp_id) and not m17["inventory"].has_holder(hut_id), "an old save with a scavenger hut L2 loads as a Camp L2")
-	check(not m17.is_empty() and m17["inventory"].holder_stock(camp_id).get("scrap", 0) == 7 and m17["inventory"].holder_filter(camp_id) == ["wood", "scrap", "food"], "with the same stock, and the Camp takes all three raw goods")
+	check(not m17.is_empty() and int(m17["inventory"].stock_of("scrap")) == int(world.sim.inventory.stock_of("scrap")), "with the same stock")
 	var types: Array = load("res://scripts/ui/strategy_panel.gd").TYPES
 	check(types.has("camp") and not types.has("woodcutter_lodge") and not types.has("scavenger_hut") and not types.has("forager_hut"), "the build list shows Camp and not the huts")
 	# A v16 save carries jobs.order and stations without the stock_reached fact (M1-03 drops the former).

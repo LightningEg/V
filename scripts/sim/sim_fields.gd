@@ -488,10 +488,15 @@ func step() -> void:
 
 func _new_scrap(town) -> void:
 	var quarter: int = sim.clock.ticks / maxi(1, sim.clock.ticks_per_day / QUARTERS) % QUARTERS
+	# More people use more: past a small town everybody brings some more piles a day (owner, 2026-12-26: "scrap gets very
+	# hard to get" at 32 people).
+	var more := maxi(0, sim.workers.filter(func(w): return w.health_status != "dead").size() - int(cfg["scrap"].get("more_people", 0)))
 	var per_day := int(cfg["scrap"].get("spawn_per_day", 0))
+	if per_day > 0:
+		per_day += int(float(more) * float(cfg["scrap"].get("spawn_each", 0.0)))
 	# The day's piles come twice a day, so that they can lie in a vein.
 	var spawn := per_day / 2 if quarter % 2 == 0 else 0
-	var room := int(cfg["scrap"].get("max_live", 0)) - live_count("scrap", true)
+	var room := int(cfg["scrap"].get("max_live", 0)) + int(float(more) * float(cfg["scrap"].get("live_each", 0.0))) - live_count("scrap", true)
 	if mini(spawn, room) > 0:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([sim.seed_value, "scrap", sim.clock.ticks])

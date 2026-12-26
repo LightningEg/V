@@ -18,8 +18,8 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 const SEARCH := 6
 const WIDTH := Valley.NAV_MAX - Valley.NAV_MIN + 1
 
-## Drop points (owner, 2026-12-22) are not hubs: people may leave goods there when it is the nearest place
-## with room, and its cart (sim_carts.gd) takes them on to a hub.
+## Drop points are not hubs and hold nothing (owner, 2026-12-26: "they are just delivering stuff so that I don't have to
+## walk"): what is left there is in storage at once. Goods are only fetched at a hub; every hub reaches all of the stock.
 const HUB_PREFIXES := ["depot_", "warehouse_"]
 const DROP_PREFIX := "drop_point_"
 
@@ -270,14 +270,16 @@ static func round_trip(sim, from: Vector3) -> float:
 static func section_far(sim, section: Vector2i) -> bool:
 	return round_trip(sim, Valley.section_center(section)) > ring_seconds(sim.config)
 
-## Pick-up order for a destination: hubs and Drop points nearest first (owner, 2026-12-22: "Haulers can get
-## material from nearest drop point or warehouse"), then any other holder (Camps) nearest first.
+## Where goods for this destination are fetched: the hub nearest to it ("" when there is none).
+static func pickup(sim, to: Vector3) -> String:
+	for id in _order(sim, to):
+		if is_hub(str(id)):
+			return str(id)
+	return ""
+
+## Every door near a point: hubs and Drop points nearest first, then any other holder (Camps) nearest first.
 ## The order only depends on the layout and the holders, so it is kept with the distance fields (dropped
 ## when navigation is rebuilt) per destination point and holder list: the job board asks every pass.
-static func pickup_order(sim, to: Vector3) -> Array:
-	return _order(sim, to)
-
-## Put-away order near a point: the same line, nearest first.
 static func drop_order(sim, near: Vector3) -> Array:
 	return _order(sim, near)
 
@@ -319,25 +321,11 @@ static func _new_orders(sim, holders: Array, grid: AStarGrid2D) -> Dictionary:
 	var same: bool = old.get("of") == holders and old.get("doors") == doors
 	return {"of": holders, "doors": doors, "hubs": hubs, "others": others, "to": {}, "found": {}, "before": old["found"] if same else {}}
 
-## A person leaves goods at a Drop point only when a whole load fits (small stores must not bounce people on).
-const DROP_LOAD := 8
-
-## Room a put-away trip can count on at a store; a Drop point without room for a whole load counts as full.
-static func drop_room(sim, id: String, good: String) -> int:
-	var room: int = sim.inventory.holder_free(id) - sim.job_board.in_transit_to(good, "holder", id)
-	return 0 if is_drop_point(id) and room < DROP_LOAD else room
-
-## Drop-off for a load of `good` near a point: the nearest hub or Drop point that accepts it and has room for at least
-## `qty` (after goods on the way), then the next nearest; only when no hub can take it, another holder
-## (a Camp, for raw goods). "" when nothing has room.
-static func drop_target(sim, good: String, near: Vector3, qty: int = 1, skip: String = "") -> String:
-	var ledger = sim.inventory
-	for id in drop_order(sim, near):
-		if str(id) == skip or not ledger.accepts(id, good):
-			continue
-		if drop_room(sim, str(id), good) >= maxi(1, qty):
-			return str(id)
-	return ""
+## The nearest door to put a load away at; "" when storage has no room for at least `qty`.
+static func drop_target(sim, near: Vector3, qty: int = 1) -> String:
+	if sim.inventory.free_storage() < maxi(1, qty):
+		return ""
+	return str(drop_order(sim, near)[0])
 
 ## Hub card: the buildings that use this hub (it is their nearest hub). {"stations": n, "houses": n, "camps": n}
 static func users_of(sim, hub: String) -> Dictionary:

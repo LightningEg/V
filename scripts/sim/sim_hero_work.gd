@@ -142,6 +142,10 @@ static func is_stationary(sim) -> bool:
 static func storage_in_reach(sim) -> String:
 	return sim.inventory.HQ_ID if sim.in_safe_zone() else sim.settlement.hero_holder_at(sim.hero.position)
 
+## A Drop point or Camp only takes goods in; what is in storage is handed out at HQ, a Depot or a Warehouse.
+static func hands_out(holder: String) -> bool:
+	return not holder.is_empty() and Hubs.is_hub(holder)
+
 ## The Deposit command: on the HQ pad or at a depot, carried goods go into that holder (what fits;
 ## the rest stays carried). Returns {ok, reason, amount}. One ledger transfer, no other state.
 static func deposit(sim) -> Dictionary:
@@ -153,10 +157,10 @@ static func deposit(sim) -> Dictionary:
 	_trim_fetch(sim)
 	var amount: int = _put_back(sim, holder) + sim.inventory.deposit(holder, sim.hero_fetch)
 	if amount <= 0:
-		return {"ok": false, "amount": 0, "reason": "HQ storage is full; your cargo stays in the backpack." if holder == sim.inventory.HQ_ID else ("This Drop point is full; its cart makes room soon." if Hubs.is_drop_point(holder) else "This store is full; carry the rest to another one.")}
+		return {"ok": false, "amount": 0, "reason": "Storage is full. Your cargo stays in the backpack."}
 	var rest: int = depositable(sim)
 	sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": 0, "full": rest > 0, "holder": holder})
-	return {"ok": true, "amount": amount, "holder": holder, "reason": ("Left %d here. The cart takes them to your store." if Hubs.is_drop_point(holder) else "Deposited %d unit(s).") % amount + ((" It is full until the cart is back; %d stay in your bag." if Hubs.is_drop_point(holder) else " Storage is full; %d stay in the backpack.") % rest if rest > 0 else "")}
+	return {"ok": true, "amount": amount, "holder": holder, "reason": "Deposited %d unit(s)." % amount + (" Storage is full; %d stay in the backpack." % rest if rest > 0 else "")}
 
 ## What was taken by choice goes back first and is no new delivery.
 static func _put_back(sim, holder: String) -> int:
@@ -181,9 +185,9 @@ static func _trim_picked(sim) -> void:
 ## promised to a building site can still be taken for that site.
 static func takeable(sim, holder: String) -> Dictionary:
 	var goods := {}
-	if holder.is_empty():
+	if not hands_out(holder):
 		return goods
-	var stock: Dictionary = sim.inventory.holder_stock(holder)
+	var stock: Dictionary = sim.inventory.stock_snapshot()
 	for good in stock:
 		if int(stock[good]) > 0:
 			var free: int = mini(int(stock[good]), sim.inventory.available(good))
@@ -198,7 +202,7 @@ static func _sum_loads(loads: Array) -> int:
 static func take(sim, good: String, amount: int) -> Dictionary:
 	var holder := storage_in_reach(sim)
 	var no := {"ok": false, "amount": 0, "reason": ""}
-	if holder.is_empty() or sim.combat_active:
+	if not hands_out(holder) or sim.combat_active:
 		no["reason"] = "Stand on the HQ pad or near a warehouse to take goods."
 		return no
 	if not sim.inventory.KINDS.has(good) or amount <= 0 or sim.inventory.held(holder, good) <= 0:
@@ -288,7 +292,7 @@ static func station_shortfall(sim) -> Dictionary:
 static func site_loads(sim, holder: String, only: String = "") -> Array:
 	var loads: Array = []
 	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
-	if holder.is_empty() or sim.combat_active or room <= 0 or sim.sites.is_empty():
+	if not hands_out(holder) or sim.combat_active or room <= 0 or sim.sites.is_empty():
 		return loads
 	var ids: Array = sim.site_ids()
 	var far := func(id) -> float: return Rules.planar_delta(sim.hero.position, sim.sites[id].point).length()
@@ -299,7 +303,7 @@ static func site_loads(sim, holder: String, only: String = "") -> Array:
 			if only != "" and good != only:
 				continue
 			if not left.has(good):
-				left[good] = sim.inventory.held(holder, good) - sim.job_board.in_transit_from(good, "holder", holder)
+				left[good] = sim.inventory.stock_of(good) - sim.job_board.being_fetched(good)
 			var qty: int = mini(mini(room, int(left[good])), sim.job_board.site_open(id, good))
 			if qty > 0:
 				loads.append({"site": id, "good": good, "qty": qty})
@@ -335,19 +339,18 @@ static func fetched_cargo(sim, good: String) -> int:
 static func fetchable_goods(sim, holder: String) -> Dictionary:
 	var goods := {}
 	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
-	if holder.is_empty() or sim.combat_active or room <= 0:
+	if not hands_out(holder) or sim.combat_active or room <= 0:
 		return goods
 	for load in site_loads(sim, holder):
 		goods[load["good"]] = int(goods.get(load["good"], 0)) + int(load["qty"])
 	if not goods.is_empty():
 		return goods
-	var stock: Dictionary = sim.inventory.holder_stock(holder)
 	var carried: Dictionary = sim.inventory.cargo_snapshot()
 	var want := station_shortfall(sim)
 	for good in want:
 		var fetched := mini(int(sim.hero_fetch.get(good, 0)), int(carried.get(good, 0)))
 		var need: int = int(want[good]) - fetched
-		var available: int = mini(int(stock.get(good, 0)), sim.inventory.available(good))
+		var available: int = maxi(0, sim.inventory.available(good) - sim.job_board.safe_of(good)) # what is kept safe is not for machines
 		var amount := mini(room, mini(need, available))
 		if amount > 0:
 			goods[good] = amount
@@ -368,7 +371,7 @@ static func fetch_for_stations(sim) -> Dictionary:
 static func order_goods(sim, holder: String) -> Dictionary:
 	var goods := {}
 	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
-	if holder.is_empty() or sim.combat_active or room <= 0:
+	if not hands_out(holder) or sim.combat_active or room <= 0:
 		return goods
 	var carried: Dictionary = sim.inventory.cargo_snapshot()
 	for id in sim.neighbors.order:

@@ -85,7 +85,7 @@ func _why_station(world: World, sid: String) -> void:
 	for hid in sim.inventory.holder_ids():
 		for good in ["scrap", "wood", "food", "planks"]:
 			var room: int = sim.inventory.holder_free(hid)
-			if room > 0 and sim.inventory.accepts(hid, good):
+			if room > 0:
 				var put: int = sim.inventory.receive_worker(good, room, hid)
 				added[good] = int(added.get(good, 0)) + put
 	st.state = "output_full"

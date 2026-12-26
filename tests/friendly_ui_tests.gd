@@ -205,10 +205,7 @@ func _full_bag() -> void:
 	var b: Dictionary = world.settlement.buildings[at]
 	var drop: String = world.settlement.holder_id("drop_point", b["anchor"])
 	var card: Dictionary = CardData.building(world, at, false)
-	sim.carts.step(0.1)
-	card = CardData.building(world, at, false)
-	sim.carts.step(0.0)
-	check(card["title"] == "Drop point" and str(card["more_lines"]).contains("Goes to HQ"), "a Drop point's card says where its goods go")
+	check(card["title"] == "Drop point" and str(card["about"]).contains("in storage at once") and card["bars"].is_empty(), "a Drop point's card says that its goods are in storage at once")
 	world.place_hero(sim.inventory.holder_position(drop) + Vector3(5, 0, 0))
 	sim.inventory.accept_cargo({"wood": sim.inventory.cargo_capacity - sim.inventory.cargo_total()})
 	var spot: Dictionary = world.nearest_dropoff()
@@ -219,7 +216,8 @@ func _full_bag() -> void:
 	world.place_hero(sim.inventory.holder_position(drop))
 	world._update_dropoff_arrow()
 	check(not world._dropoff_arrow.visible, "the arrow goes once you are there")
-	check(world.deposit() and sim.inventory.holder_total(drop) > 0 and world.notice.contains("cart"), "dropping there says the cart takes it on")
+	var wood: int = sim.inventory.stock_of("wood")
+	check(world.deposit() and sim.inventory.stock_of("wood") > wood and sim.inventory.holder_total(drop) == 0, "dropping there puts it into storage")
 
 ## Owner, 2026-12-24: "I have no idea what does a camp really do or how to create bricks".
 func _look_up() -> void:
@@ -288,11 +286,11 @@ func _order_store() -> void:
 	var there: String = sim.inventory.holder_ids().filter(func(h): return h != "hq")[-1]
 	var open_before: Dictionary = sim.village_orders.open.duplicate(true)
 	sim.village_orders.open["ashforge"] = {"lines": [{"good": "clothes", "need": 6, "done": 0}], "accepted": true, "gifts": 1, "credit": 0}
-	check(world.order_store_hint("hq").is_empty(), "no hint while no store has the goods")
+	check(world.order_store_hint("drop_point_1_1").is_empty(), "no hint while no store has the goods")
 	check(sim.inventory.receive_worker("clothes", 3, there) == 3, "fixture: clothes in the second store")
-	var hint: Dictionary = world.order_store_hint("hq")
-	check(hint.get("id", "") == there and hint.get("good", "") == "clothes", "the hint names the store that has the order's goods (%s)" % str(hint))
-	check(world.order_store_hint(there).is_empty(), "and says nothing at that store")
+	var hint: Dictionary = world.order_store_hint("drop_point_1_1")
+	check(hint.get("id", "") in ["hq", there] and hint.get("good", "") == "clothes", "the hint names the store that has the order's goods (%s)" % str(hint))
+	check(world.order_store_hint(there).is_empty(), "and says nothing at a store: every store has them")
 	sim.village_orders.open = open_before
 
 func _placing() -> void:

@@ -217,6 +217,73 @@ func repair(id: int) -> Dictionary:
 	items[id]["wear"] = 0
 	return {"ok": true, "reason": "%s repaired." % name_of(id)}
 
+## REPAIR ALL (owner, 2026-12-26: "repair all of the weapons"). What is worn or broken, in the order it matters: what you
+## wear, the guns of your guards, then the spare things; in each the most worn first. A borrowed gun is left alone.
+func damaged() -> Array:
+	var out: Array = []
+	for id in items:
+		var g = sim.guards.with_gun(id)
+		if int(items[id]["wear"]) > 0 and (g == null or g.stay == ""):
+			out.append(id)
+	var rank := {"hero": 0, "guard": 1, "": 2}
+	out.sort_custom(func(a, b):
+		var ra: int = rank[wearer(a)]
+		var rb: int = rank[wearer(b)]
+		return ra < rb if ra != rb else (left(a) < left(b) if left(a) != left(b) else a < b))
+	return out
+
+## What can be paid of that: {ids, cost, coins, all}. Something too dear is passed over, the next may still be paid.
+func repair_plan() -> Dictionary:
+	var ids: Array = []
+	var cost := {}
+	var coins := 0
+	var want := damaged()
+	for id in want:
+		var with := cost.duplicate()
+		var one := repair_cost(id)
+		for good in one:
+			with[good] = int(with.get(good, 0)) + int(one[good])
+		var asked := price(with)
+		if asked["ok"]:
+			ids.append(id)
+			cost = with
+			coins = int(asked["coins"])
+	return {"ids": ids, "cost": cost, "coins": coins, "all": want.size()}
+
+func repair_all() -> Dictionary:
+	var plan := repair_plan()
+	if plan["all"] == 0:
+		return {"ok": false, "reason": "Everything is as good as new."}
+	if plan["ids"].is_empty() or not pay(plan["cost"]):
+		return {"ok": false, "reason": "Not enough goods or coins."}
+	for id in plan["ids"]:
+		items[id]["wear"] = 0
+	var rest: int = plan["all"] - plan["ids"].size()
+	return {"ok": true, "reason": "%d repaired." % plan["ids"].size() + (" %d wait for goods." % rest if rest > 0 else "")}
+
+## How good a gun is in a guard's hands: what it hits for in a second, half of that when it is broken.
+func _guard_worth(id: int) -> float:
+	var r := item_rule(id)
+	return float(r["damage"]) * sharp(id) / (float(r["windup"]) + float(r["recover"])) * (0.5 if broken(id) else 1.0)
+
+## The best spare guns go to the guards with the worst ones: [[guard, item], ...]. Your own weapon stays yours.
+func arm_plan() -> Array:
+	var spare: Array = items.keys().filter(func(id): return bool(item_rule(id).get("guard", false)) and wearer(id) == "")
+	spare.sort_custom(func(a, b): return _guard_worth(a) > _guard_worth(b) if _guard_worth(a) != _guard_worth(b) else a < b)
+	var hands: Array = sim.guards.own().map(func(g): return [_guard_worth(g.gun) if items.has(g.gun) else 0.0, g.id])
+	hands.sort()
+	var out: Array = []
+	for i in mini(spare.size(), hands.size()):
+		if _guard_worth(spare[i]) > float(hands[i][0]) + 0.01:
+			out.append([hands[i][1], spare[i]])
+	return out
+
+func arm_best() -> Dictionary:
+	var plan := arm_plan()
+	for row in plan:
+		wear_item(row[1], row[0])
+	return {"ok": not plan.is_empty(), "reason": "%d better guns handed out." % plan.size() if not plan.is_empty() else "Everybody has the best gun there is."}
+
 ## Put an item on the hero (guard 0) or into a guard's hands. Whoever had it takes what this one carried.
 func wear_item(id: int, guard_id: int = 0) -> Dictionary:
 	if not items.has(id):

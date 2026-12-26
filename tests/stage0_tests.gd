@@ -94,7 +94,7 @@ func _run() -> void:
 
 	# --- B6: the storage pop-up shows what can be spent; its card names what is kept
 	hud.open_inventory("stock", "wood")
-	var wood_total: int = int(world.town_stock()["wood"])
+	var wood_total: int = world.inventory.stock_of("wood")
 	var wood_free: int = world.inventory.available("wood")
 	check(wood_total > wood_free and hud.item_label("wood").text == str(wood_free), "the wood tile shows the %d spendable, not the %d stored" % [wood_free, wood_total])
 	check(hud.inventory_title.text == "Wood  %d" % wood_free and hud.inventory_detail.text.begins_with("%d kept" % (wood_total - wood_free)), "its card names what is kept (%s · %s)" % [hud.inventory_title.text, hud.inventory_detail.text])

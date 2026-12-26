@@ -100,8 +100,7 @@ static func start(w, sim) -> void:
 static func _cap(w, sim, route: Dictionary) -> int:
 	return sim.neighbors.trader_pack(route, w.cap)
 
-## A load for the first accepted order on the route. Half a load is the least, so nobody walks for one plank,
-## unless there is enough for all he would take and it only lies in more than one store.
+## A load for the first accepted order on the route. Half a load is the least, so nobody walks for one plank.
 static func _order_pick(w, sim, route: Dictionary, cap: int) -> Dictionary:
 	var orders = sim.village_orders
 	for st in sim.neighbors.village_stops(route):
@@ -114,27 +113,16 @@ static func _order_pick(w, sim, route: Dictionary, cap: int) -> Dictionary:
 			var spare: int = orders.for_traders(good) if want > 0 else 0
 			if spare <= 0:
 				continue
-			var from := _fullest_holder(sim, good)
-			var qty := mini(mini(want, spare), int(from["have"]))
-			if qty > 0 and (qty * 2 >= want or spare >= want):
-				return {"good": good, "qty": qty, "holder": from["holder"], "order": id}
+			var qty := mini(want, spare)
+			if qty > 0 and qty * 2 >= want:
+				return {"good": good, "qty": qty, "holder": sim.inventory.HQ_ID, "order": id}
 	return {}
-
-static func _fullest_holder(sim, good: String) -> Dictionary:
-	var best := ""
-	var most := 0
-	for holder in sim.inventory.holder_ids():
-		var have: int = sim.inventory.held(holder, good)
-		if have > most:
-			best = holder
-			most = have
-	return {"holder": best, "have": most}
 
 ## What may leave the stores for a sale. On trips the town made, what buildings and plans wait for stays too.
 static func _spare(sim, route: Dictionary, good: String, floor_at: int) -> int:
 	if route.get("auto", false) and sim.dealer.goods.has(good):
 		return sim.dealer.spare(good)
-	return mini(sim.inventory.available(good), sim.inventory.stock_of(good) - maxi(floor_at, int(sim.dealer.floors.get(good, 0))) - sim.village_orders.missing(good))
+	return mini(sim.inventory.available(good) - sim.job_board.safe_of(good), sim.inventory.stock_of(good) - maxi(floor_at, int(sim.dealer.floors.get(good, 0))) - sim.village_orders.missing(good))
 
 static func _home_pick(w, sim, stop: Dictionary, cap: int, route: Dictionary = {}) -> Dictionary:
 	for e in stop["load"]:
@@ -143,9 +131,7 @@ static func _home_pick(w, sim, stop: Dictionary, cap: int, route: Dictionary = {
 		var qty := mini(mini(cap, int(e["up_to"])), spare)
 		if qty <= 0:
 			continue
-		var from := _fullest_holder(sim, good)
-		if from["holder"] != "":
-			return {"good": good, "qty": mini(qty, int(from["have"])), "holder": from["holder"]}
+		return {"good": good, "qty": qty, "holder": sim.inventory.HQ_ID}
 	return {}
 
 ## Would any village stop buy something right now (need below its line, coins and room)?
@@ -181,15 +167,7 @@ static func _buy_qty(w, sim, village: String, e: Dictionary, cap: int) -> int:
 	if qty <= 0:
 		return 0
 	# Never buy what no store can hold.
-	return mini(qty, _room_home(sim, good))
-
-static func _room_home(sim, good: String) -> int:
-	var total := 0
-	var ledger = sim.inventory
-	for holder in ledger.holder_ids():
-		if ledger.accepts(holder, good):
-			total += ledger.holder_free(holder)
-	return total
+	return mini(qty, sim.inventory.free_storage())
 
 ## Estimate one valley trip at today's quotes. No reservations or speculative trades.
 ## A pack carries one good. A partial sale can block a different import.
@@ -264,8 +242,8 @@ static func estimate(sim, route: Dictionary, tid: int) -> Dictionary:
 				notes.append("Stock target met or pack full")
 				problem = "You have enough %s at home" % good.replace("_", " ") if problem == "" and sold_units == 0 else problem
 				continue
-			var room := _room_home(sim,good)
-			if not pick.is_empty() and sim.inventory.accepts(pick.holder,good):
+			var room: int = sim.inventory.free_storage()
+			if not pick.is_empty():
 				room += int(pick.qty)
 			var budget := maxi(0,nb.coins+net-sim.trade_post.coin_floor)
 			var qty: int = nb.affordable_with_budget(id,good,mini(room,want),budget)
@@ -418,7 +396,7 @@ static func _trade_at(w, sim, leg: Dictionary, route: Dictionary, st: Dictionary
 			if w.cargo > 0 and w.cargo_kind != good:
 				continue
 			var want := mini(int(e["up_to"]) - w.cargo, _cap(w, sim, route) - w.cargo)
-			want = mini(want, _room_home(sim, good))
+			want = mini(want, sim.inventory.free_storage())
 			var got: int = sim.frontier.holding_take(id, good, maxi(0, want))
 			if got > 0:
 				w.cargo += got
@@ -472,7 +450,7 @@ static func _advance(w, sim, leg: Dictionary, route: Dictionary) -> void:
 		leg["stop"] = stops.size() - 1
 		leg["phase"] = "deposit"
 		if w.cargo > 0:
-			var holder: String = sim.job_board.holder_with_room(w.cargo_kind, w.position, w.cargo)
+			var holder: String = sim.job_board.holder_with_room(w.position, w.cargo)
 			if holder == "":
 				_end_trip(w, sim, true)
 				return

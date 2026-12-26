@@ -8,7 +8,7 @@
 - **2026-12-22 (second pass, supersedes older wording below):**
   - **Machines run by themselves.** Level 1 needs a Maker or the hero; level 2 runs alone at half speed; level 3 alone at full speed. A Maker always adds on top.
   - **Only inputs are carried.** What a machine or Camp makes goes into storage by itself (inside every stock limit; with storage full it waits). Haulers bring inputs, house supplies, lamp fuel and building materials, and fetch them from the nearest store that has them, Drop points included.
-  - **Drop points** hold 40 / 50 / 60, so a second full bag fits while the cart is away.
+  - **Drop points** *(superseded 2026-12-26: they hold nothing, see "One stock, kept goods" at the end)* held 40 / 50 / 60, so a second full bag fitted while the cart was away.
   - **Hero:** 4.4 m/s and one swing a second at the start. The better tool brings the old gathering speed back (0.75 s); each rank of Fieldcraft adds 10% gathering and 7% walking.
   - **Hire** always says the one thing that is missing and its button goes there.
   - **Menus show pictures and amounts instead of sentences.** Trade: tap a village, tap what to sell or buy, tap Start. Rules, second village, trader choice and coin floor wait under More. Station cards keep their rare controls on a second page.
@@ -276,3 +276,16 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **The convoy** is one cart that goes back and forth by itself. On the Trade page you tap, for each good, the city it should go to, and set how much stays behind.
 - **Powder** is made in the Powder mill from sulphur and fuel, in either city. It loads grenades and the Mortar tower, and pays for the Powder skills: bigger blasts, faster mills, a bigger wagon, burning ground, longer throws, breaking nests, a belt of mines, harder blasts.
 - Before the city is founded, nothing in the game speaks of sulphur or powder.
+
+## One stock, kept goods, one tap for all gear (2026-12-26, tested on the desktop, not on a phone)
+This goes over everything older about stores, carts, filters and keep rules per store.
+- **One stock.** HQ, Depots and Warehouses share all goods. Whatever store you open, you see and take what the town has. A store adds room, and a nearer door for the people who carry.
+- **Drop points hold nothing.** What is left there, or at a Camp, is in storage at once. A Camp still adds its small room. There are no carts in the town. Goods are handed out only at HQ, a Depot or a Warehouse. A Drop point has one level.
+- **Storage page** (Town, Storage; also from a store's card and the storage pop-up): all goods in one list. Tap one to choose what is **always kept**, as a number or as a share of all storage, which grows with the stores.
+  - Only what is **free** counts. What is promised to building sites and the reserve comes on top: 10 there, 5 promised, keep 10 means 5 more are made.
+  - Machines do not use kept goods and Traders, the market and orders carried by Traders do not take them. Below the limit people and machines bring in that good first.
+  - Homes, building sites and every price the player pays (upgrades, skills, repairs) may still use them.
+  - Without a limit a side product (steel, furniture) leaves half of what the town normally keeps of its goods.
+- **Building sites come first.** Goods for a site are carried before anything else. When no Hauler has brought them for 15 seconds, Gatherers and Makers do. A site nobody works at gets one person before the machines do.
+- **Gear page.** Small tiles, only the picked one opens. *Repair all* mends everything worn or damaged, worst first, and with too few goods as much as they allow. Guards: *Give out better guns* arms everybody with the best there is.
+- **Prices** of further buildings, upgrades and skills rise much more slowly and stop rising (see 02).

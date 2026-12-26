@@ -431,6 +431,10 @@ static func _gear(sim, c: Dictionary, result: Dictionary) -> void:
 			done = sim.gear.buy(str(c.get("kind", "")))
 		"repair":
 			done = sim.gear.repair(int(c.get("id", 0)))
+		"repair_all":
+			done = sim.gear.repair_all()
+		"arm_best":
+			done = sim.gear.arm_best()
 		"improve":
 			done = sim.gear.improve(int(c.get("id", 0)))
 		"wear":
@@ -622,25 +626,21 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				pick.job = {}
 			result["ok"] = true
 			result["reason"] = "%s works at %s." % [pick.person_name, sid.replace("_", " ")]
-		"keep":
+		"safe":
+			# How much of a good is always kept (owner, 2026-12-26): `amount` units, or `share` percent of all storage.
+			# Only what is free counts: goods set aside for a building site come on top. 0 = nothing special.
 			var good := str(c.get("good", ""))
-			var amount := int(c.get("amount", 0))
-			var target := str(c.get("holder", Inventory.HQ_ID))
-			if not Inventory.KINDS.has(good) or amount < 0 or not sim.inventory.has_holder(target) or amount > sim.inventory.holder_capacity(target):
-				result["reason"] = "Invalid storage rule."
+			var rule := {"share": c["share"]} if c.has("share") else {"n": c.get("amount")}
+			if not Inventory.KINDS.has(good) or not (rule.values()[0] is int and rule.values()[0] == 0 or board.valid_safe(rule)):
+				result["reason"] = "Choose 0-9999 units, or 0-100 % of storage."
 				return
-			var rules: Dictionary = board.keep_at_hq if target == Inventory.HQ_ID else board.keep_at.get(target, {})
-			if amount == 0:
-				rules.erase(good)
+			if rule.values()[0] == 0:
+				board.safe.erase(good)
 			else:
-				rules[good] = amount
-			if target != Inventory.HQ_ID:
-				if rules.is_empty():
-					board.keep_at.erase(target)
-				else:
-					board.keep_at[target] = rules
+				board.safe[good] = rule
+			board.forget()
 			result["ok"] = true
-			result["reason"] = "Keep %d %s at %s." % [amount, good, target.replace("_", " ")] if amount > 0 else "Storage rule cleared."
+			result["reason"] = "Always keeps %d %s." % [board.safe_of(good), good.replace("_", " ")] if board.safe.has(good) else "Nothing special is kept of %s." % good.replace("_", " ")
 		"stock_order":
 			var product := str(c.get("good",""))
 			var target: Variant = c.get("amount")
@@ -800,14 +800,6 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			sim.settlement.buildings[index]["priority"] = level
 			result["ok"] = true
 			result["reason"] = "Building priority: " + level + "."
-		"filter":
-			var holder := str(c.get("holder", ""))
-			var goods: Variant = c.get("goods", [])
-			if not goods is Array or not sim.inventory.set_filter(holder, goods):
-				result["reason"] = "Invalid storage filter (the HQ accepts everything)."
-				return
-			result["ok"] = true
-			result["reason"] = "Filter set." if not goods.is_empty() else "Filter cleared: accepts everything."
 		_:
 			result["reason"] = "Unknown jobs action."
 

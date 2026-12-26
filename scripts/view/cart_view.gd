@@ -1,6 +1,6 @@
 extends Node3D
-## The Drop point carts (owner, 2026-12-22), drawn from sim.carts. View only: a low-poly two-wheeled cart per
-## Drop point that follows the simulated cart, turns the way it rolls and shows crates while it is loaded.
+## The convoy between the two cities (world_cities.gd). View only: a low-poly two-wheeled cart that follows the simulated
+## one, turns the way it rolls and shows crates while it is loaded.
 const Art = preload("res://scripts/view/field_art.gd")
 const WOOD := Color("#8b6e49")
 const DARK := Color("#4b4540")
@@ -13,21 +13,7 @@ var _tick := -1
 ## Snap instead of glide after a load or a long frame.
 const SNAP := 3.0
 
-## `part`: how far time is between the last two steps of the simulation (0..1).
-func refresh(sim, delta: float, part := 1.0) -> void:
-	var step: bool = sim.clock.ticks != _tick
-	_tick = sim.clock.ticks
-	if step:
-		for id in _views.keys():
-			if not sim.carts.carts.has(id):
-				_views[id]["node"].queue_free()
-				_views.erase(id)
-	for id in sim.carts.carts:
-		if not _views.has(id):
-			_views[id] = _build(id, sim.carts.carts[id]["position"])
-		_move(_views[id], sim.carts.carts[id], delta, part, step)
-
-## One cart that belongs to no Drop point: the convoy (world_cities.gd). `cart`: {position, load}, {} = out of sight.
+## `cart`: {position, load}, {} = out of sight. `part`: how far time is between the last two steps (0..1).
 func follow(cart: Dictionary, tick: int, delta: float, part: float) -> void:
 	if cart.is_empty():
 		clear()
@@ -39,7 +25,7 @@ func follow(cart: Dictionary, tick: int, delta: float, part: float) -> void:
 		_canvas(_views[CONVOY]["node"])
 	_move(_views[CONVOY], cart, delta, part, step)
 
-## Longer than a Drop point's cart, with a cloth over it: known from far away.
+## Long, with a cloth over it: known from far away.
 func _canvas(node: Node3D) -> void:
 	node.scale = Vector3.ONE * 1.35
 	for z in [-0.4, 0.0, 0.4]:

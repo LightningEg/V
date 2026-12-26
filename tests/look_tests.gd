@@ -53,11 +53,16 @@ func _run() -> void:
 		check(r0.clip == want, "worker in state %s plays %s (got %s)" % [state_name, want, r0.clip])
 	rec.sim.state = "idle"
 	rec._process(0.1)
-	check(r0.clip == "idle", "idle worker 0 plays idle")
+	check(r0.clip in ["idle", "idle_2"], "idle worker 0 plays idle")
 	var rec1 = world.recruits[1]
 	rec1.sim.state = "idle"
-	rec1._process(0.1)
-	check(r1.clip == "idle_2", "every third worker uses the look-around idle variant (got %s)" % r1.clip)
+	for i in 60: # which way somebody stands about is drawn anew each time
+		rec1._idle_left = 0.0
+		rec1._calm = false
+		rec1._process(0.1)
+		if r1.clip == "idle_2":
+			break
+	check(r1.clip == "idle_2", "whoever stands about looks round now and then (got %s)" % r1.clip)
 
 	# --- crowds desync: two figures entering the same idle start at different phases
 	var a: ActorModel = world.recruits[0].get_node("Figure")

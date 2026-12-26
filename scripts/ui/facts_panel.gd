@@ -8,6 +8,7 @@ const TouchSizes=preload("res://scripts/ui/touch_sizes.gd")
 const FactsData=preload("res://scripts/ui/facts_data.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const JOB_ICONS=preload("res://scripts/ui/faction_panel.gd").JOB_ICONS
+const StockPage=preload("res://scripts/ui/stock_page.gd")
 const TownNeeds=preload("res://scripts/ui/town_needs.gd")
 const MODES := ["Needs","Goods","Storage"]
 const NEEDS_MODE := 0
@@ -22,11 +23,13 @@ signal build_store
 signal open_goals
 ## "+15 ammo" in the row about dry towers.
 signal buy_ammo
+signal command(cmd: Dictionary)
+signal look(good: String)
 var _raids
 var panel: PanelContainer
 var mode := 0
 var numbers_box: VBoxContainer
-var storage_box: VBoxContainer
+var storage_box: StockPage
 var needs_box: VBoxContainer
 var forecast_label: Label
 var _key := ""
@@ -49,7 +52,13 @@ func _ready() -> void:
 	panel.add_child(scroll)
 	var col:=Kit.column(scroll)
 	numbers_box=Kit.column(col)
-	storage_box=Kit.column(col)
+	storage_box=StockPage.new()
+	storage_box.add_theme_constant_override("separation",6)
+	storage_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	col.add_child(storage_box)
+	storage_box.command.connect(func(cmd: Dictionary): command.emit(cmd))
+	storage_box.build_store.connect(func(): build_store.emit())
+	storage_box.look.connect(func(good: String): look.emit(good))
 	needs_box=Kit.column(col)
 	panel.hide()
 	set_mode(GOODS_MODE)
@@ -64,7 +73,8 @@ func set_mode(index: int) -> void:
 	mode_changed.emit(mode)
 
 ## A row about storage opens this sheet on its Storage view.
-func focus_storage() -> void:
+func focus_storage(good: String="") -> void:
+	storage_box.pick(good)
 	_focus_mode(STORAGE_MODE)
 
 ## The needs chip on the HUD opens this sheet on its Needs view.
@@ -145,35 +155,6 @@ func _build_numbers(world) -> void:
 		words.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		words.size_flags_stretch_ratio=6.0
 		words.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-
-func _build_storage(world) -> void:
-	Kit.clear(storage_box)
-	var data:=FactsData.storage(world.sim)
-	var full:=bool(data["full"])
-	var head:=Kit.row(storage_box)
-	Kit.picture(head,Kit.texture("package"),36)
-	Kit.title(head,"%d/%d" % [int(data["used"]),int(data["capacity"])],24,Kit.BAD if full else Kit.TITLE)
-	if full:
-		Kit.title(head,"FULL",20,Kit.BAD)
-	var meter:=ProgressBar.new()
-	meter.name="StorageMeter"
-	meter.show_percentage=false
-	meter.max_value=maxf(1.0,float(data["capacity"]))
-	meter.value=float(data["used"])
-	meter.custom_minimum_size=Vector2(0,18)
-	meter.add_theme_stylebox_override("background",Kit.skin(Kit.WELL,Kit.LIP,8,1,0))
-	meter.add_theme_stylebox_override("fill",Kit.skin(Kit.BAD_FILL if full else Kit.FINE_FILL,Kit.LIP,8,0,0))
-	storage_box.add_child(meter)
-	if full:
-		Kit.button(storage_box,"Build more storage",func(): build_store.emit(),true).name="BuildStorage"
-	var shown:={}
-	for l in data["limits"]:
-		shown[l["good"]]=true
-		var line:=_row(storage_box,Kit.good_texture(str(l["good"])),Kit.words(str(l["good"])),str(int(l["stock"])),l)
-		Kit.label(line,"no limit" if int(l["limit"])<0 else ("enough" if bool(l["reached"]) else "keep %d" % int(l["limit"])),15,Kit.GOOD if bool(l["reached"]) else Kit.QUIET)
-	for t in data["top"]:
-		if not shown.has(t["good"]):
-			_row(storage_box,Kit.good_texture(str(t["good"])),Kit.words(str(t["good"])),str(int(t["amount"])),t)
 
 ## Needs (owner, 2026-12-22): what is stuck and one way out of each. Tapping goes to where it can be fixed.
 ## The guided start keeps its goal card one tap away as the first row.
@@ -279,7 +260,8 @@ func refresh(world,show_panel: bool) -> void:
 	if mode==GOODS_MODE and _key=="":
 		_goods_seen+=1
 	_raids=world.sim.raids
-	var key:=str([mode,needs,_raids.sim.neighbors.coins>=_raids.ammo_price(),numbers.map(func(row): return [row["text"],row.get("days",""),row["bad"]])]) if mode==NEEDS_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])
+	var stock:=StockPage.facts(world.sim) if mode==STORAGE_MODE else {}
+	var key:=str([mode,needs,_raids.sim.neighbors.coins>=_raids.ammo_price(),numbers.map(func(row): return [row["text"],row.get("days",""),row["bad"]])]) if mode==NEEDS_MODE else (var_to_str([mode,stock,storage_box.open]) if mode==STORAGE_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()]))
 	if key==_key or (_opened and key==_made.get(mode,"")): # what was made the last time is still right
 		_key=key
 		_opened=false
@@ -293,5 +275,5 @@ func refresh(world,show_panel: bool) -> void:
 	elif mode==GOODS_MODE:
 		_build_numbers(world)
 	else:
-		_build_storage(world)
+		storage_box.show_facts(stock)
 	TouchSizes.apply(panel,world.text_scale())

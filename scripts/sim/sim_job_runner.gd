@@ -59,7 +59,7 @@ static func step(w, sim, delta: float) -> void:
 				# a station with a needed product has a free spot (SimJobBoard.operator_should_leave), and somebody
 				# has to bring a site its goods when there is no Hauler.
 				var here = sim.stations[w.job["station"]]
-				if (sim.job_board.best_build_site(w) != "" and not sim.job_board.urgent_station(here)) or (not sim.job_board.workable(here) and not sim.job_board.best_transport_job(w).is_empty()) or sim.job_board.operator_should_leave(w, here) or (w.role == "gatherer" and sim.job_board.gather_again(w)) or sim.job_board.site_forgotten(w):
+				if (sim.job_board.best_build_site(w) != "" and (sim.job_board.site_stands_still(w) or not sim.job_board.urgent_station(here))) or (not sim.job_board.workable(here) and not sim.job_board.best_transport_job(w).is_empty()) or sim.job_board.operator_should_leave(w, here) or (w.role == "gatherer" and sim.job_board.gather_again(w)) or sim.job_board.site_forgotten(w):
 					w.job = {}
 					w.task = ""
 					w._pick_task()

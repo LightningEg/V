@@ -21,6 +21,8 @@ static func problem(content: Dictionary) -> String:
 		return "skills: needs coin_rate, coin_share and perks"
 	if not _part(data.get("dearer"), 1.0, 1.5):
 		return "skills: dearer, what every level owned does to all other prices"
+	if not _part(data.get("dearer_most"), 1.0, 5.0):
+		return "skills: dearer_most, where that ends"
 	var closed: Variant = data.get("branches")
 	if not closed is Dictionary or not closed.keys().all(func(id): return id in BRANCHES and (closed[id] in Content.TIER_IDS or content["cities"]["cities"].has(closed[id]))):
 		return "skills: branches, the tier or the city that opens each later one"

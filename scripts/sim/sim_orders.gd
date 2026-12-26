@@ -232,9 +232,9 @@ func wanted_goods() -> Array:
 func spare(good: String) -> int:
 	return maxi(0, sim.inventory.available(good) - int(sim.job_board.pending_need().get(good, 0)) - sim.job_board.house_wants(good) - sim.job_board.being_fetched(good))
 
-## What Traders may take of it for an order: never below the floor the player set (sim_dealer.floor_of).
+## What Traders may take of it for an order: never below the floor the player set (sim_dealer.floor_of) or what is kept safe.
 func for_traders(good: String) -> int:
-	return mini(spare(good), maxi(0, sim.inventory.stock_of(good) - sim.dealer.floor_of(good)))
+	return mini(spare(good), maxi(0, mini(sim.inventory.stock_of(good) - sim.dealer.floor_of(good), sim.inventory.available(good) - sim.job_board.safe_of(good))))
 
 # --- delivering -------------------------------------------------------------------------------
 ## Coins for one unit: a little above the usual stall price, and it does not fall with their stock.

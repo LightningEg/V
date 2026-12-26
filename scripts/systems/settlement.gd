@@ -31,8 +31,6 @@ const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2)}
 const HOLDER_KINDS := ["depot","warehouse","drop_point","camp"]
 ## The stores goods stay in (hubs). A Drop point only passes goods on, a Camp only collects them.
 const STORE_KINDS := ["depot","warehouse"]
-## A Camp stores the raw goods people gather (M1-06); a warehouse takes everything.
-const CAMP_GOODS := ["wood","scrap","food"]
 var ledger: Ledger
 var cfg: Dictionary
 ## Which section is what in this run (sim_land.gd).
@@ -348,6 +346,10 @@ func spec(kind: String) -> Dictionary:
 	return Content.building(cfg["content"],kind)
 
 func max_level(kind: String) -> int:
+	return mini(saved_levels(kind),int(spec(kind).get("top_level",99)))
+
+## Levels that may stand in a save: a kind that lost its upgrades (`top_level`) can still stand there raised.
+func saved_levels(kind: String) -> int:
 	var s:=spec(kind)
 	return s["levels"].size() if not s.is_empty() else 0
 
@@ -507,7 +509,7 @@ func _times(kind: String,level: int,standing: int) -> float:
 	var rules: Dictionary=cfg["by_kind"]
 	if level>1:
 		return float(rules["raise"][mini(level,rules["raise"].size())-1])
-	return pow(float(rules["copy"].get(str(spec(kind).get("role","")),1.0)),standing)
+	return minf(float(rules["most"]),pow(float(rules["copy"].get(str(spec(kind).get("role","")),1.0)),standing))
 
 func cost(kind: String,level: int=1) -> Dictionary:
 	var result:=base_cost(kind,level)
@@ -1600,8 +1602,6 @@ func _register_holder(building: Dictionary) -> void:
 		ledger.set_holder_capacity(id,capacity)
 	else:
 		ledger.add_holder(id,capacity,building["access"])
-		if kind=="camp":
-			ledger.set_filter(id,CAMP_GOODS)
 
 func holder_capacity_of(building: Dictionary) -> int:
 	var level:=int(building.get("level",1))
@@ -2003,6 +2003,8 @@ func hero_holder_at(p: Vector3) -> String:
 		if not HOLDER_KINDS.has(b["kind"]):
 			continue
 		var distance := Layout.footprint_distance(p, b["rect"], b["access"], 1.05)
+		if not STORE_KINDS.has(b["kind"]): # a real store in reach comes first: it also hands goods out
+			distance += 100.0
 		if distance < best_distance:
 			best = holder_id(b["kind"], b["anchor"])
 			best_distance = distance
@@ -2023,8 +2025,10 @@ func holder_id_at(p: Vector3) -> String:
 	return best
 
 ## Nearest drop-off (by walking route) whose holder still has room; empty if none.
-func deposit_route_with_room(from: Vector3,good: String="") -> Array[Vector3]:
+func deposit_route_with_room(from: Vector3,_good: String="") -> Array[Vector3]:
 	var best: Array[Vector3]=[]
+	if ledger.free_storage()<=0:
+		return best
 	var distance:=INF
 	var options: Array=[{"id":Ledger.HQ_ID,"point":HQ}]
 	for b in buildings:
@@ -2039,8 +2043,6 @@ func deposit_route_with_room(from: Vector3,good: String="") -> Array[Vector3]:
 		if far[i]>=distance:
 			break
 		var option: Dictionary=options[i]
-		if ledger.holder_free(option["id"])<=0 or (not good.is_empty() and not ledger.accepts(option["id"],good)):
-			continue
 		var candidate:=worker_path(from,option["point"])
 		if candidate.is_empty():
 			continue
@@ -2129,7 +2131,7 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 		if not level is String or not cfg["jobs"]["building_weights"].has(level):
 			return false
 		var saved_level: Variant=record.get("level",1)
-		if not saved_level is int or saved_level<1 or saved_level>max_level(kind):
+		if not saved_level is int or saved_level<1 or saved_level>saved_levels(kind):
 			return false
 		var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":rect,"access":access,"priority":level,"level":saved_level}
 		var base: Variant=record.get("base",0)
@@ -2170,7 +2172,7 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 			var host:=building_at_anchor(record["anchor"])
 			var target: Variant=record.get("level_to")
 			var on_wall: bool=host>=0 and buildings[host]["kind"]=="wall" and site_kind in ON_WALL
-			if host<0 or not (on_wall or buildings[host]["kind"]==site_kind) or not target is int or target!=(1 if on_wall else int(buildings[host].get("level",1))+1) or target>max_level(site_kind):
+			if host<0 or not (on_wall or buildings[host]["kind"]==site_kind) or not target is int or target!=(1 if on_wall else int(buildings[host].get("level",1))+1) or target>saved_levels(site_kind):
 				return false
 			var upgrade_level: Variant=record.get("priority","normal")
 			if not upgrade_level is String or not cfg["jobs"]["building_weights"].has(upgrade_level):
@@ -2229,7 +2231,7 @@ func restore_kind_levels(record: Variant) -> bool:
 	if not record is Dictionary:
 		return false
 	for kind in record:
-		if not kind is String or not record[kind] is int or record[kind]<1 or record[kind]>max_level(kind):
+		if not kind is String or not record[kind] is int or record[kind]<1 or record[kind]>saved_levels(kind):
 			return false
 	kind_levels=record.duplicate()
 	return true
