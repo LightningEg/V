@@ -4,23 +4,23 @@
   "people": {"hp": 40, "down_seconds": 20, "keep_alive": 2, "fear": 9.0, "calm": 13.0},
   "weapons": {
     "machete": {"name": "Machete", "icon": "machete", "look": "slash", "damage": 11, "reach": 2.3, "arc": 150, "windup": 0.12, "recover": 0.38, "ammo": 0, "push": 1.0, "wear": 160, "cost": {"metal": 2, "planks": 2}, "guard": false},
-    "spear": {"name": "Spear", "icon": "spear", "look": "thrust", "damage": 15, "reach": 3.3, "arc": 40, "windup": 0.16, "recover": 0.5, "ammo": 0, "push": 1.3, "wear": 140, "cost": {"metal": 3, "planks": 5, "tools": 1}, "guard": false},
-    "hammer": {"name": "War hammer", "icon": "war-hammer", "look": "smash", "damage": 33, "reach": 2.2, "arc": 200, "windup": 0.36, "recover": 0.8, "ammo": 0, "push": 3.0, "wear": 180, "cost": {"steel": 3, "planks": 4, "tools": 2}, "guard": false},
+    "spear": {"name": "Spear", "icon": "spear", "look": "thrust", "damage": 15, "reach": 3.3, "arc": 40, "windup": 0.16, "recover": 0.5, "ammo": 0, "push": 1.3, "wear": 140, "cost": {"planks": 14}, "marks": [{"planks": 20, "furniture": 6}, {"planks": 20, "furniture": 20}], "guard": false},
+    "hammer": {"name": "War hammer", "icon": "war-hammer", "look": "smash", "damage": 33, "reach": 2.2, "arc": 200, "windup": 0.36, "recover": 0.8, "ammo": 0, "push": 3.0, "wear": 180, "cost": {"stone": 24, "planks": 6}, "marks": [{"bricks": 24}, {"bricks": 50}], "guard": false},
     "shotgun": {"name": "Shotgun", "icon": "shotgun", "look": "spread", "damage": 18, "reach": 4.6, "arc": 60, "windup": 0.12, "recover": 1.0, "ammo": 1, "push": 2.2, "wear": 90, "cost": {"metal": 6, "tools": 2}, "guard": true},
-    "rifle": {"name": "Rifle", "icon": "rifle", "look": "shot", "damage": 24, "reach": 8.5, "arc": 0, "windup": 0.1, "recover": 0.85, "ammo": 1, "push": 0.6, "wear": 100, "cost": {"metal": 4, "tools": 2, "planks": 3}, "guard": true},
+    "rifle": {"name": "Rifle", "icon": "rifle", "look": "shot", "damage": 24, "reach": 8.5, "arc": 0, "windup": 0.1, "recover": 0.85, "ammo": 1, "push": 0.6, "wear": 100, "cost": {"metal": 5, "tools": 2}, "guard": true},
     "sniper": {"name": "Long rifle", "icon": "long-rifle", "look": "pierce", "damage": 66, "reach": 12.5, "arc": 0, "windup": 0.35, "recover": 1.7, "ammo": 2, "push": 1.4, "wear": 70, "cost": {"steel": 4, "components": 2, "tools": 2}, "guard": true},
-    "launcher": {"name": "Grenades", "icon": "powder", "look": "blast", "damage": 62, "reach": 8.0, "arc": 0, "windup": 0.28, "recover": 1.5, "ammo": 0, "powder": 1, "splash": 2.3, "push": 2.4, "wear": 60, "cost": {"steel": 5, "components": 3, "powder": 6}, "guard": false, "after": "saltmarsh"}
+    "launcher": {"name": "Grenades", "icon": "powder", "look": "blast", "damage": 62, "reach": 8.0, "arc": 0, "windup": 0.28, "recover": 1.5, "ammo": 0, "powder": 1, "splash": 2.3, "push": 2.4, "wear": 60, "cost": {"powder": 24, "bricks": 10}, "marks": [{"powder": 24, "bricks": 12}, {"powder": 50, "bricks": 25}], "guard": false, "after": "saltmarsh"}
   },
   "powder": {"speed": 14, "least": 0.35, "most": 0.9, "beat": 0.5, "burn": 9, "most_fires": 6,
     "mine": {"damage": 130, "wide": 2.6, "out": 4.0, "apart": 4.0, "lay": 6.0, "leaves": 6}},
   "armour": {
-    "vest": {"name": "Scrap vest", "icon": "shield", "block": 0.25, "wear": 40, "cost": {"scrap": 12, "metal": 1}},
-    "plates": {"name": "Steel plates", "icon": "shield-plus", "block": 0.5, "wear": 70, "cost": {"steel": 4, "cloth": 4}},
-    "hard": {"name": "Hard plates", "icon": "shield-plus", "block": 0.62, "wear": 110, "cost": {"steel": 10, "clothes": 6}, "master": "smelter"}
+    "vest": {"name": "Scrap vest", "icon": "shield", "block": 0.25, "wear": 40, "cost": {"scrap": 14}},
+    "plates": {"name": "Steel plates", "icon": "shield-plus", "block": 0.5, "wear": 70, "cost": {"steel": 5}},
+    "hard": {"name": "Hard plates", "icon": "shield-plus", "block": 0.62, "wear": 110, "cost": {"steel": 12}, "master": "smelter"}
   },
   "shoes": {
     "boots": {"name": "Boots", "icon": "footprints", "speed": 1.1, "wear": 300, "cost": {"cloth": 3}},
-    "runners": {"name": "Runners", "icon": "wind", "speed": 1.2, "wear": 400, "cost": {"clothes": 3, "components": 1}}
+    "runners": {"name": "Runners", "icon": "wind", "speed": 1.2, "wear": 400, "cost": {"clothes": 4}}
   },
   "marks": [
     {"damage": 1.4, "wear": 1.3, "cost": {"steel": 5, "tools": 5}},

@@ -151,7 +151,7 @@ func _line(saw: Vector2i, saw2: Vector2i, house: Vector2i) -> void:
 	town.restore_raises(records)
 	# Only the second one can be paid: it passes the first.
 	town.raises.reverse()
-	check(town.raises[0]["kind"] == "house" and house_price.has("tools") and not saw_price.has("tools"), "fixture: the House waits first and needs tools")
+	check(town.raises[0]["kind"] == "house" and int(house_price["planks"]) > int(saw_price["planks"]), "fixture: the House waits first and needs more planks")
 	stock(saw_price)
 	steps(3)
 	check(town.sites.size() == 1 and town.sites[0]["kind"] == "sawmill" and town.raises.size() == 1, "what can be paid starts, though something else waits before it")
@@ -179,7 +179,7 @@ func _hand_over(saw: Vector2i, saw2: Vector2i) -> void:
 	stand(saw2)
 	steps(2)
 	check(int(sim.sites[id].delivered[good]) == 2 and bag(good) == 0, "and at any other machine of the kind")
-	check(HeroWork.nearby_station(sim) != null and HeroWork.nearby_station(sim).anchor == saw2, "with nothing to build yet he operates the machine")
+	check(sim.sites[id].materials_allow_next_unit() or HeroWork.nearby_station(sim) != null and HeroWork.nearby_station(sim).anchor == saw2, "with nothing to build yet he operates the machine (with goods for the first piece of work he builds)")
 	for g in price:
 		sim.sites[id].accept(g, 999)
 	check(HeroWork.nearby_station(sim) == null and HeroWork.work_target(sim) == sim.sites[id], "with all goods there he builds on the upgrade first")

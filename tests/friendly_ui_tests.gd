@@ -232,7 +232,7 @@ func _look_up() -> void:
 	world.close_guide()
 	world.look_up("good", "bricks")
 	var said := _words(look)
-	check(guide.title.text == "Bricks" and said.contains("2 stone") and said.contains("1 fuel") and said.contains("2 bricks") and said.contains("Kiln") and said.contains("level 3"), "the page of bricks: 2 stone and 1 fuel become 2 bricks, in a Kiln of level 3")
+	check(guide.title.text == "Bricks" and said.contains("3 stone") and not said.contains("fuel") and said.contains("1 brick") and said.contains("Kiln") and said.contains("level 3"), "the page of bricks: 3 stone become 1 brick, in a Kiln of level 3")
 	var stone: Array = look.find_children("*", "Button", true, false).filter(func(b): return b.get_meta("page", []) == ["good", "stone"])
 	check(not stone.is_empty(), "what goes in can be tapped")
 	stone[0].pressed.emit()

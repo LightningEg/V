@@ -78,7 +78,11 @@ func most_wear(id: int) -> int:
 func improve_cost(id: int) -> Dictionary:
 	if not items.has(id) or slot_of(cfg, str(items[id]["kind"])) != "weapon" or mark_of(id) > cfg["marks"].size():
 		return {}
-	return cfg["marks"][mark_of(id) - 1]["cost"]
+	return mark_cost(str(items[id]["kind"]), mark_of(id) - 1)
+
+## A weapon that is made of the goods of one chain is made better with them too ("marks" of its own, 2026-12-27).
+func mark_cost(kind: String, at: int) -> Dictionary:
+	return rule(kind)["marks"][at] if rule(kind).has("marks") else cfg["marks"][at]["cost"]
 
 ## Who has to be Master of the Workshop for the next mark ("" = all is well).
 func improve_problem(id: int) -> String:

@@ -63,16 +63,16 @@ func _side_by_side() -> void:
 	sim.lines(t[1])[0].accept_input("wood", 8)
 	for i in 400:
 		sim.tick_stations(0.1)
-	check(int(second.input["planks"]) > 0, "the next line takes planks straight from the first")
+	check(int(second.input["planks"]) > 0 or second.cycles > 0 or second.progress > 0.0, "the next line takes planks straight from the first")
 
 func _off_and_on() -> void:
 	var t := town_with("sawmill", 3)
 	var sim = t[0]
 	var second = sim.lines(t[1])[1]
-	second.accept_input("cloth", 1)
-	var before: int = sim.inventory.stock_of("cloth")
+	second.accept_input("planks", 1)
+	var before: int = sim.inventory.stock_of("planks")
 	check(sim.apply({"cmd": "jobs", "action": "line", "station": second.id, "off": true})["ok"] and second.paused, "a line can be switched off")
-	check(sim.inventory.stock_of("cloth") == before + 1 and second.input_total() == 0, "what lay in it is back in store")
+	check(sim.inventory.stock_of("planks") == before + 1 and second.input_total() == 0, "what lay in it is back in store")
 	check(sim.job_board.limit_reached(second), "nobody brings it goods or works for it")
 	check(sim.lines(t[1])[0].can_work() == sim.lines(t[1])[0].has_inputs(), "the other line goes on")
 	check(sim.apply({"cmd": "jobs", "action": "line", "station": second.id, "off": false})["ok"] and not second.paused, "and on again")

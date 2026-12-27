@@ -34,6 +34,8 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 			return "combat.weapons.%s: %s" % [id, bad if bad != "" else "look, name, icon, guard and cost"]
 		if w["look"] == "blast" and (not _num(w.get("splash"), 0.3, 6) or not _num(w.get("powder"), 1, 5) or w["guard"]):
 			return "combat.weapons.%s: a blast has splash and powder, and is not for guards" % id
+		if w.has("marks") and (not w["marks"] is Array or w["marks"].size() != 2 or not w["marks"].all(func(c): return _cost(c, goods))):
+			return "combat.weapons.%s.marks: what its two marks cost" % id
 	bad = _figures(data.get("powder"), {"speed": [4, 40], "least": [0.1, 1], "most": [0.3, 2], "beat": [0.1, 2], "burn": [1, 100], "most_fires": [1, 20]})
 	if bad == "":
 		bad = _figures(data["powder"].get("mine"), {"damage": [1, 1000], "wide": [0.5, 6], "out": [1, 12], "apart": [0, 12], "lay": [0.5, 60], "leaves": [0, 100]})

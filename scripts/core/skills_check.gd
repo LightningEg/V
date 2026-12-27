@@ -19,6 +19,9 @@ static func problem(content: Dictionary) -> String:
 	var data: Dictionary = content["skills"]
 	if not data.get("perks") is Array or not _count(data.get("coin_rate"), 1, 20) or not _part(data.get("coin_share"), 0.0, 1.0):
 		return "skills: needs coin_rate, coin_share and perks"
+	for branch in data.get("coin_share_of", {}):
+		if not data["perks"].any(func(p): return p is Dictionary and p.get("branch") == branch) or not _part(data["coin_share_of"][branch], 0.0, 1.0):
+			return "skills.coin_share_of: a branch, and how much of a skill coins may pay there"
 	if not _part(data.get("dearer"), 1.0, 1.5):
 		return "skills: dearer, what every level owned does to all other prices"
 	if not _part(data.get("dearer_most"), 1.0, 5.0):

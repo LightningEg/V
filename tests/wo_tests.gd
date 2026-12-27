@@ -525,7 +525,7 @@ func _maintain_tools(cfg: Dictionary) -> void:
 	for id in 3:
 		town.apply({"cmd":"faction","action":"assign","id":id,"value":"operator" if id==0 else "transporter"})
 	var order := {"cmd":"jobs","action":"stock_order","amount":1,"good":"tools"}
-	check(town.apply(order).ok and town.job_board.order_needs()=={"tools":1,"metal":1,"planks":1},"tool order expands through active recipes with raw goods in stock")
+	check(town.apply(order).ok and town.job_board.order_needs()=={"tools":1,"metal":2},"tool order expands through active recipes with raw goods in stock")
 	for cycle in 2:
 		for i in 3600:
 			town.step()

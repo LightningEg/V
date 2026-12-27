@@ -2429,16 +2429,16 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 	revision+=1
 	return true
 
-## The price a saved site was begun for (2026-12-24, optional): the goods of its kind, in sensible amounts.
+## The price a saved site was begun for (2026-12-24, optional): goods in sensible amounts. They need not be the goods it
+## costs today: prices change, what was begun is finished as it was begun.
 func _read_price(record: Dictionary,item: Dictionary) -> bool:
 	if not record.has("price"):
 		return true
 	var saved: Variant=record["price"]
-	var plain:=base_cost(item["kind"],int(item.get("level_to",1)))
-	if not saved is Dictionary or saved.size()!=plain.size():
+	if not saved is Dictionary or saved.is_empty() or saved.size()>12:
 		return false
-	for good in plain:
-		if not saved.get(good) is int or saved[good]<1 or saved[good]>100000:
+	for good in saved:
+		if not good in Ledger.KINDS or not saved[good] is int or saved[good]<1 or saved[good]>100000:
 			return false
 	item["price"]=saved.duplicate()
 	return true

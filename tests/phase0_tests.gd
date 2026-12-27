@@ -70,18 +70,18 @@ func _map() -> void:
 	var fuel_types: Array = []
 	for u in ProductionMap.users(content, "fuel"):
 		fuel_types.append(u["type"])
-	check(fuel_types.has("heating") and fuel_types.has("lamp") and fuel_types.has("recipe"), "fuel is used for metal, winter heating and lamps (%s)" % str(fuel_types))
+	check(fuel_types.has("heating") and fuel_types.has("lamp") and not fuel_types.has("recipe"), "fuel is for winter heating and lamps, no recipe burns it (2026-12-27) (%s)" % str(fuel_types))
 	var steps: Array = ProductionMap.chain_steps(content, "tools")
 	check(not steps.is_empty() and str(steps[steps.size() - 1]).begins_with("Tools:"), "the tools chain ends with tools")
 	var first_raw := str(steps[0]).contains("gathered")
 	var wood_at := -1
 	var planks_at := -1
 	for i in range(steps.size()):
-		if str(steps[i]).begins_with("Wood:"):
+		if str(steps[i]).begins_with("Scrap:"):
 			wood_at = i
-		if str(steps[i]).begins_with("Planks:"):
+		if str(steps[i]).begins_with("Metal:"):
 			planks_at = i
-	check(first_raw and wood_at >= 0 and planks_at > wood_at, "the chain lists raw goods first: wood before planks (%s)" % " / ".join(steps))
+	check(first_raw and wood_at >= 0 and planks_at > wood_at, "the chain lists raw goods first: scrap before metal (%s)" % " / ".join(steps))
 	# Every good: a chain that ends, and every recipe input can be made or gathered somewhere.
 	var orphans: Array = []
 	var ends := true

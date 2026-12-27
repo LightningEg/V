@@ -10,14 +10,61 @@ const HOUSES_FIRST_LINE := "Saving after houses are stocked"
 ## What comes from what (owner, 2026-12-23: "group the production chain together, here is what planks evolve, here is
 ## the scrap"): each raw good, what it becomes, and the buildings on that way, first step first.
 const CHAINS := [
-	{"raw": "wood", "goods": ["planks", "furniture", "fuel", "bricks"], "buildings": ["lumber_yard", "sawmill", "kiln"]},
+	{"raw": "wood", "goods": ["planks", "furniture", "fuel"], "buildings": ["lumber_yard", "sawmill", "kiln"]},
 	{"raw": "scrap", "goods": ["ammo", "metal", "tools", "steel", "components", "gun_parts"], "buildings": ["scrap_yard", "ammo_bench", "smelter", "workshop", "electronics_lab"]},
 	{"raw": "food", "goods": ["bread"], "buildings": ["farm"]},
 	{"raw": "water", "goods": ["medicine"], "buildings": ["well", "herb_garden"]},
-	{"raw": "stone", "goods": [], "buildings": ["quarry"]},
+	{"raw": "stone", "goods": ["bricks"], "buildings": ["quarry"]},
 	{"raw": "flax", "goods": ["cloth", "clothes"], "buildings": ["flax_field", "loom"]},
 	{"raw": "sulphur", "goods": ["powder"], "buildings": ["sulphur_pit", "powder_mill"]},
 ]
+## What each chain pays for (owner, 2026-12-27: "more revising for how it is all connected"), read from the prices
+## themselves: a building with most of what its levels cost in goods of the chain, a weapon or armour that is made of
+## them, a branch of skills. [{raw, goods, buildings, gear, skills}], names; what is paid half and half is in none.
+const MOST := 0.6
+static func pays(content: Dictionary) -> Array:
+	var worth := {}
+	for g in content["goods"]["goods"]:
+		worth[str(g["id"])] = float(g.get("value", 1))
+	var out: Array = []
+	for i in CHAINS.size():
+		var here := {"raw": str(CHAINS[i]["raw"]), "goods": CHAINS[i]["goods"].duplicate(), "buildings": [], "gear": [], "skills": [], "homes": []}
+		for good in [here["raw"]] + here["goods"]:
+			var daily: Dictionary = content["tiers"].get("house_daily_supplies", {})
+			if daily.keys().any(func(k): return daily[k].has(good)) or content["tiers"].get("house_comforts", {}).has(good):
+				here["homes"].append(good)
+		for b in content["buildings"]["buildings"]:
+			var costs: Array = b.get("levels", []).map(func(l): return l.get("cost", {}))
+			if _mostly(costs.slice(1) if costs.size() > 1 else costs, i, worth):
+				here["buildings"].append(str(b.get("name", b["id"])))
+		for table in ["weapons", "armour", "shoes"]:
+			for id in content["combat"][table]:
+				var item: Dictionary = content["combat"][table][id]
+				var marks: Array = [] if table != "weapons" else item.get("marks", content["combat"]["marks"].map(func(m): return m["cost"]))
+				if _mostly([item["cost"]] + marks, i, worth):
+					here["gear"].append(str(item["name"]))
+		var branches := {}
+		for p in content["skills"]["perks"]:
+			if not branches.has(p["branch"]):
+				branches[p["branch"]] = []
+			branches[p["branch"]] += p["levels"].map(func(l): return l["cost"]) if p.has("levels") else [p["cost"]]
+		for branch in branches:
+			if _mostly(branches[branch], i, worth):
+				here["skills"].append(str(branch))
+		out.append(here)
+	return out
+
+static func _mostly(costs: Array, chain: int, worth: Dictionary) -> bool:
+	var all := 0.0
+	var mine := 0.0
+	for cost in costs:
+		for good in cost:
+			var much := float(cost[good]) * float(worth.get(good, 1.0))
+			all += much
+			if chain_of(str(good)) == chain:
+				mine += much
+	return all > 0.0 and mine / all >= MOST
+
 static var _in_order: Array = []
 
 ## The stored goods, chain by chain: every list of goods shows them in this order.

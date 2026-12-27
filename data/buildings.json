@@ -24,33 +24,28 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "scrap": 6
+            "planks": 8
           },
           "build_work": 8,
           "capacity": 70
         },
         {
           "cost": {
-            "planks": 6,
-            "metal": 4
+            "planks": 14
           },
           "build_work": 10,
           "capacity": 110
         },
         {
           "cost": {
-            "bricks": 10,
-            "metal": 4
+            "bricks": 9
           },
           "build_work": 14,
           "capacity": 170
         },
         {
           "cost": {
-            "bricks": 16,
-            "metal": 6,
-            "tools": 2
+            "bricks": 15
           },
           "build_work": 18,
           "capacity": 260
@@ -80,33 +75,28 @@
         },
         {
           "cost": {
-            "planks": 10,
-            "scrap": 12
+            "planks": 16
           },
           "build_work": 14,
           "capacity": 240
         },
         {
           "cost": {
-            "planks": 12,
-            "metal": 8
+            "planks": 26
           },
           "build_work": 16,
           "capacity": 360
         },
         {
           "cost": {
-            "bricks": 16,
-            "metal": 8
+            "bricks": 15
           },
           "build_work": 20,
           "capacity": 560
         },
         {
           "cost": {
-            "bricks": 24,
-            "metal": 12,
-            "tools": 4
+            "bricks": 26
           },
           "build_work": 24,
           "capacity": 860
@@ -137,16 +127,14 @@
         },
         {
           "cost": {
-            "planks": 3,
-            "scrap": 4
+            "planks": 5
           },
           "build_work": 5,
           "capacity": 0
         },
         {
           "cost": {
-            "planks": 4,
-            "metal": 2
+            "planks": 9
           },
           "build_work": 6,
           "capacity": 0
@@ -182,8 +170,7 @@
         },
         {
           "cost": {
-            "planks": 5,
-            "scrap": 8
+            "scrap": 16
           },
           "build_work": 10,
           "spots": 3,
@@ -197,8 +184,8 @@
         },
         {
           "cost": {
-            "planks": 8,
-            "metal": 6
+            "metal": 9,
+            "scrap": 9
           },
           "build_work": 12,
           "spots": 4,
@@ -213,9 +200,8 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "metal": 14,
+            "tools": 2
           },
           "build_work": 18,
           "spots": 5,
@@ -225,8 +211,7 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
+            "metal": 14,
             "tools": 6
           },
           "build_work": 22,
@@ -237,9 +222,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "steel": 10,
+            "tools": 6
           },
           "build_work": 26,
           "spots": 6,
@@ -250,9 +234,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "steel": 14,
+            "components": 10
           },
           "build_work": 30,
           "spots": 6,
@@ -263,9 +246,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "steel": 22,
+            "components": 17
           },
           "build_work": 34,
           "spots": 6,
@@ -330,9 +312,7 @@
         },
         {
           "cost": {
-            "planks": 5,
-            "scrap": 6,
-            "tools": 1
+            "planks": 13
           },
           "build_work": 12,
           "beds": 4,
@@ -340,9 +320,7 @@
         },
         {
           "cost": {
-            "planks": 6,
-            "metal": 4,
-            "tools": 2
+            "planks": 24
           },
           "build_work": 14,
           "beds": 4,
@@ -350,9 +328,8 @@
         },
         {
           "cost": {
-            "bricks": 12,
-            "furniture": 2,
-            "tools": 2
+            "planks": 16,
+            "furniture": 4
           },
           "build_work": 18,
           "beds": 5,
@@ -360,9 +337,8 @@
         },
         {
           "cost": {
-            "bricks": 18,
-            "furniture": 3,
-            "steel": 2
+            "planks": 18,
+            "furniture": 8
           },
           "build_work": 22,
           "beds": 6,
@@ -370,10 +346,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "furniture": 5,
-            "steel": 4,
-            "components": 4
+            "planks": 24,
+            "furniture": 18
           },
           "build_work": 26,
           "beds": 8,
@@ -402,13 +376,13 @@
         },
         {
           "cost": {
-            "bricks": 2
+            "bricks": 1
           },
           "build_work": 3
         },
         {
           "cost": {
-            "steel": 1
+            "bricks": 3
           },
           "build_work": 4
         }
@@ -436,14 +410,13 @@
         },
         {
           "cost": {
-            "bricks": 3,
-            "metal": 1
+            "bricks": 3
           },
           "build_work": 4
         },
         {
           "cost": {
-            "steel": 2
+            "bricks": 6
           },
           "build_work": 5
         }
@@ -475,8 +448,7 @@
         },
         {
           "cost": {
-            "bricks": 6,
-            "tools": 1
+            "metal": 6
           },
           "build_work": 8,
           "range": 10,
@@ -511,8 +483,7 @@
       "levels": [
         {
           "cost": {
-            "bricks": 5,
-            "metal": 3
+            "planks": 15
           },
           "build_work": 7,
           "range": 4.2,
@@ -523,9 +494,7 @@
         },
         {
           "cost": {
-            "bricks": 6,
-            "metal": 3,
-            "tools": 1
+            "planks": 20
           },
           "build_work": 9,
           "range": 4.6,
@@ -536,8 +505,7 @@
         },
         {
           "cost": {
-            "steel": 3,
-            "components": 1
+            "furniture": 6
           },
           "build_work": 11,
           "range": 5.0,
@@ -563,8 +531,7 @@
       "levels": [
         {
           "cost": {
-            "bricks": 8,
-            "metal": 6,
+            "metal": 13,
             "tools": 2
           },
           "build_work": 12,
@@ -577,8 +544,7 @@
         },
         {
           "cost": {
-            "bricks": 8,
-            "steel": 4
+            "steel": 6
           },
           "build_work": 14,
           "range": 12,
@@ -590,7 +556,7 @@
         },
         {
           "cost": {
-            "steel": 6,
+            "steel": 7,
             "components": 3
           },
           "build_work": 16,
@@ -627,8 +593,7 @@
         },
         {
           "cost": {
-            "planks": 3,
-            "scrap": 4
+            "planks": 6
           },
           "build_work": 6,
           "slots": 2,
@@ -637,8 +602,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "metal": 2
+            "planks": 10
           },
           "build_work": 8,
           "slots": 3,
@@ -647,8 +611,7 @@
         },
         {
           "cost": {
-            "bricks": 8,
-            "tools": 2
+            "planks": 18
           },
           "build_work": 12,
           "slots": 4,
@@ -657,9 +620,8 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 4,
-            "tools": 4
+            "planks": 18,
+            "furniture": 4
           },
           "build_work": 16,
           "slots": 5,
@@ -693,8 +655,7 @@
         },
         {
           "cost": {
-            "planks": 3,
-            "scrap": 4
+            "planks": 5
           },
           "build_work": 5,
           "slots": 2,
@@ -704,8 +665,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "metal": 2
+            "cloth": 7
           },
           "build_work": 6,
           "slots": 3,
@@ -715,9 +675,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "cloth": 27
           },
           "build_work": 18,
           "spots": 0,
@@ -727,9 +685,8 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "clothes": 12,
+            "cloth": 16
           },
           "build_work": 22,
           "spots": 0,
@@ -739,9 +696,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "clothes": 20,
+            "medicine": 22
           },
           "build_work": 26,
           "spots": 0,
@@ -752,9 +708,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "clothes": 32,
+            "medicine": 36
           },
           "build_work": 30,
           "spots": 0,
@@ -765,9 +720,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "clothes": 50,
+            "medicine": 60
           },
           "build_work": 34,
           "spots": 0,
@@ -806,8 +760,7 @@
         },
         {
           "cost": {
-            "planks": 5,
-            "tools": 1
+            "planks": 9
           },
           "build_work": 14,
           "spots": 0,
@@ -816,9 +769,7 @@
         },
         {
           "cost": {
-            "planks": 6,
-            "metal": 4,
-            "tools": 2
+            "cloth": 18
           },
           "build_work": 16,
           "spots": 4,
@@ -828,9 +779,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "cloth": 27
           },
           "build_work": 18,
           "spots": 5,
@@ -840,9 +789,8 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "clothes": 12,
+            "cloth": 16
           },
           "build_work": 22,
           "spots": 6,
@@ -852,9 +800,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "clothes": 20,
+            "medicine": 22
           },
           "build_work": 26,
           "spots": 6,
@@ -865,9 +812,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "clothes": 32,
+            "medicine": 36
           },
           "build_work": 30,
           "spots": 6,
@@ -878,9 +824,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "clothes": 50,
+            "medicine": 60
           },
           "build_work": 34,
           "spots": 6,
@@ -927,8 +872,7 @@
         },
         {
           "cost": {
-            "planks": 8,
-            "scrap": 10
+            "planks": 15
           },
           "build_work": 10,
           "spots": 0,
@@ -937,8 +881,7 @@
         },
         {
           "cost": {
-            "planks": 8,
-            "metal": 4
+            "planks": 18
           },
           "build_work": 14,
           "spots": 0,
@@ -947,9 +890,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "planks": 34
           },
           "build_work": 18,
           "spots": 0,
@@ -958,9 +899,8 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "planks": 30,
+            "furniture": 6
           },
           "build_work": 22,
           "spots": 0,
@@ -969,9 +909,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "planks": 40,
+            "furniture": 11
           },
           "build_work": 26,
           "spots": 0,
@@ -981,9 +920,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "planks": 44,
+            "furniture": 22
           },
           "build_work": 30,
           "spots": 0,
@@ -993,9 +931,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "planks": 60,
+            "furniture": 38
           },
           "build_work": 34,
           "spots": 0,
@@ -1042,8 +979,7 @@
         },
         {
           "cost": {
-            "planks": 8,
-            "metal": 4
+            "metal": 9
           },
           "build_work": 14,
           "spots": 0,
@@ -1052,9 +988,8 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "metal": 14,
+            "tools": 2
           },
           "build_work": 18,
           "spots": 0,
@@ -1063,8 +998,7 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
+            "metal": 14,
             "tools": 6
           },
           "build_work": 22,
@@ -1074,9 +1008,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "steel": 10,
+            "tools": 6
           },
           "build_work": 26,
           "spots": 0,
@@ -1086,9 +1019,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "steel": 14,
+            "components": 10
           },
           "build_work": 30,
           "spots": 0,
@@ -1098,9 +1030,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "steel": 22,
+            "components": 17
           },
           "build_work": 34,
           "spots": 0,
@@ -1139,8 +1070,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "scrap": 6
+            "planks": 8
           },
           "build_work": 10,
           "spots": 3,
@@ -1150,8 +1080,7 @@
         },
         {
           "cost": {
-            "planks": 6,
-            "metal": 4
+            "planks": 16
           },
           "build_work": 12,
           "spots": 4,
@@ -1161,9 +1090,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "planks": 34
           },
           "build_work": 18,
           "spots": 5,
@@ -1173,9 +1100,8 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "planks": 30,
+            "furniture": 6
           },
           "build_work": 22,
           "spots": 6,
@@ -1185,9 +1111,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "planks": 40,
+            "furniture": 11
           },
           "build_work": 26,
           "spots": 6,
@@ -1198,9 +1123,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "planks": 44,
+            "furniture": 22
           },
           "build_work": 30,
           "spots": 6,
@@ -1211,9 +1135,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "planks": 60,
+            "furniture": 38
           },
           "build_work": 34,
           "spots": 6,
@@ -1232,7 +1155,7 @@
     {
       "id": "kiln",
       "name": "Kiln",
-      "about": "Burns wood into fuel. Level 3: bricks.",
+      "about": "Burns wood into fuel. Level 3: stone into bricks.",
       "size": [
         2,
         2
@@ -1254,8 +1177,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "scrap": 6
+            "planks": 8
           },
           "build_work": 10,
           "spots": 3,
@@ -1265,8 +1187,7 @@
         },
         {
           "cost": {
-            "planks": 6,
-            "metal": 4
+            "stone": 25
           },
           "build_work": 12,
           "spots": 4,
@@ -1276,9 +1197,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "bricks": 18
           },
           "build_work": 18,
           "spots": 5,
@@ -1288,9 +1207,7 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "bricks": 27
           },
           "build_work": 22,
           "spots": 6,
@@ -1300,9 +1217,7 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "bricks": 42
           },
           "build_work": 26,
           "spots": 6,
@@ -1313,9 +1228,7 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "bricks": 66
           },
           "build_work": 30,
           "spots": 6,
@@ -1326,9 +1239,7 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "bricks": 105
           },
           "build_work": 34,
           "spots": 6,
@@ -1370,8 +1281,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "metal": 4
+            "scrap": 22
           },
           "build_work": 12,
           "spots": 3,
@@ -1381,8 +1291,8 @@
         },
         {
           "cost": {
-            "planks": 6,
-            "metal": 8
+            "metal": 10,
+            "scrap": 10
           },
           "build_work": 14,
           "spots": 4,
@@ -1392,9 +1302,8 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "metal": 14,
+            "tools": 2
           },
           "build_work": 18,
           "spots": 5,
@@ -1404,8 +1313,7 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
+            "metal": 14,
             "tools": 6
           },
           "build_work": 22,
@@ -1416,9 +1324,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "steel": 10,
+            "tools": 6
           },
           "build_work": 26,
           "spots": 6,
@@ -1429,9 +1336,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "steel": 14,
+            "components": 10
           },
           "build_work": 30,
           "spots": 6,
@@ -1442,9 +1348,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "steel": 22,
+            "components": 17
           },
           "build_work": 34,
           "spots": 6,
@@ -1490,8 +1395,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "tools": 1
+            "planks": 8
           },
           "build_work": 10,
           "spots": 3,
@@ -1501,8 +1405,7 @@
         },
         {
           "cost": {
-            "planks": 5,
-            "metal": 4
+            "cloth": 12
           },
           "build_work": 12,
           "spots": 4,
@@ -1512,9 +1415,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "cloth": 27
           },
           "build_work": 18,
           "spots": 5,
@@ -1524,9 +1425,8 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "clothes": 12,
+            "cloth": 16
           },
           "build_work": 22,
           "spots": 6,
@@ -1536,9 +1436,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "clothes": 20,
+            "medicine": 22
           },
           "build_work": 26,
           "spots": 6,
@@ -1549,9 +1448,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "clothes": 32,
+            "medicine": 36
           },
           "build_work": 30,
           "spots": 6,
@@ -1562,9 +1460,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "clothes": 50,
+            "medicine": 60
           },
           "build_work": 34,
           "spots": 6,
@@ -1614,9 +1511,7 @@
         },
         {
           "cost": {
-            "planks": 5,
-            "metal": 6,
-            "tools": 2
+            "scrap": 42
           },
           "build_work": 16,
           "spots": 3,
@@ -1626,9 +1521,8 @@
         },
         {
           "cost": {
-            "planks": 6,
-            "metal": 10,
-            "tools": 4
+            "metal": 18,
+            "scrap": 18
           },
           "build_work": 18,
           "spots": 4,
@@ -1638,9 +1532,8 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "metal": 14,
+            "tools": 2
           },
           "build_work": 18,
           "spots": 5,
@@ -1650,8 +1543,7 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
+            "metal": 14,
             "tools": 6
           },
           "build_work": 22,
@@ -1662,9 +1554,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "steel": 10,
+            "tools": 6
           },
           "build_work": 26,
           "spots": 6,
@@ -1675,9 +1566,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "steel": 14,
+            "components": 10
           },
           "build_work": 30,
           "spots": 6,
@@ -1688,9 +1578,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "steel": 22,
+            "components": 17
           },
           "build_work": 34,
           "spots": 6,
@@ -1735,16 +1624,14 @@
         },
         {
           "cost": {
-            "planks": 3,
-            "scrap": 3
+            "planks": 5
           },
           "build_work": 4,
           "radius": 8
         },
         {
           "cost": {
-            "planks": 4,
-            "metal": 2
+            "planks": 9
           },
           "build_work": 5,
           "radius": 10
@@ -1780,8 +1667,7 @@
         },
         {
           "cost": {
-            "planks": 3,
-            "scrap": 4
+            "scrap": 8
           },
           "build_work": 5,
           "spots": 3,
@@ -1791,8 +1677,8 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "metal": 2
+            "metal": 4,
+            "scrap": 4
           },
           "build_work": 6,
           "spots": 4,
@@ -1802,9 +1688,8 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "metal": 14,
+            "tools": 2
           },
           "build_work": 18,
           "spots": 5,
@@ -1814,8 +1699,7 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
+            "metal": 14,
             "tools": 6
           },
           "build_work": 22,
@@ -1871,8 +1755,7 @@
         },
         {
           "cost": {
-            "planks": 6,
-            "metal": 4
+            "planks": 14
           },
           "build_work": 10,
           "routes": 4,
@@ -1880,9 +1763,7 @@
         },
         {
           "cost": {
-            "bricks": 12,
-            "metal": 6,
-            "planks": 4
+            "planks": 32
           },
           "build_work": 12,
           "routes": 6,
@@ -1890,9 +1771,8 @@
         },
         {
           "cost": {
-            "bricks": 18,
-            "tools": 4,
-            "cloth": 8
+            "planks": 18,
+            "furniture": 8
           },
           "build_work": 14,
           "routes": 7,
@@ -1900,9 +1780,8 @@
         },
         {
           "cost": {
-            "steel": 8,
-            "components": 4,
-            "clothes": 6
+            "planks": 22,
+            "furniture": 17
           },
           "build_work": 16,
           "routes": 8,
@@ -1910,9 +1789,8 @@
         },
         {
           "cost": {
-            "steel": 14,
-            "components": 8,
-            "furniture": 8
+            "planks": 30,
+            "furniture": 34
           },
           "build_work": 18,
           "routes": 8,
@@ -1944,8 +1822,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "tools": 1
+            "stone": 12
           },
           "build_work": 10,
           "spots": 0,
@@ -1954,8 +1831,7 @@
         },
         {
           "cost": {
-            "bricks": 8,
-            "tools": 2
+            "stone": 27
           },
           "build_work": 14,
           "spots": 0,
@@ -1964,9 +1840,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "bricks": 18
           },
           "build_work": 18,
           "spots": 0,
@@ -1975,9 +1849,7 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "bricks": 27
           },
           "build_work": 22,
           "spots": 0,
@@ -1986,9 +1858,7 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "bricks": 42
           },
           "build_work": 26,
           "spots": 0,
@@ -1998,9 +1868,7 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "bricks": 66
           },
           "build_work": 30,
           "spots": 0,
@@ -2010,9 +1878,7 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "bricks": 105
           },
           "build_work": 34,
           "spots": 0,
@@ -2053,8 +1919,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "tools": 1
+            "flax": 12
           },
           "build_work": 10,
           "spots": 0,
@@ -2063,8 +1928,7 @@
         },
         {
           "cost": {
-            "bricks": 6,
-            "tools": 2
+            "cloth": 12
           },
           "build_work": 14,
           "spots": 0,
@@ -2073,9 +1937,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "cloth": 27
           },
           "build_work": 18,
           "spots": 0,
@@ -2084,9 +1946,8 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "clothes": 12,
+            "cloth": 16
           },
           "build_work": 22,
           "spots": 0,
@@ -2095,9 +1956,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "clothes": 20,
+            "medicine": 22
           },
           "build_work": 26,
           "spots": 0,
@@ -2107,9 +1967,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "clothes": 32,
+            "medicine": 36
           },
           "build_work": 30,
           "spots": 0,
@@ -2119,9 +1978,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "clothes": 50,
+            "medicine": 60
           },
           "build_work": 34,
           "spots": 0,
@@ -2163,8 +2021,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "metal": 2
+            "flax": 14
           },
           "build_work": 10,
           "spots": 3,
@@ -2174,9 +2031,7 @@
         },
         {
           "cost": {
-            "bricks": 8,
-            "metal": 2,
-            "tools": 2
+            "cloth": 18
           },
           "build_work": 14,
           "spots": 4,
@@ -2186,9 +2041,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "cloth": 27
           },
           "build_work": 18,
           "spots": 5,
@@ -2198,9 +2051,8 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "clothes": 12,
+            "cloth": 16
           },
           "build_work": 22,
           "spots": 6,
@@ -2210,9 +2062,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "clothes": 20,
+            "medicine": 22
           },
           "build_work": 26,
           "spots": 6,
@@ -2223,9 +2074,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "clothes": 32,
+            "medicine": 36
           },
           "build_work": 30,
           "spots": 6,
@@ -2236,9 +2086,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "clothes": 50,
+            "medicine": 60
           },
           "build_work": 34,
           "spots": 6,
@@ -2283,8 +2132,7 @@
         },
         {
           "cost": {
-            "bricks": 6,
-            "tools": 2
+            "scrap": 23
           },
           "build_work": 10,
           "spots": 3,
@@ -2294,9 +2142,8 @@
         },
         {
           "cost": {
-            "bricks": 10,
-            "metal": 4,
-            "tools": 2
+            "metal": 12,
+            "scrap": 12
           },
           "build_work": 14,
           "spots": 4,
@@ -2306,9 +2153,8 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "metal": 14,
+            "tools": 2
           },
           "build_work": 18,
           "spots": 5,
@@ -2318,8 +2164,7 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
+            "metal": 14,
             "tools": 6
           },
           "build_work": 22,
@@ -2360,8 +2205,7 @@
         },
         {
           "cost": {
-            "bricks": 10,
-            "metal": 4
+            "bricks": 9
           },
           "build_work": 12,
           "bunks": 8
@@ -2391,8 +2235,7 @@
         },
         {
           "cost": {
-            "bricks": 8,
-            "metal": 4
+            "metal": 9
           },
           "build_work": 12,
           "repair_per_day": 200,
@@ -2435,8 +2278,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "tools": 1
+            "planks": 8
           },
           "build_work": 10,
           "spots": 0,
@@ -2445,8 +2287,7 @@
         },
         {
           "cost": {
-            "bricks": 8,
-            "tools": 2
+            "bricks": 9
           },
           "build_work": 14,
           "spots": 0,
@@ -2455,9 +2296,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "bricks": 18
           },
           "build_work": 18,
           "spots": 0,
@@ -2466,9 +2305,8 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "bricks": 18,
+            "powder": 18
           },
           "build_work": 22,
           "spots": 0,
@@ -2477,9 +2315,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "bricks": 28,
+            "powder": 28
           },
           "build_work": 26,
           "spots": 0,
@@ -2489,9 +2326,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "bricks": 44,
+            "powder": 44
           },
           "build_work": 30,
           "spots": 0,
@@ -2501,9 +2337,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "bricks": 70,
+            "powder": 70
           },
           "build_work": 34,
           "spots": 0,
@@ -2523,7 +2358,7 @@
     {
       "id": "powder_mill",
       "name": "Powder mill",
-      "about": "Makes blasting powder from sulphur and fuel.",
+      "about": "Makes blasting powder from sulphur.",
       "how": [
         [
           "sulphur",
@@ -2557,8 +2392,7 @@
         },
         {
           "cost": {
-            "planks": 4,
-            "metal": 4
+            "planks": 15
           },
           "build_work": 12,
           "spots": 3,
@@ -2568,8 +2402,7 @@
         },
         {
           "cost": {
-            "planks": 6,
-            "metal": 8
+            "bricks": 14
           },
           "build_work": 14,
           "spots": 4,
@@ -2579,9 +2412,7 @@
         },
         {
           "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
+            "bricks": 18
           },
           "build_work": 18,
           "spots": 5,
@@ -2591,9 +2422,8 @@
         },
         {
           "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
+            "bricks": 18,
+            "powder": 18
           },
           "build_work": 22,
           "spots": 6,
@@ -2603,9 +2433,8 @@
         },
         {
           "cost": {
-            "bricks": 24,
-            "steel": 4,
-            "tools": 8
+            "bricks": 28,
+            "powder": 28
           },
           "build_work": 26,
           "spots": 6,
@@ -2616,9 +2445,8 @@
         },
         {
           "cost": {
-            "bricks": 30,
-            "steel": 8,
-            "components": 8
+            "bricks": 44,
+            "powder": 44
           },
           "build_work": 30,
           "spots": 6,
@@ -2629,9 +2457,8 @@
         },
         {
           "cost": {
-            "bricks": 36,
-            "steel": 14,
-            "components": 14
+            "bricks": 70,
+            "powder": 70
           },
           "build_work": 34,
           "spots": 6,
@@ -2671,9 +2498,8 @@
       "levels": [
         {
           "cost": {
-            "bricks": 10,
-            "metal": 6,
-            "powder": 4
+            "bricks": 15,
+            "powder": 5
           },
           "build_work": 12,
           "range": 17,
@@ -2687,9 +2513,8 @@
         },
         {
           "cost": {
-            "bricks": 10,
-            "steel": 5,
-            "powder": 6
+            "bricks": 24,
+            "powder": 8
           },
           "build_work": 15,
           "range": 19,
@@ -2703,9 +2528,8 @@
         },
         {
           "cost": {
-            "steel": 8,
-            "components": 4,
-            "powder": 10
+            "bricks": 38,
+            "powder": 14
           },
           "build_work": 18,
           "range": 21,

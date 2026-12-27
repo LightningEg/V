@@ -952,7 +952,8 @@ static func _to_lines(data: Dictionary,cfg: Dictionary) -> Dictionary:
 
 ## Since 2026-12-23 a machine that brings in a raw good needs no goods and no people. In an older save the water for a
 ## Farm or Flax field goes back to storage, whoever worked at such a machine or was pinned to it is free, and nobody
-## brings it anything any more. A newer save holds none of this and stays as it is.
+## brings it anything any more. The same for every machine that takes fewer goods than it did (2026-12-27: no fuel in a
+## Smelter, no planks in a Workshop): only those goods go back, the rest stays. A newer save stays as it is.
 static func _to_yards(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not data.get("stations") is Dictionary or not data.get("buildings") is Array:
 		return data
@@ -964,10 +965,10 @@ static func _to_yards(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not record is Dictionary or not record.get("input") is Dictionary:
 			continue
 		var recipe: Dictionary=Content.recipe(cfg["content"],str(record.get("recipe","")))
-		if not recipe.has("alone"):
+		if recipe.is_empty():
 			continue
 		takes[id]=recipe["inputs"]
-		if not record["input"].is_empty():
+		if record["input"].keys().any(func(good): return not recipe["inputs"].has(good)):
 			fed.append(id)
 	var nobody: Array=[] # machines without places
 	for b in data["buildings"]:
@@ -990,8 +991,11 @@ static func _to_yards(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	data=data.duplicate(true)
 	var owed:={}
 	for id in fed:
-		Retired._add(owed,data["stations"][id]["input"])
-		data["stations"][id]["input"]={}
+		var holds: Dictionary=data["stations"][id]["input"]
+		for good in holds.keys():
+			if not takes[id].has(good):
+				Retired._add(owed,{good:holds[good]})
+				holds.erase(good)
 	Retired._store(data,owed)
 	_raise_cache(data,cfg)
 	for w in data["workers"] if data.get("workers") is Array else []:
@@ -1020,6 +1024,23 @@ static func _raise_cache(data: Dictionary,cfg: Dictionary) -> void:
 		held+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
 	if held>maxi(int(cfg["economy"]["cache_capacity"]),int(ld.get("cache_limit",0)) if ld.get("cache_limit",0) is int else 0):
 		ld["cache_limit"]=held
+
+## A site from before prices were written down, begun for goods it no longer costs (2026-12-27: every machine is paid in
+## the goods of its own chain): it stays what it was begun for, which is what came plus what was promised.
+static func _begun_for(item: Dictionary,record: Variant,promised: Variant,now: Dictionary) -> void:
+	if not record is Dictionary or not record.get("state") is Dictionary or not record["state"].get("delivered") is Dictionary or not promised is Dictionary:
+		return
+	var came: Dictionary=record["state"]["delivered"]
+	if came.has_all(now.keys()) and came.size()==now.size():
+		return
+	var price:={}
+	for good in came:
+		if not good in Ledger.KINDS or not came[good] is int or not promised.get(good,0) is int:
+			return
+		if int(came[good])+int(promised.get(good,0))>0:
+			price[good]=int(came[good])+int(promised.get(good,0))
+	if not price.is_empty():
+		item["price"]=price
 
 ## Levels 2 and 3 cost fewer planks since 2026-12-23. An upgrade under way that already got more than the new price
 ## gives the rest back to storage, and what was promised to it on top is free again. `record` and `promised` are copies.
@@ -1532,6 +1553,8 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if reserved is Dictionary:
 		reserved=reserved.duplicate(true)
 	for item in town.sites:
+		if source_schema>=7 and not item.has("price") and reserved is Dictionary:
+			_begun_for(item,site_records[site_index],reserved.get(item["id"]),town.site_price(item))
 		var site_state:=Site.new()
 		var site_level:=int(item.get("level_to",1))
 		site_state.configure(item,town.site_price(item),town.build_work(item["kind"],site_level),cfg["construction"])

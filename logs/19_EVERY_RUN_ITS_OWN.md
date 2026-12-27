@@ -88,6 +88,8 @@ Building and machines use everything, below the floor too. It replaces five numb
 **One exception, off by default:** a lock "machines stop here too". The owner asked for it on 2026-12-26, because steel ate all the metal. Kept goods from old saves become a floor with the lock on.
 
 ## 4. Four families that stand on their own
+*Built 2026-12-27, with the figures of §16. Where the two differ, §16 is what the game does.*
+
 | Family | Chain | Upgrades paid in | Weapons and defence |
 |---|---|---|---|
 | **Wood** | Wood, planks, furniture | Planks, then furniture | Spear, bow *(new)*, palisade, fire tower |
@@ -177,7 +179,7 @@ Attack strength then counts lands of double size: 3.5 for each plus 0.25 times l
 | **3** | Danger levels and the milestones to the Warden (§11, §15) | **Built** |
 | **3½** | Friends grow with how much you trade, luck: who loves what, how many and how tough the nests are, a home of its own, thick hides (§14f) | **Built** |
 | **4** | What this run is: the clues (uneven home, few or many nests, moods of the villages, his weak spot) and the three ways to grow (§12, §14, §15) | **Built** |
-| **5** | Families: chains, prices, one machine of a kind (§4) | Makes the four ways really different. **Tune the abundance after this** |
+| **5** | Families: chains and prices (§4, §16) | **Built**, except "one machine of a kind", level 8 for all, and houses paid three ways. **Tune the abundance after playing** |
 | **6** | Land with a job and more space (§5, §15) | **Built**, before step 5 |
 | **7** | Harbour, second boss, the end of a run (§6) | The biggest |
 
@@ -224,6 +226,8 @@ Attack strength then counts lands of double size: 3.5 for each plus 0.25 times l
 > "The first milestone is get stronger to defeat the warden / But i also need to get atronger to fight of enemies / As time goes stronger stuff should happen"
 
 ## 10. The maths of the chains and of play
+*10a to 10e are the game before §16; `tools/balance/chains.py` now prints the game after it.*
+
 *From the data files with `python3 tools/balance/chains.py`. No walking, no waiting, no land bonus, no skills: a real town is slower. "Raw" counts wood, scrap, stone, food, water and flax alike. A day is 2 minutes.*
 
 **10a. What is in one unit today**
@@ -579,3 +583,40 @@ Said once when it happens; also on the attack page and on the card of a nest.
 | **Card of a land** | The figure of each job (+30 %, 1 bed, +50 %, +20 %) |
 
 Gone: "→ do this" under each need, "You could: ..." under Why, "Guards can do this for you", the "Build a Depot" button when all stores are full, "Walk to trees or scrap" at the start, "fits best" on land, and the two skills that "fit now", built the same day. Still there: Help and the pages about a building or a good, which are only seen when they are opened, reasons why something is refused ("Build a Trading post first"), and the guided start, which is off unless it is switched on in the settings.
+
+## 16. How it is all connected (built 2026-12-27)
+**Asked (owner):** "More revising for how it is all connected."
+
+**What was wrong:** everything hung on everything. Fuel was in 5 recipes, so steel was 60 % wood. From level 4 every machine cost the same bricks, metal, tools and components. Five ways to play all cost about half wood, half scrap (§10b), so no choice led anywhere.
+
+**The rule now:** a good is made of one raw good, and a machine is raised with the goods of its own chain. The chains meet in three places only: **people** (food, water, and later tools and medicine), **the first building** (wood and scrap, what everybody finds), and **trade** (what you lack is swapped or bought).
+
+| Chain | Makes | Raises | Fights with | Skills it pays |
+|---|---|---|---|---|
+| **Wood** | planks 3→2, furniture 4 planks→1, fuel 2→1 | Homes, Camp, Trading post, lamps, Sawmill, Lumber Yard | Spear, fire towers | Make |
+| **Scrap** | metal 3→1, tools 2 metal→1, steel 3 metal→1, components, ammo | Smelter, Workshop, Lab, Ammo bench, Scrap Yard, Armoury | Guns, armour, gun and cannon towers | Fight, half of Engineer |
+| **Stone** | bricks 3→1 | Quarry, Kiln, high levels of stores, Barracks | War hammer, walls, mortars | Town, half of Engineer |
+| **Fields** | cloth 2→1, clothes 2 cloth→1, bread 3 food→2, medicine 2 water→1 | Farm, Well, Herb garden, Flax field, Loom | Squads, shoes | Gather, Command |
+| **Sulphur** | powder 3→2 | with bricks: Sulphur pit, Powder mill | Grenades, mortars | Powder |
+
+- **Fuel** is for winter, lamps and fire towers. No recipe burns it.
+- **A weapon is made better with what it is made of:** Spear II and III planks and furniture, hammer bricks, grenades powder and bricks, guns and the machete steel, tools and components.
+- **Trade skills** can be paid with coins alone (others: half). So trade pays for trade.
+- **Prices:** levels 2 and 3 weigh what they did, so the start keeps its pace. Level 4 costs a third less (76 raw goods to about 53), level 5 about 80 (was 127), above that as before.
+- Quarry, Flax field and Sulphur pit give as much as a Lumber Yard.
+
+**What a way to play is made of** (`python3 tools/balance/chains.py`, section F; before: all about 45 % wood and 45 % scrap):
+
+| Way | Raw goods | Of what |
+|---|---|---|
+| Guns | 4,270 | scrap 97 % |
+| Spears and fire | 2,410 | wood 86 %, scrap 12 % (the Guards' guns) |
+| Walls and hammer | 2,810 | stone 71 %, scrap 17 %, wood 9 % |
+| Big squads | 2,780 | flax, food, water 64 %, scrap 34 % |
+| Powder | 3,640 | stone 52 %, sulphur 45 % |
+
+They are not equally dear yet: guns cost most. Whether they also give most has to be played.
+
+**In the game:** Town, Plan, "What pays for what", read from the prices themselves.
+
+**Old games:** goods a machine no longer takes go back to the stores; a building or upgrade that was begun is finished at the price it was begun for. Before this was put right, a save with such an upgrade would not have opened.

@@ -187,7 +187,8 @@ func parts_of_strength() -> Dictionary:
 		fresh += clampf(1.0 - (clock - float(at)) / float(rules()["fresh_seconds"]), 0.0, 1.0)
 	fresh *= float(rules()["fresh_land"])
 	var time := float(rules()["base"]) + float(rules()["per_minute"]) * maxf(0.0, clock - float(rules()["first"])) / 60.0
-	return {"time": time, "fresh": fresh, "land": drawn_at(clock) / up - time - fresh, "danger": up}
+	var land := drawn_at(clock) / up - time - fresh
+	return {"time": time + minf(0.0, land), "fresh": fresh, "land": maxf(0.0, land), "danger": up}
 
 ## So much stronger they get for one land more, in ordinary attackers.
 func price_of_land(section: Vector2i) -> int:

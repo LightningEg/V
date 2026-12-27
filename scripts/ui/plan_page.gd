@@ -6,6 +6,7 @@ extends VBoxContainer
 signal command(cmd: Dictionary)
 signal open_tab(tab: String)
 const Kit = preload("res://scripts/ui/kit.gd")
+const ProductionMap = preload("res://scripts/core/production_map.gd")
 
 func _init() -> void:
 	add_theme_constant_override("separation", 8)
@@ -31,7 +32,7 @@ static func news_of(level: Dictionary) -> Array:
 ## The cards: [{id, icon, title, next, bar?, rules: [text], checks: [{text, done}], gifts: [], open?}]
 static func facts(sim) -> Array:
 	var out: Array = []
-	for part in [_steps(sim), _danger(sim), _attacks(sim), _town(sim), _skills(sim), _villages(sim), _land(sim), _winter(sim)]:
+	for part in [_steps(sim), _danger(sim), _attacks(sim), _town(sim), _skills(sim), _villages(sim), _land(sim), _pays(sim), _winter(sim)]:
 		if not part.is_empty():
 			out.append(part)
 	return out
@@ -131,6 +132,26 @@ static func _land(sim) -> Dictionary:
 		out["rules"].append("A land gets a job: work, homes, stores or guard. It brings one building")
 	if sim.raids.enabled:
 		out["rules"].append("More land makes attacks stronger. The card of a land says how much")
+	return out
+
+## How it all hangs together: one line for each chain, what is paid with its goods. A chain without its land is left out.
+static func _pays(sim) -> Dictionary:
+	var content: Dictionary = sim.config["content"]
+	var out := {"id": "pays", "icon": "package", "title": "What pays for what", "next": "Every machine is raised with goods of its own chain", "rules": []}
+	for chain in ProductionMap.pays(content):
+		if chain["raw"] == "sulphur" and not sim.cities.founded():
+			continue
+		var parts: Array = []
+		if not chain["buildings"].is_empty():
+			parts.append(", ".join(PackedStringArray(chain["buildings"])))
+		if not chain["gear"].is_empty():
+			parts.append(", ".join(PackedStringArray(chain["gear"])))
+		if not chain["homes"].is_empty():
+			parts.append("homes use " + _and(chain["homes"].map(func(g): return ProductionMap.good_name(content, g).to_lower())))
+		if not chain["skills"].is_empty():
+			parts.append("skills: " + _and(chain["skills"].map(func(b): return str(b).capitalize())))
+		var goods: String = ", ".join(PackedStringArray(([chain["raw"]] + chain["goods"]).filter(func(g): return g != "gun_parts").map(func(g): return ProductionMap.good_name(content, g).to_lower())))
+		out["rules"].append("%s: %s" % [goods.left(1).to_upper() + goods.substr(1), " · ".join(PackedStringArray(parts))])
 	return out
 
 static func _winter(sim) -> Dictionary:

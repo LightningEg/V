@@ -121,9 +121,10 @@ func refresh(sim, shown: bool) -> void:
 			var cost: Dictionary = sim.gear.cfg[table][kind]["cost"]
 			for good in cost:
 				goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(cost[good])))
-	for mark in sim.gear.cfg["marks"]:
-		for good in mark["cost"]:
-			goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(mark["cost"][good])))
+	for id in sim.gear.items:
+		var better: Dictionary = sim.gear.improve_cost(id)
+		for good in better:
+			goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(better[good])))
 	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay, g.squad, g.fights])
 	var key := var_to_str([guards_page, slot, kind, hiring, arming, sim.gear.repair_plan(), sim.gear.arm_plan().size(), _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:

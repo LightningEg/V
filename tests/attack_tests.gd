@@ -29,7 +29,7 @@ func make(seed_value: int = 7) -> SimWorld:
 
 func rich(sim, amount := 60) -> void:
 	sim.inventory.set_holder_capacity("hq", 5000)
-	for good in ["wood", "scrap", "food", "planks", "metal", "tools", "steel", "cloth", "clothes", "components", "medicine", "bricks", "fuel"]:
+	for good in ["wood", "scrap", "food", "planks", "metal", "tools", "steel", "cloth", "clothes", "components", "medicine", "bricks", "fuel", "furniture"]:
 		sim.inventory.receive_worker(good, maxi(0, amount - sim.inventory.stock_of(good)), "hq")
 
 func events(sim, kind: String) -> Array:

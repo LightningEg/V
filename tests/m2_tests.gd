@@ -122,12 +122,12 @@ func _run() -> void:
 	well.configure("w", "well", Vector2i.ZERO, Vector3.ZERO, Content.building(content, "well")["levels"][0], Content.recipe(content, "water"), 1.3)
 	well.step(13.0, 1)
 	check(well.state == "working" and int(well.output["water"]) == 1 and well.input.is_empty(), "a well (water node) needs only an operator and makes water from nothing")
-	var smelt := Station.new()
-	smelt.configure("m", "smelter", Vector2i.ZERO, Vector3.ZERO, Content.building(content, "smelter")["levels"][0], Content.recipe(content, "metal"), 1.3)
-	check(smelt.input_cap("scrap") + smelt.input_cap("fuel") <= smelt.input_capacity and smelt.input_cap("fuel") >= 1, "a two-input recipe reserves buffer room for each input (no deadlock)")
-	smelt.accept_input("scrap", 99)
-	smelt.accept_input("fuel", 99)
-	check(smelt.has_inputs() and smelt.input_total() <= smelt.input_capacity, "both inputs fit for a full cycle")
+	var two := Station.new()
+	two.configure("m", "electronics_lab", Vector2i.ZERO, Vector3.ZERO, Content.building(content, "electronics_lab")["levels"][0], Content.recipe(content, "components"), 1.3)
+	check(two.input_cap("scrap") + two.input_cap("metal") <= two.input_capacity and two.input_cap("scrap") >= 1, "a two-input recipe reserves buffer room for each input (no deadlock)")
+	two.accept_input("scrap", 99)
+	two.accept_input("metal", 99)
+	check(two.has_inputs() and two.input_total() <= two.input_capacity, "both inputs fit for a full cycle")
 
 	# --- Tier eligibility: an Engineer station rejects a lower-tier operator.
 	var sim := make()
@@ -214,6 +214,7 @@ func _run() -> void:
 	run(up, 8000)
 	check(up.settlement.building_level(up.settlement.building_at(up_at)) == 3 and station_at(up, "sawmill", up_at).spots == 3, "level 3 gives three operator spots")
 	# Owner, 2026-12-26: an upgrade is never refused for want of goods, it waits in line.
+	up.inventory.transact({"planks": up.inventory.available("planks")}, {})
 	check(up.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": up_at})["ok"] and up.settlement.sites.is_empty() and up.settlement.raises.size() == 1, "level 4 waits for its goods")
 	up.apply({"cmd": "strategy", "action": "cancel_plan", "id": up.settlement.raises[0]["id"], "cell": Vector2i.ZERO})
 

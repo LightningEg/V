@@ -47,7 +47,7 @@ func _hero_upgrades() -> void:
 	check(walk > float(sim.config["workers"]["speed"]), "and is still faster than the people")
 	gear.unlocked["tool"] = true
 	check(gear.gather_interval() < swing * 0.9, "the better tool gathers clearly faster (%.2f s)" % gear.gather_interval())
-	for good in ["planks", "medicine"]:
+	for good in ["planks", "food"]:
 		sim.inventory.receive_worker(good, 20)
 	check(sim.apply({"cmd": "skills", "action": "learn", "id": "g_feet"})["ok"] and gear.movement_speed() > walk * 1.05 and gear.gather_interval() < swing * 0.75, "with Light feet the hero is faster than before (%.2f m/s, %.2f s)" % [gear.movement_speed(), gear.gather_interval()])
 
@@ -301,6 +301,9 @@ func _same_answers() -> void:
 		board.end_step()
 	check(asked > 200 and wrong == 0, "the figures kept for a step are the ones worked out from scratch (%d asked, %d wrong)" % [asked, wrong])
 	check(board._memo == null, "nothing is kept between steps")
+	for w in sim.workers: # this town was put up around them: whoever is shut in would make every spot a bad one
+		if not sim.settlement.gets_home(w.position):
+			w.position = sim.workers.filter(func(x): return sim.settlement.gets_home(x.position))[0].position
 	_same_spots(sim)
 	var started := Time.get_ticks_usec()
 	for i in 300:

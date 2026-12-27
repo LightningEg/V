@@ -195,8 +195,8 @@ func coin_price(good: String) -> int:
 	return maxi(1, roundi(value_of(good) * float(_rules["coin_rate"]) * (1.0 - power("t_coin", 1))))
 
 ## The part of a price, by its worth, that coins may stand in for.
-func coin_share() -> float:
-	return maxf(float(_rules["coin_share"]), power("t_coin"))
+func coin_share(id: String = "") -> float:
+	return maxf(float(_rules.get("coin_share_of", {}).get(_defs[id]["branch"] if _defs.has(id) else "", _rules["coin_share"])), power("t_coin"))
 
 ## What the next level of a skill costs ({} when there is none).
 func cost_of(id: String) -> Dictionary:
@@ -230,7 +230,7 @@ static func _cost_at(def: Dictionary, at: int) -> Dictionary:
 func price_of(id: String) -> Dictionary:
 	var cost := cost_of(id)
 	var asked := price(cost)
-	asked["short"] = _missing_worth(cost) > coin_share() * worth(cost) + 0.0001
+	asked["short"] = _missing_worth(cost) > coin_share(id) * worth(cost) + 0.0001
 	return asked
 
 ## What goods are worth together.
@@ -437,7 +437,7 @@ func _perk_view(id: String) -> Dictionary:
 	var recipes: Array = p.get("recipes", []).map(func(r): return {"in": _units(_recipes[r]["inputs"]), "out": _units(_recipes[r]["outputs"])})
 	return {"id": id, "name": p["name"], "icon": p["icon"], "tier": int(p["tier"]), "col": float(p["col"]), "text": p["text"], "recipes": recipes,
 		"cost": cost, "have": have, "coins": int(asked["coins"]), "short": asked["short"], "needs": p["needs"].duplicate(),
-		"paid": 1.0 - float(_missing_worth(cost)) / maxi(1, worth(cost)), "coin_share": coin_share(),
+		"paid": 1.0 - float(_missing_worth(cost)) / maxi(1, worth(cost)), "coin_share": coin_share(id),
 		"level": at, "last": last_level(id), "done": done, "gains": gains,
 		"learned": learned, "twin": has(id) and not learned, "block": block, "words": _words(id, block)}
 
