@@ -420,6 +420,9 @@ static func village(world, id: String) -> Dictionary:
 	var help: Dictionary = NeighborPanel.defence(world.sim, id)
 	if not help.is_empty():
 		model["facts"] = [{"icon": help["icon"], "text": help["text"], "tint": Kit.GOOD if help["on"] else Kit.QUIET}]
+	var love: String = NeighborPanel.loves(world.sim, id)
+	if love != "":
+		model["lines"].append(love)
 	var order: Dictionary = world.sim.village_orders.view(id)
 	if not order.is_empty():
 		model["order"] = {"lines": order["lines"].map(func(l): return {"good": str(l["good"]), "text": "%d/%d" % [int(l["done"]), int(l["need"])]}), "coins": int(order["coins"])}

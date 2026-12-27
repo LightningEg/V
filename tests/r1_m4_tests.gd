@@ -270,9 +270,9 @@ func _friendship() -> void:
 	var events: Array = []
 	check(nb.friend_level("greenrow") == 0 and not sim.settlement.blueprints.has("farm"), "Greenrow starts Known without the farm blueprint")
 	nb.add_friendship("greenrow", 149)
-	check(nb.friend_level("greenrow") == 0 and nb.friend_pips("greenrow") == "●○○", "149 points is still Known")
+	check(nb.friend_level("greenrow") == 0 and nb.friend_pips("greenrow") == "●○○○○", "149 points is still Known")
 	nb.add_friendship("greenrow", 1)
-	check(nb.friend_level("greenrow") == 1 and sim.settlement.blueprints.has("farm") and nb.friend_pips("greenrow") == "●●○", "150 points makes Greenrow Friendly and gives the farm blueprint")
+	check(nb.friend_level("greenrow") == 1 and sim.settlement.blueprints.has("farm") and nb.friend_pips("greenrow") == "●●○○○", "150 points makes Greenrow Friendly and gives the farm blueprint")
 	for e in sim.drain_events():
 		if e.get("type") == "friendship_level" and e["id"] == "greenrow":
 			events.append(int(e["level"]))
@@ -312,7 +312,7 @@ func _friendship() -> void:
 	check(nb.buy_price_at("greenrow", "medicine", 8) < plain_buy and nb.sell_price_at("greenrow", "planks", 20) > plain_sell, "Trusted prices are better both ways (%d<%d, %d>%d)" % [nb.buy_price_at("greenrow", "medicine", 8), plain_buy, nb.sell_price_at("greenrow", "planks", 20), plain_sell])
 	check(nb.sell_price_at("greenrow", "planks", 20) < nb.buy_price_at("greenrow", "planks", 20), "they still pay less than they charge (no free coins)")
 	var line: String = nb.friend_line("greenrow")
-	check("●●●" in line and "Trusted" in line and "500 pts" in line, "the row line shows pips, level and points (%s)" % line)
+	check("●●●○○" in line and "Trusted" in line and "500 pts" in line, "the row line shows pips, level and points (%s)" % line)
 
 ## An accepted order for one good, whatever the seed drew.
 func give_order(sim: SimWorld, id: String, good: String, need: int) -> void:

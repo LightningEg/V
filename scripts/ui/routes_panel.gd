@@ -391,6 +391,12 @@ func _build_roads(ways: Array) -> void:
 			Kit.space(facts).custom_minimum_size.x=4
 			facts.get_child(-1).size_flags_horizontal=Control.SIZE_FILL
 			Kit.coins(facts,"×%s" % str(row["pay"]),Kit.COIN,15)
+		var loved: String=_sim.neighbors.eager_for(id)
+		if loved!="": # the one that cannot get enough of what this land has
+			Kit.space(facts).custom_minimum_size.x=4
+			facts.get_child(-1).size_flags_horizontal=Control.SIZE_FILL
+			Kit.picture(facts,Kit.texture("heart"),20,Kit.BAD_FILL)
+			Kit.picture(facts,Kit.good_texture(loved),22).name="Loved"
 		if row["closed"]:
 			Kit.amount(line,Kit.texture("swords"),str(int(row["raiders"])),Kit.WARN,17,26).name="Raiders"
 			for good in row["loot"]:
@@ -432,6 +438,9 @@ func _build_orders(sim,orders: Dictionary) -> void:
 		var help: Dictionary=StallView.defence(sim,id)
 		if not help.is_empty():
 			Kit.amount(card,Kit.texture(str(help["icon"])),str(help["text"]),Kit.GOOD if help["on"] else Kit.QUIET,15,18,Kit.GOOD if help["on"] else Kit.QUIET).name="Fighters"
+		var love: String=StallView.loves(sim,id)
+		if love!="":
+			Kit.amount(card,Kit.good_texture(sim.neighbors.eager_for(id)),love,Kit.GOOD,15,22).name="Loves"
 		if orders[id].is_empty():
 			continue
 		order_choice(card,sim,orders[id],func(): command.emit({"cmd":"order","action":"pick","id":id}))

@@ -16,6 +16,7 @@ var pips: HBoxContainer
 var bag: Label
 ## What its friendship brings when a wave comes.
 var fighters: HBoxContainer
+var likes: HBoxContainer
 var sells: VBoxContainer
 var buys: VBoxContainer
 var blueprints: VBoxContainer
@@ -40,6 +41,8 @@ func _init() -> void:
 	bag.name = "StallPack"
 	fighters = Kit.row(self, 6)
 	fighters.name = "Fighters"
+	likes = Kit.row(self, 6)
+	likes.name = "Likes"
 	message = Kit.label(self, "", 16, Kit.WARN, true)
 	message.hide()
 	order_box = Kit.column(self, 8)
@@ -65,6 +68,11 @@ static func defence(sim, id: String) -> Dictionary:
 	if many == 0:
 		return {"icon": str(rule["icon"]), "text": "Friendly: 1 %s in every attack" % rule["name"], "on": false}
 	return {"icon": str(rule["icon"]), "text": "Sends %d %s%s in every attack" % [many, rule["name"], "" if many == 1 else "s"], "on": true}
+
+## "Loves Planks · pays 30% more, friends sooner": the village that cannot get enough of what this land has ("" = not this one).
+static func loves(sim, id: String) -> String:
+	var good: String = sim.neighbors.eager_for(id) if sim != null else ""
+	return "Loves %s: pays %d%% more, friends sooner" % [Kit.words(good).to_lower(), roundi((sim.neighbors.eager_pay(good) - 1.0) * 100.0)] if good != "" else ""
 
 ## One good: [picture] Food  4 [coin]  [Buy 1] [Buy 5]. The price is green when it is a good deal for you.
 func _line(parent: Control, art: Texture2D, caption: String, price: int, color: Color) -> HBoxContainer:
@@ -112,6 +120,11 @@ func refresh(snapshot: Dictionary, sim = null) -> void:
 	if not help.is_empty():
 		Kit.picture(fighters, Kit.texture(help["icon"]), 26)
 		Kit.label(fighters, help["text"], 15, Kit.TEXT if help["on"] else Kit.QUIET)
+	Kit.clear(likes)
+	var love := loves(_sim, id)
+	likes.visible = love != ""
+	if love != "":
+		Kit.amount(likes, Kit.good_texture(_sim.neighbors.eager_for(id)), love, Kit.GOOD, 15, 22)
 	bag.text = "%d/%d" % [snapshot["pack"], snapshot["capacity"]]
 	for box in [sells, buys, blueprints, order_box]:
 		Kit.clear(box)

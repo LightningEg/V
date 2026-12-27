@@ -383,7 +383,7 @@ func pay_loot() -> Dictionary:
 ## The most goods all nests together can pay, with Salvage (a full town keeps them in the cache).
 static func most_from_nests(content: Dictionary, count: int) -> int:
 	var each := 0
-	for part in [content["nests"]] + content["nests"]["rim"]["levels"]:
+	for part in content["nests"]["grades"]:
 		each = maxi(each, _all_of(part["reward"]))
 	return (each + _all_of(_def_in(content, "f_loot")["loot"])) * count
 

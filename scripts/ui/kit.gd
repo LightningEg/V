@@ -261,7 +261,7 @@ static func bar_look(bar: ProgressBar, fill: Color) -> void:
 	bar.add_theme_stylebox_override("background", skin(WELL, LIP, 8, 1, 0))
 	bar.add_theme_stylebox_override("fill", skin(fill, fill, 8, 0, 0))
 
-static func hearts(parent: Control, filled: int, total: int = 3) -> HBoxContainer:
+static func hearts(parent: Control, filled: int, total: int = 5) -> HBoxContainer:
 	var r := row(parent, 2)
 	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for i in range(total):

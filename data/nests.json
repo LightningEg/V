@@ -12,10 +12,18 @@
   "leash": 11.0,
   "area": 5.0,
   "min_distance": 22,
-  "reward": {
-    "scrap": 16,
-    "metal": 3
+  "moods": {
+    "quiet": {"weight": 1, "inner": 0, "share": 0.35, "harder": 0},
+    "usual": {"weight": 2, "inner": 4, "share": 0.7, "harder": 0},
+    "many": {"weight": 1, "inner": 9, "share": 0.85, "harder": 0},
+    "tough": {"weight": 1, "inner": 4, "share": 0.7, "harder": 1}
   },
+  "grades": [
+    {"name": "Weak", "color": "#3f9a4a", "from": 0, "reward": {"scrap": 20, "metal": 5}},
+    {"name": "Strong", "color": "#d99a06", "from": 7, "reward": {"scrap": 30, "metal": 10, "steel": 2}},
+    {"name": "Tough", "color": "#d9601a", "from": 14, "reward": {"metal": 16, "steel": 6, "components": 3}},
+    {"name": "Deadly", "color": "#b3202c", "from": 22, "reward": {"metal": 20, "steel": 10, "components": 6, "tools": 4}}
+  ],
   "friendship": 50,
   "rim": {
     "share": 0.7,
@@ -25,8 +33,8 @@
     "wakes_near": 4.0,
     "stroll_seconds": 9,
     "levels": [
-      {"infected": [4, 6], "hp": 1.25, "damage": 1.2, "boss": 0.05, "stroll": 4.5, "friendship": 20, "reward": {"scrap": 20, "metal": 5, "steel": 2}},
-      {"infected": [5, 8], "hp": 1.5, "damage": 1.4, "boss": 0.15, "stroll": 6.5, "friendship": 25, "reward": {"metal": 8, "steel": 4, "components": 2}}
+      {"infected": [4, 6], "hp": 1.25, "damage": 1.2, "boss": 0.05, "stroll": 4.5, "friendship": 20},
+      {"infected": [5, 8], "hp": 1.5, "damage": 1.4, "boss": 0.15, "stroll": 6.5, "friendship": 25}
     ]
   }
 }

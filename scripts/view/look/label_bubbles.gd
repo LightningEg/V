@@ -8,6 +8,7 @@ const ICONS := {
 	"WOOD": "tree-pine", "FOOD": "apple", "SCRAP": "cog", "WATER": "droplet",
 	"INFECTED": "biohazard", "NEST": "biohazard", "BLOCKED": "triangle-alert", "WAITING": "hourglass",
 }
+const INK := Color("#17403a")
 const BUBBLE_PIXEL := 0.011
 var _labels: Array = []
 var _refresh := 0.0
@@ -70,7 +71,7 @@ func _process(delta: float) -> void:
 			bubble.no_depth_test = true
 			bubble.pixel_size = BUBBLE_PIXEL
 			bubble.render_priority = 10
-			bubble.texture = _texture(icon)
+			bubble.texture = _texture(icon, label.get_meta("tint", INK))
 			label.add_child(bubble)
 		if bubble.visible != label.visible:
 			bubble.visible = label.visible
@@ -97,7 +98,8 @@ func _find_icon(text: String) -> String:
 			return ICONS[word]
 	return ""
 
-func _texture(icon: String) -> Texture2D:
-	if not _textures.has(icon):
-		_textures[icon] = UiTheme.bubble(icon)
-	return _textures[icon]
+func _texture(icon: String, tint: Color) -> Texture2D:
+	var key := icon + tint.to_html()
+	if not _textures.has(key):
+		_textures[key] = UiTheme.bubble(icon, tint)
+	return _textures[key]

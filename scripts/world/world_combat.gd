@@ -153,7 +153,8 @@ func _make_marks(marks: Node3D, nest: Dictionary) -> void:
 	sign.font_size = 36
 	sign.outline_size = 8
 	sign.pixel_size = 0.012
-	sign.modulate = Color("#ffb59a")
+	sign.modulate = sim.nests.color_of(nest).lightened(0.35)
+	sign.set_meta("tint", sim.nests.color_of(nest))
 	# The nest reads as a danger icon bubble (label_bubbles.gd).
 	sign.add_to_group("look_bubble_labels")
 	marks.add_child(sign)

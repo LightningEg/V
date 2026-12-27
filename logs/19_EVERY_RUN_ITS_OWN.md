@@ -175,6 +175,7 @@ Attack strength then counts lands of double size: 3.5 for each plus 0.25 times l
 | **1** | Frame rate (§2b) | **Built** |
 | **2** | Floor and ceiling by themselves; the faster wagon | **Built** |
 | **3** | Danger levels and the milestones to the Warden (§11) | Gives everything else a reason. Small: it uses the attacks and the Warden that are there |
+| **3½** | Friends grow with how much you trade, one village loves what your land has, nests differ per run and show their strength (§14f) | **Built** |
 | **4** | What this run is: the clues (uneven home, few or many nests, moods of the villages, his weak spot) and the three ways to grow (§12, §14) | Makes the first ten minutes a decision |
 | **5** | Families: chains, prices, one machine of a kind (§4) | Makes the four ways really different. **Tune the abundance after this** |
 | **6** | Land with a job and more space (§5) | Decides how much comes in |
@@ -209,6 +210,8 @@ Attack strength then counts lands of double size: 3.5 for each plus 0.25 times l
 > "If i choose to go heavy on weapons j need scrap and i need ammo and skill tree"
 > "I can forgo beauty for speed"
 > "Plus heavily do the math on the play and chains"
+> "Good frind early can be someone that wants what I can spare, maybe we add a modifier where If we trade a lot it gives more levels / So volume matters"
+> "Sometimes I dont have nests, or the map has tough nests make tough nests give me more and colour code them"
 > "How each run is unique in terms of decision making tied with information like land bonus or resources. So I can get planks sell it to fet metal"
 > "Enhance the milestones"
 > "A rich experience comes from informstion combination / Scrap and lots of nests means I gocus on fighting to grow / Wood then focus on production then trading then fighting / Good relation early then invest in trading to get coins to buy your way iut"
@@ -474,7 +477,35 @@ In all about 3,000 coins until the Warden *(8 Guards 800, three attacks 700, thr
 ### 14e. The maths
 *`python3 tools/balance/runs.py`, section F. A coin counts half, because metal worth 12 costs 24 coins. Walking and lost fights are left out.*
 
-- Nest near home: 16 scrap and 3 metal = 68. In the rim 184, at the far edge 334. A cleared nest never comes back.
+- Nests by strength (since §14f): weak 100, strong 264, tough 549, deadly 974; a Lumber Yard on level 3 brings 142 a day. Before: 68 near home, 184 in the rim, 334 at the far edge. A cleared nest never comes back.
 - Attack at minute 25 with 6 lands: 111 coins to turn it round, 167 with a boss. At minute 60 with 12 lands: 278 and 417. One comes about every 6 days.
 - Planks cost 10 and bring 7; metal costs 24 and brings 16.
 - Everything in §14b to 14d marked *start* or "then" is a first guess. It is not tried.
+
+### 14f. Built 2026-12-27: friends by volume, nests by strength
+**Asked (owner):** "Good friend early can be someone that wants what I can spare, maybe we add a modifier where if we trade a lot it gives more levels. So volume matters"; "Sometimes I don't have nests, or the map has tough nests, make tough nests give me more and colour code them".
+
+| Friend | Points | They pay you | You pay them | Loss on a big load won back |
+|---|---|---|---|---|
+| Known | 0 | ×1 | ×1 | 0 |
+| Friendly | 150 | ×1 | ×1 | 8 % |
+| Trusted | 500 | ×1.15 | ×0.85 | 15 % |
+| **Partner** | 1,200 | ×1.2 | ×0.83 | 25 % |
+| **Ally** | 2,500 | ×1.25 | ×0.8 | 35 % |
+
+- A village also grows by what you sell it: at 500, 1,200 and 2,500 coins (was 600, 1,800, 4,500), each time by 75 % of its size (was 50 %). An Ally of full size has room for 3.25 times as much as at the start and uses twice as much a day.
+- Each level sends one fighter more in every attack, as before: now up to 4.
+- **One village loves what this land has most of:** forest → planks (Ashforge, which sells metal, or Greenrow), scrap → metal (Timberhold or Greenrow), field → food (Ashforge or Timberhold). It pays 30 % more (food: double), takes 40 planks, 12 metal or 60 food a day, and its trade counts half as much again for the friendship. It is on the Map from the first minute.
+
+| This run is | How often | Nests in the 6 x 6 lands round home (40 runs) | All of them together, in coins |
+|---|---|---|---|
+| Quiet | 1 in 5 | 1 to 5 | 2,100 |
+| Usual | 2 in 5 | 6 to 12 | 5,300 |
+| Many | 1 in 5 | 13 to 16 | 7,500 |
+| Tough | 1 in 5 | 8 to 11, a step stronger | 9,600 |
+
+- **Colours:** weak green, strong yellow, tough orange, deadly red. Worked out from who lives there, so it is always true, in older games too. Nests round home show in their colour under the fog.
+- **What they pay:** weak 20 scrap, 5 metal · strong 30 scrap, 10 metal, 2 steel · tough 16 metal, 6 steel, 3 components · deadly 20 metal, 10 steel, 6 components, 4 tools.
+- **Kept in bounds:** carrying goods between six Allies of full size all day brings about 2,050 coins at the most, about 1,100 before (reckoned, `friends_nests_tests`). The first numbers would have brought 4,000 and were turned down: "once I started trading, the gold was so fast" (owner, 2026-12-23).
+- **Chosen by the assistant, open for play:** all numbers; that nests round home show through the fog; which village loves what.
+- **Not built:** the friend asking for help, nests that send groups, empty nests filling again, a line that names the kind of run.

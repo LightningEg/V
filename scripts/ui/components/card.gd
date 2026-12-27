@@ -311,6 +311,9 @@ func _build() -> void:
 		badge.add_theme_font_size_override("font_size", 16)
 		badge.add_theme_color_override("font_color", Kit.INK)
 		var skin := Kit.skin(Color("#ffdf8f"), Kit.PRIMARY_LIP, 10, 0, 2)
+		if model.has("badge_color"): # a colour that says something: how strong a nest is
+			skin = Kit.skin(model["badge_color"], model["badge_color"], 10, 0, 2)
+			badge.add_theme_color_override("font_color", Color.WHITE)
 		skin.content_margin_left = 9
 		skin.content_margin_right = 9
 		badge.add_theme_stylebox_override("normal", skin)

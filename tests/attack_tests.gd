@@ -81,7 +81,10 @@ func _run() -> void:
 func _nest_fight() -> void:
 	var sim := make()
 	var nest: Dictionary = sim.nests.nests[0]
-	var scrap: int = sim.inventory.stock_of("scrap")
+	var pays: Dictionary = sim.nests.reward_of(nest)
+	var had := {}
+	for good in pays:
+		had[good] = sim.inventory.stock_of(good)
 	var e = nest["enemies"][0]
 	sim.hero.position = e.position + Vector3(2.0, 0, 0)
 	var swung := false
@@ -100,7 +103,7 @@ func _nest_fight() -> void:
 		if near != null:
 			sim.hero.position = near.position + Vector3(1.2, 0, 0)
 		return nest["cleared"], 3000), "staying next to them clears the nest")
-	check(sim.inventory.stock_of("scrap") >= scrap + 16, "a cleared nest pays its goods once")
+	check(not pays.is_empty() and pays.keys().all(func(good): return sim.inventory.stock_of(good) >= int(had[good]) + int(pays[good])), "a cleared nest pays its goods (%s)" % str(pays))
 
 ## Same enemy, same time: standing still gets hit, stepping back and forth does not.
 func _step_back() -> void:

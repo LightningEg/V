@@ -1,7 +1,6 @@
 extends RefCounted
 ## The card of a nest: how many infected are in it, which land it holds and what it hides. You
 ## walk in and fight (sim_combat.gd), or send Guards (world_squads.gd adds that part). Plain model for the selection card (components/card.gd).
-const Valley = preload("res://scripts/core/valley.gd")
 
 static func model(world, id: int) -> Dictionary:
 	var sim = world.sim
@@ -18,11 +17,11 @@ static func model(world, id: int) -> Dictionary:
 		out["lines"].append("Break its shell with heavy blows or shots. Somebody on each hole keeps it shut")
 		out["facts"] = [{"icon": "skull", "count": 4, "text": "", "tint": Color("#c0392b")}]
 		return out
-	out["badge"] = "%d infected" % sim.nests.alive(nest)
+	var grade: Dictionary = sim.nests.grade(nest)
+	out["badge_color"] = sim.nests.color_of(nest)
+	out["badge"] = "%s · %d" % [grade["name"], sim.nests.alive(nest)]
 	out["lines"].append("Beat it to claim %s" % land)
-	var skulls := mini(3, Valley.depth(nest["section"]) + int(sim.nests.boss_in(nest)))
-	if skulls > 0:
-		out["facts"] = [{"icon": "skull", "count": skulls, "text": "", "tint": Color("#c0392b")}]
+	out["facts"] = [{"icon": "skull", "count": sim.nests.grade_of(nest) + 1, "text": "Boss" if sim.nests.boss_in(nest) else "", "tint": sim.nests.color_of(nest)}]
 	var reward: Dictionary = sim.nests.reward_of(nest)
 	for good in reward:
 		out["chips"].append({"good": good, "text": "+%d" % int(reward[good])})

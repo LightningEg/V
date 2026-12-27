@@ -48,6 +48,8 @@ func _ready() -> void:
 	legend_box = Kit.flow(legend, 12)
 	legend_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for row in LEGEND:
+		if row[0] == "biohazard":
+			continue # one for each colour, once there is a game to ask (refresh)
 		Kit.amount(legend_box, Kit.texture(row[0]), row[1], Kit.TEXT, 15, 22, RING[row[0]])
 	help_button = Kit.button(self, "", func(): legend_folded = not legend_folded, false, Kit.texture("circle-help"), 60)
 	Kit.set_icon(help_button, help_button.icon, 36)
@@ -61,6 +63,18 @@ func refresh(session, shown: bool, bottom_inset: float) -> void:
 	visible = shown
 	if not shown:
 		return
+	if not legend_box.has_node("Nest0"):
+		var grades: Array = world.sim.nests.data["grades"]
+		for i in grades.size():
+			var line := Kit.row(legend_box, 4)
+			line.name = "Nest%d" % i
+			var dot := Panel.new() # the colour of the rim of its sign
+			dot.custom_minimum_size = Vector2(16, 16)
+			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			dot.add_theme_stylebox_override("panel", Kit.skin(Color(str(grades[i]["color"])), Color(str(grades[i]["color"])), 8, 0, 0))
+			line.add_child(dot)
+			Kit.label(line, "%s nest" % grades[i]["name"], 15)
 	var m := SafeArea.margins(get_viewport())
 	# Beside the button back to town; the signs themselves above both.
 	legend.offset_left = m.x + 8.0
@@ -111,10 +125,10 @@ func _picture(name: String) -> Texture2D:
 	return _art[name]
 
 ## A sign on the map: a light round plate with a picture, big enough to be seen on a phone.
-func _sign(at: Vector2, name: String, strong: bool = true, radius: float = 14.0) -> void:
-	var tint: Color = RING.get(name, TEXT)
+func _sign(at: Vector2, name: String, strong: bool = true, radius: float = 14.0, colour = null) -> void:
+	var tint: Color = RING.get(name, TEXT) if colour == null else colour
 	draw_circle(at + Vector2(0, 2), radius + 2.5, Color(0.05, 0.1, 0.08, 0.35 if strong else 0.15), true, -1.0, true)
-	draw_circle(at, radius + 2.5, Color(tint, 1.0 if strong else 0.5), true, -1.0, true)
+	draw_circle(at, radius + (2.5 if colour == null else 5.0), Color(tint, 1.0 if strong or colour != null else 0.5), true, -1.0, true)
 	draw_circle(at, radius, Color(PLATE, 1.0 if strong else 0.6), true, -1.0, true)
 	var half := radius * 0.78
 	draw_texture_rect(_picture(name), Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), false, Kit.tint_of(_picture(name), Color(tint, 1.0 if strong else 0.55)))
@@ -190,14 +204,17 @@ func _draw() -> void:
 	for p in town.land.places:
 		if town.land.on_map(town, p):
 			_draw_place(town, p)
-	# Nests you have seen and not cleared, with how many are inside.
+	# Nests you have not cleared, in the colour of how strong they are; seen ones with how many are inside. Those round
+	# home show from the start, as smoke would: what this run is like is there to see before you choose (owner, 2026-12-27).
 	for nest in sim.nests.nests:
 		if not nest["cleared"] and nest.has("pass"): # there from the first minute, for everybody to see
 			_sign(_screen(nest["center"]), "skull", true, 18.0)
 		elif not nest["cleared"] and town.is_revealed(nest["section"]):
 			var there := _screen(nest["center"])
-			_sign(there, "biohazard")
+			_sign(there, "biohazard", true, 14.0, sim.nests.color_of(nest))
 			_text(there + Vector2(0, 27), str(sim.nests.alive(nest)), 16, Color("#ffc9b5"))
+		elif not nest["cleared"] and Valley.is_old(nest["section"]):
+			_sign(_screen(nest["center"]), "biohazard", false, 12.0, sim.nests.color_of(nest))
 	_draw_pass(sim)
 	# Villages once found; a glass on the one the wanderer told you about.
 	var nb = sim.neighbors

@@ -271,7 +271,7 @@ func _collect(world) -> void:
 	for nest in sim.nests.nests:
 		if nest["cleared"] or not town.is_revealed(nest["section"]):
 			continue
-		_icon(_flat(nest["center"]), "biohazard", ENEMY)
+		_icon(_flat(nest["center"]), "biohazard", sim.nests.color_of(nest), sim.nests.color_of(nest))
 		for e in nest["enemies"]:
 			if e.is_alive() and _flat(e.position).distance_to(_at) <= ENEMY_SEEN:
 				_dots.append([_flat(e.position), 5.0, ENEMY])

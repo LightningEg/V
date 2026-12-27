@@ -5,7 +5,11 @@
   "price_swing": 0.5,
   "footprint": [6, 6],
   "min_distance": 30,
-  "friendship": {"friendly": 150, "trusted": 500, "cart_pack": 1.5, "seed_farms": 1.2, "tools_sale": 0.8, "smelter_discount": 0.5, "trusted_buy": 0.85, "trusted_sell": 1.15, "migrants_friendly_days": 4, "migrants_trusted_days": 2},
+  "friendship": {"levels": [150, 500, 1200, 2500],
+    "sell": [1.0, 1.0, 1.15, 1.2, 1.25],
+    "buy": [1.0, 1.0, 0.85, 0.83, 0.8],
+    "firm": [0.0, 0.08, 0.15, 0.25, 0.35],
+    "friendly": 150, "trusted": 500, "cart_pack": 1.5, "seed_farms": 1.2, "tools_sale": 0.8, "smelter_discount": 0.5, "migrants_friendly_days": 4, "migrants_trusted_days": 2},
   "neighbors": [
     {
       "id": "timberhold", "type": "lumber",

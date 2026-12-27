@@ -106,7 +106,7 @@ func _nest(world, sim) -> void:
 	world.combat.apply_event(paid[0])
 	var goods: Dictionary = paid[0]["goods"]
 	var texts: Array = world.field_feedback.labels.filter(func(l): return l.visible).map(func(l): return l.text)
-	check(not goods.is_empty() and goods.keys().all(func(g): return texts.has("+%d" % int(sim.nests.data["reward"].get(g, -1)))), "the whole reward flies up: %s" % str(texts))
+	check(not goods.is_empty() and goods.keys().all(func(g): return texts.has("+%d" % int(sim.nests.reward_of(nest).get(g, -1)))), "the whole reward flies up: %s" % str(texts))
 
 ## The hero has a site's goods in his bag, the site is taken away and planned again in the same place: what he brings
 ## takes the place of what was set aside for the new one.

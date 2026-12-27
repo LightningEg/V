@@ -11,6 +11,10 @@ extends RefCounted
 ## THE RIM (owner, 2026-12-23: "Bigger and more dangerous"): most lands of the two outer rings (Valley.depth 2 and 3)
 ## hold one of their own, with more infected, tougher ones and other kinds (shield bearers, bursters, howlers), now and
 ## then a boss that sleeps there. They stroll about instead of standing still. Figures: nests.json "rim".
+##
+## MOODS (owner, 2026-12-27: "Sometimes I dont have nests, or the map has tough nests"): each run is quiet, usual, full of
+## nests or has tough ones (nests.json "moods"). Land 0 is always the usual one. GRADES: how strong the ones inside are
+## together gives a nest its name, its colour and what it pays ("make tough nests give me more and colour code them").
 const Valley = preload("res://scripts/core/valley.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Unit = preload("res://scripts/sim/sim_unit.gd")
@@ -34,8 +38,8 @@ func configure(world) -> void:
 	data = world.config["content"]["nests"]
 
 ## Sections for the nests from the seed: valley land, far from HQ, not a settlement's section,
-## not next to another nest. Pure for a given seed and settlement layout.
-static func choose_sections(nest_data: Dictionary, seed_value: int, taken: Array) -> Array:
+## not next to another nest (beyond the first four they may be). Pure for a given seed and settlement layout.
+static func choose_sections(nest_data: Dictionary, seed_value: int, taken: Array, many: int = 4) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "nests"])
 	var hq := Valley.section_center(Vector2i(1, 1))
@@ -46,14 +50,14 @@ static func choose_sections(nest_data: Dictionary, seed_value: int, taken: Array
 		pool.append(s)
 	pool.sort()
 	var out: Array = []
-	for i in range((nest_data["names"] as Array).size()):
+	for i in range(many):
 		for attempt in range(40):
 			if pool.is_empty():
 				break
 			var s: Vector2i = pool[rng.randi_range(0, pool.size() - 1)]
 			var near := false
 			for o in out:
-				if absi(o.x - s.x) <= 1 and absi(o.y - s.y) <= 1:
+				if i < 4 and absi(o.x - s.x) <= 1 and absi(o.y - s.y) <= 1:
 					near = true
 			if not near:
 				out.append(s)
@@ -66,12 +70,28 @@ static func count_for(nest_data: Dictionary, seed_value: int, index: int) -> int
 	rng.seed = hash([seed_value, "nest_size", index])
 	return rng.randi_range(int(nest_data["infected_min"]), int(nest_data["infected_max"]))
 
+## What this run is like: a key of nests.json "moods".
+static func mood_of(nest_data: Dictionary, seed_value: int, land) -> String:
+	if land == null or land.number == 0 or land.city != "":
+		return "usual"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "nest mood"])
+	var moods: Dictionary = nest_data["moods"]
+	var pick := rng.randf() * float(moods.values().reduce(func(sum, m): return sum + float(m["weight"]), 0.0))
+	for key in moods:
+		pick -= float(moods[key]["weight"])
+		if pick < 0.0:
+			return key
+	return "usual"
+
 func place(seed_value: int) -> void:
 	var taken := _taken()
+	var mood: Dictionary = data["moods"][mood_of(data, seed_value, sim.settlement.land)]
+	var harder := int(mood["harder"])
 	# Beside the pass it is quiet: there is one fight there, not three.
 	taken.append_array([Vector2i.LEFT, Vector2i.RIGHT].map(func(d): return sim.settlement.land.pass_at() + d))
 	var rows: Array = []
-	for s in choose_sections(data, seed_value, taken):
+	for s in choose_sections(data, seed_value, taken, int(mood["inner"])):
 		var walkers: Array = []
 		for k in count_for(data, seed_value, rows.size()):
 			walkers.append("walker")
@@ -79,9 +99,9 @@ func place(seed_value: int) -> void:
 		taken.append(s)
 	# One of the four that lies in the rim is a nest like the others there.
 	for row in rows:
-		if Valley.is_rim(row["section"]):
-			row.merge(rim_nest(data, seed_value, row["section"]), true)
-	_build(rows + rim_rows(data, seed_value, Valley.all_sections(), taken))
+		if Valley.is_rim(row["section"]) or harder > 0:
+			row.merge(rim_nest(data, seed_value, row["section"], harder), true)
+	_build(rows + rim_rows(data, seed_value, Valley.all_sections(), taken, float(mood["share"]), harder))
 
 func _taken() -> Array:
 	var taken: Array = []
@@ -94,11 +114,13 @@ func _taken() -> Array:
 
 ## The nests of the rim among these sections. Every land has a lot of its own, so an older game that knew only the
 ## inner lands finds the same nests on the new ones.
-static func rim_rows(nest_data: Dictionary, seed_value: int, sections: Array, taken: Array) -> Array:
+static func rim_rows(nest_data: Dictionary, seed_value: int, sections: Array, taken: Array, share: float = -1.0, harder: int = 0) -> Array:
 	var out: Array = []
+	if share < 0.0:
+		share = float(nest_data["rim"]["share"])
 	for s in sections:
-		if Valley.is_rim(s) and not taken.has(s) and _lot(seed_value, "rim nest", s).randf() < float(nest_data["rim"]["share"]):
-			out.append(rim_nest(nest_data, seed_value, s))
+		if Valley.is_rim(s) and not taken.has(s) and _lot(seed_value, "rim nest", s).randf() < share:
+			out.append(rim_nest(nest_data, seed_value, s, harder))
 	return out
 
 static func _lot(seed_value: int, what: String, s: Vector2i) -> RandomNumberGenerator:
@@ -106,10 +128,11 @@ static func _lot(seed_value: int, what: String, s: Vector2i) -> RandomNumberGene
 	rng.seed = hash([seed_value, what, s])
 	return rng
 
-## Who lives in a nest of that land: {section, level, kinds}.
-static func rim_nest(nest_data: Dictionary, seed_value: int, s: Vector2i) -> Dictionary:
+## Who lives in a nest of that land: {section, level, kinds}. `harder`: so many levels above what the land says.
+static func rim_nest(nest_data: Dictionary, seed_value: int, s: Vector2i, harder: int = 0) -> Dictionary:
 	var rim: Dictionary = nest_data["rim"]
-	var rule := level_rule(nest_data, Valley.depth(s))
+	var level := clampi(maxi(1, Valley.depth(s)) + harder, 2, 3)
+	var rule := level_rule(nest_data, level)
 	var rng := _lot(seed_value, "rim infected", s)
 	var kinds: Array = []
 	var total := 0.0
@@ -125,7 +148,7 @@ static func rim_nest(nest_data: Dictionary, seed_value: int, s: Vector2i) -> Dic
 	if rng.randf() < float(rule["boss"]):
 		# It sleeps in the middle, with half as many round it.
 		kinds = [str(rim["bosses"][rng.randi() % rim["bosses"].size()])] + kinds.slice(0, maxi(2, kinds.size() / 2))
-	return {"section": s, "level": Valley.depth(s), "kinds": kinds}
+	return {"section": s, "level": level, "kinds": kinds}
 
 ## The figures of a level: 2 = the rim, 3 = the far side of it ({} for the four nests of the valley).
 static func level_rule(nest_data: Dictionary, level: int) -> Dictionary:
@@ -135,9 +158,12 @@ static func name_of(nest_data: Dictionary, index: int) -> String:
 	var names: Array = nest_data["names"] + nest_data["rim"]["names"]
 	return str(names[index % names.size()])
 
+static func inner_most(nest_data: Dictionary) -> int:
+	return nest_data["moods"].values().reduce(func(most_yet, m): return maxi(most_yet, int(m["inner"])), nest_data["names"].size())
+
 ## How many nests a valley can hold at most.
 static func most(nest_data: Dictionary) -> int:
-	return nest_data["names"].size() + Valley.all_sections().filter(Valley.is_rim).size()
+	return inner_most(nest_data) + Valley.all_sections().filter(Valley.is_rim).size()
 
 ## [health, damage] of one who lives there. In the valley's own four a walker has the health of the nests' figure.
 static func figures(nest_data: Dictionary, enemies: Dictionary, walker_hp: int, kind: String, level: int) -> Array:
@@ -151,9 +177,33 @@ static func figures(nest_data: Dictionary, enemies: Dictionary, walker_hp: int, 
 func boss_in(nest: Dictionary) -> bool:
 	return nest["enemies"].any(func(e): return e.is_alive() and bool(sim.config["content"]["combat"]["enemies"][e.kind].get("boss", false)))
 
+## How strong all who live there are together (the fallen too, so a half beaten nest keeps its colour), in the points
+## of combat.json and by how tough their level makes them.
+func strength_of(nest: Dictionary) -> float:
+	var all: Dictionary = sim.config["content"]["combat"]["enemies"]
+	var points := 0.0
+	for e in nest["enemies"]:
+		points += float(all[e.kind]["points"])
+	return points * float(level_rule(data, int(nest["level"])).get("hp", 1.0))
+
+## 0 weak .. 3 deadly: a row of nests.json "grades". The Warden is no nest: the last one, for his colour.
+func grade_of(nest: Dictionary) -> int:
+	if nest.has("pass"):
+		return data["grades"].size() - 1
+	if not nest.has("grade"): # nobody moves in
+		var strong := strength_of(nest)
+		nest["grade"] = data["grades"].filter(func(g): return strong >= float(g["from"])).size() - 1
+	return nest["grade"]
+
+func grade(nest: Dictionary) -> Dictionary:
+	return data["grades"][grade_of(nest)]
+
+func color_of(nest: Dictionary) -> Color:
+	return Color(str(grade(nest)["color"]))
+
 ## What clearing it pays.
 func reward_of(nest: Dictionary) -> Dictionary:
-	return {} if nest.has("pass") else level_rule(data, int(nest["level"])).get("reward", data["reward"])
+	return {} if nest.has("pass") else grade(nest)["reward"]
 
 func _build(rows: Array) -> void:
 	nests = []
@@ -400,7 +450,7 @@ static func valid_data(record: Variant, nest_data: Dictionary, max_hp: int, enem
 			plain += 1
 			if not kinds.is_empty() or row["hp"].size() < int(nest_data["infected_min"]) or row["hp"].size() > int(nest_data["infected_max"]):
 				return false
-		elif level != Valley.depth(s) or level < 2 or kinds.size() != row["hp"].size() or kinds.is_empty() or kinds.size() > 12 or not kinds.all(func(kind): return kind is String and enemies.has(kind) and str(enemies[kind].get("attack", "")) != "charge" and not enemies[kind].has("brood") and not enemies[kind].has("only")):
+		elif level < maxi(2, Valley.depth(s)) or level > 3 or kinds.size() != row["hp"].size() or kinds.is_empty() or kinds.size() > 12 or not kinds.all(func(kind): return kind is String and enemies.has(kind) and str(enemies[kind].get("attack", "")) != "charge" and not enemies[kind].has("brood") and not enemies[kind].has("only")):
 			return false
 		var living := 0
 		for k in row["hp"].size():
@@ -419,7 +469,7 @@ static func valid_data(record: Variant, nest_data: Dictionary, max_hp: int, enem
 		# next step clears the nest and pays its reward, so it is saved as it is.
 		if row["cleared"] and living > 0:
 			return false
-	if plain > nest_data["names"].size():
+	if plain > inner_most(nest_data):
 		return false
 	for good in record["lost"]:
 		if not good is String or not record["lost"][good] is int or int(record["lost"][good]) < 0:

@@ -220,6 +220,9 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	neighbors.place(seed_value)
 	nests.place(seed_value)
 	land.place(self)
+	# Everybody here knows the village that loves what this land has: it is on the Map from the first minute.
+	for id in neighbors.eager:
+		settlement.revealed[neighbors.places[id]["section"]] = true
 	settlement.reserve_places()
 	# Phase 3: trees, scrap piles and bushes scattered over the rest of the map (seeded).
 	fields.generate(seed_value)

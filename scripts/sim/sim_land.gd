@@ -309,6 +309,14 @@ func info(s: Vector2i) -> Array:
 func type_of(s: Vector2i) -> String:
 	return "open" if s == HQ else str(region(s).get("type", ""))
 
+## What home has more of than usual this time: "forest", "scrap" or "farm". With nothing out of the ordinary the lot says.
+func richest() -> String:
+	var usual := {"forest": 2, "scrap": 2, "farm": 1}
+	for type in usual:
+		if home_sections(type).size() > int(usual[type]):
+			return type
+	return "forest" if _rng("richest").randf() < 0.5 else "scrap"
+
 ## Trees, scrap piles and bushes a section starts with.
 func mix(s: Vector2i) -> Dictionary:
 	if s == HQ or s == pass_at():

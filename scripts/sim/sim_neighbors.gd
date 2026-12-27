@@ -54,10 +54,52 @@ func def(id: String) -> Dictionary:
 		return sim.frontier.holding_def(id)
 	if _defs.has(id):
 		return _defs[id]
-	var d := effective_def(base_def(data, trade, id, frontier.get(id, {})), trade, level_of(id))
+	var d := effective_def(with_eager(base_def(data, trade, id, frontier.get(id, {})), str(eager.get(id, "")), trade), trade, level_of(id))
 	if not d.is_empty():
 		_defs[id] = d
 	return d
+
+## THE EAGER ONE (owner, 2026-12-27: "good friend early can be someone that wants what I can spare"): one village near
+## home that cannot get enough of what this land is rich in. It takes much of it, pays more for it, and becomes a friend
+## sooner. Village -> good; at most one, none in land 0. Figures: data/trade.json "eager". Optional in saves.
+var eager: Dictionary = {}
+
+static func choose_eager(trade_data: Dictionary, land, sections: Dictionary) -> Dictionary:
+	if land == null or land.number == 0 or land.city != "" or not trade_data.has("eager"):
+		return {}
+	var rule: Dictionary = trade_data["eager"]["lands"][land.richest()]
+	var best := ""
+	var least := INF
+	for i in rule["villages"].size(): # the first also sells what this land is short of, so it may live a bit further out
+		var id := str(rule["villages"][i])
+		if sections.has(id):
+			var far: float = Valley.section_center(sections[id]).length() + i * float(trade_data["eager"]["further"])
+			if far < least:
+				least = far
+				best = id
+	return {best: str(rule["good"])} if best != "" else {}
+
+static func eager_row(trade_data: Dictionary, good: String) -> Dictionary:
+	for rule in trade_data.get("eager", {}).get("lands", {}).values():
+		if str(rule["good"]) == good:
+			return rule
+	return {}
+
+static func with_eager(base: Dictionary, good: String, trade_data: Dictionary) -> Dictionary:
+	var rule := eager_row(trade_data, good)
+	if base.is_empty() or rule.is_empty() or base["sells"].has(good):
+		return base
+	base["wants"][good] = {"target": int(rule["target"]), "per_day": int(rule["per_day"])}
+	base["eager"] = good
+	return base
+
+## The good this village cannot get enough of ("" = none).
+func eager_for(id: String) -> String:
+	return str(def(id).get("eager", ""))
+
+## How much more it pays for that good. Food is worth little, so there it is more.
+func eager_pay(good: String) -> float:
+	return float(eager_row(trade, good).get("pay", 1.0))
 
 ## Base row: a valley village from neighbors.json, or a frontier village built from its type.
 static func base_def(neighbor_data: Dictionary, trade_data: Dictionary, id: String, frontier_row: Dictionary) -> Dictionary:
@@ -232,6 +274,7 @@ func setup_places(sections: Dictionary) -> void:
 	growth = {}
 	frontier = {}
 	got = {}
+	eager = choose_eager(trade, sim.settlement.land, sections)
 	_defs = {}
 	for n in data["neighbors"]:
 		var id := str(n["id"])
@@ -340,10 +383,10 @@ func _sell_factor(id: String, good: String, stock: int) -> float:
 	var swing := float(data["price_swing"])
 	var short := swing * maxf(0.0, 1.0 - maxf(0.0, float(stock)) / target)
 	var here := int(places[id]["stock"].get(good, 0)) if places.has(id) else stock
-	return clampf((1.0 + short) * ebb(id, good) * _still_pays(target, lately(id, good) + float(maxi(0, stock - here))), float(trade.get("tired", {}).get("low", 0.35)), 1.0 + swing)
+	return clampf((1.0 + short) * ebb(id, good) * _still_pays(id, target, lately(id, good) + float(maxi(0, stock - here))), float(trade.get("tired", {}).get("low", 0.35)), 1.0 + swing)
 
-## Share of the price left after they got `units` lately. The skill Firm price wins a part of the loss back.
-func _still_pays(target: float, units: float) -> float:
+## Share of the price left after they got `units` lately. The skill Firm price, or a friend, wins a part of the loss back.
+func _still_pays(id: String, target: float, units: float) -> float:
 	var cfg: Dictionary = trade.get("tired", {})
 	if cfg.is_empty() or units <= 0.0:
 		return 1.0
@@ -351,6 +394,7 @@ func _still_pays(target: float, units: float) -> float:
 	var much := units / (float(cfg["at"]) * target)
 	var share := low + (1.0 - low) / (1.0 + much * much)
 	var firm: float = clampf(float(sim.skills.power("t_price")), 0.0, 1.0) if sim != null and sim.skills != null and sim.skills.has_method("power") else 0.0
+	firm = maxf(firm, float(_at_level("firm", id, 0.0))) # a friend still pays for a big load
 	return share + (1.0 - share) * firm
 
 ## Village -> good -> [units, tick]: what they bought from anybody but an order, half of it forgotten every
@@ -396,7 +440,7 @@ func _got_now() -> Dictionary:
 	return out
 
 func sell_price_at(id: String, good: String, stock: int) -> int:
-	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * pay(id))
+	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * pay(id) * (eager_pay(good) if eager_for(id) == good else 1.0))
 
 ## What this village pays compared with others: its type, and more the further out it lies (sim_roads.gd).
 func pay(id: String) -> float:
@@ -476,7 +520,7 @@ func stall_snapshot() -> Dictionary:
 func friend_line(id: String) -> String:
 	var level := friend_level(id)
 	var line := "%s %s · %d pts" % [friend_pips(id), level_name(level), friend_points(id)]
-	if level < 2:
+	if level < LEVELS.size() - 1:
 		line += " (%d to %s)" % [friend_next(id), level_name(level + 1)]
 	return line
 
@@ -533,7 +577,7 @@ func sell(id: String, good: String, qty: int) -> Dictionary:
 	_take_in(id, good, qty)
 	visit_stall()
 	trades += 1
-	add_friendship(id, paid)
+	add_friendship(id, _thanks(id, good, paid))
 	add_growth(id, paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -qty, "coins": paid})
 	return {"ok": true, "reason": "Sold %d %s for %d coins." % [qty, good, paid]}
@@ -627,35 +671,43 @@ func friend_cfg() -> Dictionary:
 func friend_points(id: String) -> int:
 	return int(friendship.get(id, 0))
 
-## 0 Known, 1 Friendly (150), 2 Trusted (500).
+## 0 Known, 1 Friendly (150), 2 Trusted (500), 3 Partner (1200), 4 Ally (2500). Owner, 2026-12-27: "if we trade a lot
+## it gives more levels. So volume matters": every level pays better and takes bigger loads.
+const LEVELS := ["Known", "Friendly", "Trusted", "Partner", "Ally"]
 func friend_level(id: String) -> int:
 	var pts := friend_points(id)
-	if pts >= int(friend_cfg().get("trusted", 500)):
-		return 2
-	return 1 if pts >= int(friend_cfg().get("friendly", 150)) else 0
+	return friend_cfg().get("levels", [150, 500]).filter(func(needed): return pts >= int(needed)).size()
 
 static func level_name(level: int) -> String:
-	return ["Known", "Friendly", "Trusted"][clampi(level, 0, 2)]
+	return LEVELS[clampi(level, 0, LEVELS.size() - 1)]
 
-## Pips for U5: Known ●○○, Friendly ●●○, Trusted ●●●.
+## The figure of this village's level in a list of data/neighbors.json "friendship".
+func _at_level(key: String, id: String, otherwise: float) -> float:
+	var list: Array = friend_cfg().get(key, [])
+	return float(list[mini(friend_level(id), list.size() - 1)]) if not list.is_empty() else otherwise
+
+## Pips for U5: Known ●○○○○ to Ally ●●●●●.
 func friend_pips(id: String) -> String:
 	var level := friend_level(id) + 1
-	return "●".repeat(level) + "○".repeat(3 - level)
+	return "●".repeat(level) + "○".repeat(LEVELS.size() - level)
 
-## Stage 2 stall header: "●●○ Friendly (210/500)" (points / next level; points alone at Trusted).
+## Stage 2 stall header: "●●○ Friendly (210/500)" (points / next level; points alone at the top).
 func friend_short(id: String) -> String:
 	var level := friend_level(id)
 	var pts := friend_points(id)
-	if level >= 2:
+	if level >= LEVELS.size() - 1:
 		return "%s %s (%d)" % [friend_pips(id), level_name(level), pts]
 	return "%s %s (%d/%d)" % [friend_pips(id), level_name(level), pts, pts + friend_next(id)]
 
-## Points still needed for the next level (0 at Trusted).
+## Points still needed for the next level (0 at the top).
 func friend_next(id: String) -> int:
 	var level := friend_level(id)
-	if level >= 2:
-		return 0
-	return int(friend_cfg().get("friendly" if level == 0 else "trusted", 150)) - friend_points(id)
+	var levels: Array = friend_cfg().get("levels", [150, 500])
+	return int(levels[level]) - friend_points(id) if level < levels.size() else 0
+
+## What a deal is worth to them: its coins, and half as much again for what they cannot get enough of.
+func _thanks(id: String, good: String, paid: int) -> int:
+	return roundi(paid * float(trade["eager"]["points"])) if good != "" and eager_for(id) == good else paid
 
 ## Coins traded count as points; reaching a level runs its unlock once and raises an event.
 func add_friendship(id: String, coins_traded: int) -> void:
@@ -677,12 +729,10 @@ func buy_mult(id: String, good: String) -> float:
 	var m := 1.0
 	if friend_level(id) >= 1 and id == "ashforge" and good == "tools":
 		m *= float(friend_cfg().get("tools_sale", 0.8))
-	if friend_level(id) >= 2:
-		m *= float(friend_cfg().get("trusted_buy", 0.85))
-	return m
+	return m * _at_level("buy", id, 1.0)
 
 func sell_mult(id: String) -> float:
-	return float(friend_cfg().get("trusted_sell", 1.15)) if friend_level(id) >= 2 else 1.0
+	return _at_level("sell", id, 1.0)
 
 func blueprint_price(id: String, building: String) -> int:
 	var price := int(def(id)["blueprints"][building])
@@ -1007,7 +1057,7 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	coins += paid
 	_take_in(id, good, n)
 	trades += 1
-	add_friendship(id, paid)
+	add_friendship(id, _thanks(id, good, paid))
 	add_growth(id, paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "worker": worker_id})
 	return n
@@ -1114,7 +1164,7 @@ func visitor_buy_from_town(id: String, good: String, qty: int, factor: float) ->
 	coins += paid
 	_take_in(id, good, n)
 	trades += 1
-	add_friendship(id, paid)
+	add_friendship(id, _thanks(id, good, paid))
 	add_growth(id, paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "visitor": true})
 	return {"units": n, "coins": paid}
@@ -1167,7 +1217,7 @@ func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true), "got": _got_now()}
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true), "got": _got_now(), "eager": eager.duplicate()}
 
 ## Every village of a record as it is at its saved level (id -> def), or {} when the frontier or growth
 ## rows are malformed. Saves from before V2 have neither: every village is a level-1 valley village.
@@ -1196,8 +1246,11 @@ static func record_defs(record: Dictionary, neighbor_data: Dictionary, trade_dat
 		var g: Variant = gr[id]
 		if not out.has(id) or not g is Dictionary or not g.get("growth") is int or not g.get("level") is int or int(g["growth"]) < 0 or int(g["growth"]) > 100000000 or int(g["level"]) < 1 or int(g["level"]) > 4:
 			return {}
+	var loves: Variant = record.get("eager", {})
+	if not loves is Dictionary or loves.size() > 1 or not loves.keys().all(func(id): return out.has(id) and loves[id] is String and not eager_row(trade_data, loves[id]).is_empty()):
+		return {}
 	for id in out.keys():
-		out[id] = effective_def(base_def(neighbor_data, trade_data, id, fr.get(id, {})), trade_data, int(gr.get(id, {}).get("level", 1)))
+		out[id] = effective_def(with_eager(base_def(neighbor_data, trade_data, id, fr.get(id, {})), str(loves.get(id, "")), trade_data), trade_data, int(gr.get(id, {}).get("level", 1)))
 		if out[id].is_empty():
 			return {}
 	return out
@@ -1329,6 +1382,8 @@ func restore(record: Dictionary) -> bool:
 	order = []
 	growth = (record.get("growth", {}) as Dictionary).duplicate(true)
 	frontier = (record.get("frontier", {}) as Dictionary).duplicate(true)
+	# A game from before gets its eager village now.
+	eager = record["eager"].duplicate() if record.has("eager") else choose_eager(trade, sim.settlement.land if sim != null else null, sections_of(record))
 	_defs = {}
 	_ebb_step = -1
 	var ids: Array = []
