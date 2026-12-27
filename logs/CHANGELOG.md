@@ -1306,3 +1306,4 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 ## 2026-12-27 — Proposal: every run its own (nothing built)
 - **Asked (owner):** think about abundance, one place for how much is kept, the second map, the wagon, two sets of machines, tangled chains and how each run can be fun.
 - **Written:** [19_EVERY_RUN_ITS_OWN.md](19_EVERY_RUN_ITS_OWN.md), with what was measured. No code, data or tests changed. The measurements are single runs in made-up towns on a desktop without drawing.
+- **Second version, after the owner's answers:** floor and ceiling as shares of storage worked out by the game, land with a job, frame rate first. New measurements: triangles, draw calls and frame times of towns with 20 and 90 buildings, with the ready-made models of the built app, on a desktop with software drawing. No phone was measured. Still nothing built.
