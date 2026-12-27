@@ -72,6 +72,16 @@ var _stride := -1
 var leaving := -1.0
 var _off := Vector3.ZERO
 
+## It has a thick hide (sim_hides.gd). Set before it is shown.
+var thick := false
+
+func grow_hide(kind: String) -> void:
+	if guard or thick or unit == null or unit.kind != kind:
+		return
+	thick = true
+	if figure != null:
+		FoeLook.thick(figure)
+
 func bind(source: Unit, is_guard: bool, tall: float) -> void:
 	unit = source
 	guard = is_guard
@@ -94,6 +104,8 @@ func _ready() -> void:
 	else:
 		figure.skin(unit.kind)
 		FoeLook.dress(figure, unit.kind)
+		if thick:
+			FoeLook.thick(figure)
 	rotation.y = atan2(unit.facing.x, unit.facing.z)
 	_play_idle()
 

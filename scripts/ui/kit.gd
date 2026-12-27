@@ -261,11 +261,16 @@ static func bar_look(bar: ProgressBar, fill: Color) -> void:
 	bar.add_theme_stylebox_override("background", skin(WELL, LIP, 8, 1, 0))
 	bar.add_theme_stylebox_override("fill", skin(fill, fill, 8, 0, 0))
 
-static func hearts(parent: Control, filled: int, total: int = 5) -> HBoxContainer:
-	var r := row(parent, 2)
+## How good a friend a village is, in words, and how far it is to the next step: "Partner 1300/2500" (owner,
+## 2026-12-27: "No hearts").
+## `how`: friend_view of sim_neighbors, plain figures, because a card compares its whole model.
+static func friend(parent: Control, how: Dictionary) -> HBoxContainer:
+	var r := row(parent, 6)
+	r.name = "Friend"
 	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for i in range(total):
-		picture(r, texture("heart" if i < filled else "heart-empty"), 18)
+	label(r, str(how["name"]), 16, QUIET if int(how["level"]) == 0 else GOOD).name = "Level"
+	if int(how["next"]) > 0:
+		label(r, "%d/%d" % [how["points"], int(how["points"]) + int(how["next"])], 15, QUIET).name = "Points"
 	return r
 
 static func primary(b: Button) -> void:

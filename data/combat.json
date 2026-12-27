@@ -26,6 +26,16 @@
     {"damage": 1.4, "wear": 1.3, "cost": {"steel": 5, "tools": 5}},
     {"damage": 1.9, "wear": 1.6, "cost": {"steel": 10, "components": 10}, "rank": "pioneers"}
   ],
+  "hides": {
+    "how_many": [0, 1, 1, 1, 2, 2, 2, 3, 3],
+    "kinds": ["runner", "brute", "stomper", "leaper", "spitter", "looter", "bearer", "dragger", "burster"],
+    "others": 0.6, "wrong": 0.35, "below": 0.7,
+    "steps": [
+      {"from": [12, 18], "level": 1, "weapons": ["shotgun", "rifle", "spear"]},
+      {"from": [26, 34], "level": 1, "weapons": ["shotgun", "rifle", "sniper", "hammer"]},
+      {"from": [42, 52], "level": 2, "weapons": ["shotgun", "rifle", "sniper", "sniper"]}
+    ]
+  },
   "repair_share": 0.5,
   "enemies": {
     "walker": {"name": "Walker", "text": "Slow. Lunges at the end of its blow: step back", "hp": 40, "speed": 2.3, "damage": 9, "reach": 1.25, "windup": 0.55, "recover": 0.8, "radius": 0.35, "height": 1.5, "points": 1, "from": 0, "lunge": 1.2},
@@ -50,7 +60,7 @@
     "tank": {"name": "Tank", "icon": "shield", "text": "Very tough, stands in front, short range", "hp": 180, "speed": 3.1, "gun": "shotgun", "reach": 0.8, "damage": 0.88, "strength": 4, "draws": true, "cost": {"food": 12, "metal": 6, "tools": 1}},
     "ranger": {"name": "Ranger", "icon": "tent", "text": "Longest range of all", "from": "timberhold", "hp": 50, "speed": 3.8, "gun": "rifle", "reach": 1.35, "damage": 1.07, "strength": 4, "coins": 90, "cost": {"food": 6}},
     "breaker": {"name": "Breaker", "icon": "flame", "text": "Strongest shots, slow on foot", "from": "ashforge", "hp": 130, "speed": 2.9, "gun": "shotgun", "reach": 1.0, "damage": 1.6, "strength": 5, "coins": 120, "cost": {"food": 8}},
-    "medic": {"name": "Medic", "icon": "heart", "text": "Heals everyone nearby", "from": "greenrow", "hp": 70, "speed": 3.6, "gun": "rifle", "reach": 0.8, "damage": 0.58, "heals": 4.0, "strength": 3, "coins": 80, "cost": {"medicine": 3}}
+    "medic": {"name": "Medic", "icon": "medicine", "text": "Heals everyone nearby", "from": "greenrow", "hp": 70, "speed": 3.6, "gun": "rifle", "reach": 0.8, "damage": 0.58, "heals": 4.0, "strength": 3, "coins": 80, "cost": {"medicine": 3}}
   },
   "guard_cap": 12,
   "guard_sight": 13.0,

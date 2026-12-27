@@ -8,6 +8,8 @@ const Neighbors = preload("res://scripts/sim/sim_neighbors.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Save = preload("res://scripts/core/session_save.gd")
 const NestCard = preload("res://scripts/ui/nest_card.gd")
+const Hides = preload("res://scripts/sim/sim_hides.gd")
+const RunCard = preload("res://scripts/ui/run_card.gd")
 const StallView = preload("res://scripts/ui/neighbor_panel.gd")
 const MAIN := preload("res://scenes/main.tscn")
 const SAVE_PATH := "user://friends_nests_tests.save"
@@ -31,6 +33,7 @@ func _run() -> void:
 	_volume()
 	_grades()
 	_runs()
+	_hides()
 	await _saved()
 	print("Friends and nests: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
@@ -119,58 +122,117 @@ func _value(good: String) -> int:
 	return make_value.get_or_add(good, make(0).neighbors.base(good))
 var make_value := {}
 
+## Luck (owner: "Let the magic of randomness hit, like the concept of a god seed"): every part of a run is a lot of its own.
 func _runs() -> void:
 	var moods := {}
+	var tough := 0
 	var grades := {}
 	var near := {}
-	var eager := {}
+	var lovers := {}
 	var wrong := []
+	var places := {}
 	for land in range(1, RUNS + 1):
 		var sim := make(land)
-		var mood := Nests.mood_of(sim.nests.data, land, sim.settlement.land)
-		moods[mood] = int(moods.get(mood, 0)) + 1
+		var luck := Nests.luck_of(sim.nests.data, land, sim.settlement.land)
+		moods[luck["mood"]] = int(moods.get(luck["mood"], 0)) + 1
+		tough += int(luck["harder"])
 		var inner := 0
 		for nest in sim.nests.nests:
 			if nest.has("pass"):
 				continue
 			inner += int(Valley.is_old(nest["section"]))
 			grades[sim.nests.grade_of(nest)] = int(grades.get(sim.nests.grade_of(nest), 0)) + 1
-		near[mood] = near.get(mood, []) + [inner]
-		if not Nests.valid_data(sim.nests.snapshot(), sim.nests.data, int(cfg["combat"]["walker_hp"]), cfg["content"]["combat"]["enemies"]):
+		near[luck["mood"]] = near.get(luck["mood"], []) + [inner]
+		if not Nests.valid_data(sim.nests.snapshot(), sim.nests.data, int(cfg["combat"]["walker_hp"]), cfg["content"]["combat"]["enemies"]) or Neighbors.record_defs(sim.neighbors.snapshot(), cfg["content"]["neighbors"], cfg["content"]["trade"]).is_empty():
 			wrong.append(land)
-		if sim.neighbors.eager.size() == 1:
-			var id: String = sim.neighbors.eager.keys()[0]
-			eager[sim.neighbors.eager[id]] = int(eager.get(sim.neighbors.eager[id], 0)) + 1
-			if not sim.neighbors.def(id)["wants"].has(sim.neighbors.eager[id]) or sim.neighbors.pay(id) <= 0.0:
+		var close: int = sim.neighbors.eager.keys().filter(func(id): return ["timberhold", "ashforge", "greenrow"].has(id)).size()
+		lovers[close] = int(lovers.get(close, 0)) + 1
+		for id in sim.neighbors.eager:
+			var love: Dictionary = sim.neighbors.eager[id]
+			if not sim.neighbors.def(id)["wants"].has(love["good"]) or sim.neighbors.def(id)["sells"].has(love["good"]) or sim.neighbors.sell_price(id, love["good"]) < 1 or not sim.neighbors.places[id]["stock"].has(love["good"]):
 				wrong.append(id)
-	print("  moods %s, inner nests %s, grades %s, loves %s" % [str(moods), str(near), str(grades), str(eager)])
-	check(moods.size() == 4, "all four kinds of run turn up")
+		var at_home: int = sim.settlement.land.places.filter(func(p): return Valley.is_home(Valley.section_at(sim.settlement.cell_center(p["cell"])) if sim.settlement.has_method("cell_center") else Vector2i(int(floor(float(p["cell"].x) / 8.0)), int(floor(float(p["cell"].y) / 8.0))))).size()
+		places[at_home] = int(places.get(at_home, 0)) + 1
+	print("  moods %s, tough %d, inner nests %s, grades %s, near villages that love something %s, places at home %s" % [str(moods), tough, str(near), str(grades), str(lovers), str(places)])
+	check(moods.size() == 4 and tough > 0 and tough < RUNS / 2, "none, few, usual and many nests turn up, and now and then tough ones")
 	check(grades.size() == 4, "nests of all four colours turn up")
-	check(near["quiet"].max() < near["many"].min(), "a quiet run has fewer nests near home than one full of them")
-	check(eager.size() >= 2 and eager.values().reduce(func(a, b): return a + b, 0) == RUNS, "every run has one village that loves what the land has, and not always the same")
+	check(near["none"].max() < near["many"].min(), "a run without nests has fewer near home than one full of them")
+	check(int(lovers.get(0, 0)) >= RUNS / 4 and int(lovers.get(0, 0)) <= RUNS * 3 / 4 and lovers.size() >= 2, "not every run has a village near home that loves something")
+	check(places.size() >= 3, "and not every home has as many special places")
 	check(wrong.is_empty(), "all can be saved (%s)" % str(wrong))
-	check(Nests.mood_of(cfg["content"]["nests"], 5, make(0).settlement.land) == "usual" and make(0).neighbors.eager.is_empty(), "the test land is as it always was")
+	check(Nests.luck_of(cfg["content"]["nests"], 5, make(0).settlement.land)["mood"] == "usual" and make(0).neighbors.eager.is_empty() and make(0).hides.all().is_empty(), "the test land is as it always was")
 	var same := make(7)
-	check(str(same.nests.snapshot()) == str(make(7).nests.snapshot()) and same.neighbors.eager == make(7).neighbors.eager, "the same land gives the same run")
+	var again := make(7)
+	check(str(same.nests.snapshot()) == str(again.nests.snapshot()) and same.neighbors.eager == again.neighbors.eager and str(same.settlement.land.regions) == str(again.settlement.land.regions) and same.hides.all() == again.hides.all(), "the same seed gives the same luck")
+
+## A thick hide: one weapon, or that weapon of a level, does all its harm; nothing does none.
+func _hides() -> void:
+	var rule: Dictionary = cfg["content"]["combat"]["hides"]
+	var counts := {}
+	var bad := []
+	var land := 0
+	for number in range(1, 400):
+		var hides := Hides.draw(rule, number)
+		counts[hides.size()] = int(counts.get(hides.size(), 0)) + 1
+		var arms := {}
+		for h in hides:
+			arms[h["weapon"]] = true
+		if arms.size() != hides.size():
+			bad.append(number)
+		if land == 0 and hides.size() == 3 and hides[2]["weapon"] == "sniper":
+			land = number
+	check(counts.size() == 4 and bad.is_empty() and land > 0, "runs with none to three hides, each with a weapon of its own (%s)" % str(counts))
+	var sim := make(land)
+	var h: Dictionary = sim.hides.all()[2]
+	var id: int = sim.gear.next_id if "next_id" in sim.gear else 1
+	sim.gear.items[id] = {"kind": "sniper", "wear": 0}
+	var arm: Dictionary = sim.gear.weapon_of(id)
+	arm["kind"] = "sniper" # with or without ammo
+	arm["item"] = id
+	check(sim.hides.through(h["kind"], arm) == 1.0 and sim.hides.words(h["kind"]) == "", "before its minute there is none")
+	sim.clock.ticks = int((float(h["from"]) + 0.5) * 60.0 / sim.fixed_step)
+	check(is_equal_approx(sim.hides.through(h["kind"], arm), float(rule["below"])), "a plain one of the right weapon does less")
+	sim.gear.items[id]["mark"] = 2
+	check(sim.hides.through(h["kind"], arm) == 1.0, "the one of level 2 all of it")
+	check(is_equal_approx(sim.hides.through(h["kind"], {"kind": "machete", "item": 0}), float(rule["wrong"])) and is_equal_approx(sim.hides.through(h["kind"], {}), float(rule["others"])), "the wrong one a third, a tower more than half")
+	check(sim.hides.words(h["kind"]) == "Thick hide: Long rifle II works best", "and it says so (%s)" % sim.hides.words(h["kind"]))
+	sim.hides.step()
+	check(sim.drain_events().filter(func(e): return e["type"] == "hide_grown").is_empty(), "after a load old hides are no news")
+	sim.clock.ticks = 0
+	sim.hides.forget()
+	sim.step()
+	check(sim.hides.looked(), "it looks at once, so nothing that grows right after a load is missed")
+	sim.clock.ticks = 0
+	sim.clock.ticks = int((float(sim.hides.all()[0]["from"]) + 0.5) * 60.0 / sim.fixed_step)
+	sim.hides.step()
+	check(sim.drain_events().filter(func(e): return e["type"] == "hide_grown").size() == 1, "a new one is told once")
+	var foe = sim.nests.nests[0]["enemies"][0]
+	foe.kind = str(h["kind"])
+	sim.gear.items[id] = {"kind": "sniper", "wear": 0, "mark": 2} # made up, so the step above threw it away
+	foe.max_hp = 1000
+	foe.hp = 1000
+	sim.clock.ticks = int((float(h["from"]) + 0.5) * 60.0 / sim.fixed_step)
+	sim.combat.hit_enemy(foe, 100, foe.position - foe.facing * 2.0, 1.0, true, {}, {"kind": "machete", "item": 0})
+	var wrong: int = 1000 - foe.hp
+	foe.hp = 1000
+	sim.combat.hit_enemy(foe, 100, foe.position - foe.facing * 2.0, 1.0, true, {}, arm)
+	check(wrong >= 1 and wrong < (1000 - foe.hp) / 2, "in a real fight too (%d with a machete, %d with a Long rifle II)" % [wrong, 1000 - foe.hp])
 
 func _saved() -> void:
 	var land := 0
-	for i in range(1, RUNS):
-		if Nests.mood_of(cfg["content"]["nests"], i, make(i).settlement.land) == "tough":
+	for i in range(1, 400): # one where a village near home loves something it does not take otherwise
+		var luck: Dictionary = make(i).neighbors.eager if i < 60 else {}
+		if luck.keys().any(func(id): return not Neighbors.base_def(cfg["content"]["neighbors"], cfg["content"]["trade"], id, {})["wants"].has(luck[id]["good"])):
 			land = i
 			break
 	var sim := make(land)
 	var id: String = sim.neighbors.eager.keys()[0]
-	var good: String = sim.neighbors.eager[id]
-	var friend: int = sim.neighbors.friend_points(id)
-	var points: int = sim.neighbors._thanks(id, good, 100)
-	check(points == 150 and friend == 0, "100 coins of what they love count as 150 points")
+	var good: String = sim.neighbors.eager[id]["good"]
+	check(sim.neighbors._thanks(id, good, 100) == 150, "100 coins of what they love count as 150 points")
 	var record: Dictionary = sim.neighbors.snapshot()
-	check(not Neighbors.record_defs(record, cfg["content"]["neighbors"], cfg["content"]["trade"]).is_empty(), "the eager village can be read back")
-	record["eager"] = {id: "gold"}
-	check(Neighbors.record_defs(record, cfg["content"]["neighbors"], cfg["content"]["trade"]).is_empty(), "a made up good is refused")
-	record.erase("eager")
-	check(Neighbors.record_defs(record, cfg["content"]["neighbors"], cfg["content"]["trade"]).has(id) or good == "", "a game from before can still be read")
+	for made_up in [{id: "gold"}, {id: {"good": "gold", "pay": 1.5}}, {id: {"good": good, "pay": 99.0}}, {"nobody": {"good": good, "pay": 1.5}}]:
+		record["eager"] = made_up
+		check(Neighbors.record_defs(record, cfg["content"]["neighbors"], cfg["content"]["trade"]).is_empty(), "a made up one is refused: %s" % str(made_up))
 	var world = MAIN.instantiate()
 	world.save_path = SAVE_PATH
 	world.autosave_enabled = false
@@ -179,27 +241,50 @@ func _saved() -> void:
 	root.add_child(world)
 	for i in 5:
 		await process_frame
+	check(world.sim.seed_value == land and world.sim.neighbors.eager == sim.neighbors.eager, "one number is the whole run")
 	var fits := func(): return not Save.decode(Save.capture(world).duplicate(true), world.config).is_empty()
-	check(world.sim.neighbors.eager.size() == 1 and world.sim.neighbors.found(world.sim.neighbors.eager.keys()[0]) and fits.call(), "the village that loves it is on the Map from the start, and the game can be saved")
+	check(fits.call(), "a whole game can be saved")
 	var old: Dictionary = Save.capture(world).duplicate(true)
 	for village in old["neighbors"]["eager"]: # it did not take that good yet
 		var usual: Dictionary = Neighbors.base_def(world.config["content"]["neighbors"], world.config["content"]["trade"], village, {})
-		if not usual["wants"].has(old["neighbors"]["eager"][village]):
-			old["neighbors"]["places"][village]["stock"].erase(old["neighbors"]["eager"][village])
+		if not usual["wants"].has(old["neighbors"]["eager"][village]["good"]):
+			old["neighbors"]["places"][village]["stock"].erase(old["neighbors"]["eager"][village]["good"])
 	old["neighbors"].erase("eager")
 	check(not Save.decode(old, world.config).is_empty(), "a whole game from before still loads")
-	var loved: Dictionary = world.sim.neighbors.eager.duplicate()
-	check(world.sim.neighbors.restore(old["neighbors"]) and world.sim.neighbors.eager == loved and world.sim.neighbors.places[loved.keys()[0]]["stock"].has(loved.values()[0]), "and gets the same village, with room for that good")
+	var loved: Dictionary = world.sim.neighbors.eager.duplicate(true)
+	check(world.sim.neighbors.restore(old["neighbors"]) and world.sim.neighbors.eager == loved and world.sim.neighbors.places[id]["stock"].has(good), "and draws the same luck, with room for that good")
 	var could := {}
 	for i in range(1, 60):
-		var mood := Nests.mood_of(world.sim.nests.data, i, world.sim.settlement.land)
-		if not could.has(mood):
+		var luck := Nests.luck_of(world.sim.nests.data, i, world.sim.settlement.land)
+		var key := "%s%s" % [luck["mood"], " tough" if int(luck["harder"]) > 0 else ""]
+		if not could.has(key):
 			world.sim.nests.place(i)
-			could[mood] = fits.call()
-	check(could.size() == 4 and could.values().all(func(ok): return ok), "a whole game of every kind can be saved (%s)" % str(could))
+			could[key] = fits.call()
+	check(could.size() >= 7 and could.values().all(func(ok): return ok), "a whole game of every kind can be saved (%s)" % str(could))
+	world.combat.build_nest_views()
+	var bound: Array = world.combat.nest_figures()
+	check(not bound.is_empty(), "the nests have figures")
+	if not bound.is_empty():
+		bound[0].grow_hide("nobody")
+		var before: bool = bound[0].thick
+		var kind: String = bound[0].unit.kind
+		world.sim.emit_event({"type": "hide_grown", "kind": kind, "name": "Brute", "weapon": "Shotgun"})
+		world._apply_sim_events()
+		check(not before and bound[0].thick, "the news reaches the ones already standing there: they grow their rock too")
 	var nest: Dictionary = world.sim.nests.nests[0]
 	var card: Dictionary = NestCard.model(world, 0)
 	check(str(card["badge"]).begins_with(str(world.sim.nests.grade(nest)["name"])) and card["facts"][0]["tint"] == world.sim.nests.color_of(nest), "the card says how strong it is, in its colour (%s)" % str(card["badge"]))
-	check(StallView.loves(sim, id).contains("more, friends sooner"), "the village says what it loves (%s)" % StallView.loves(sim, id))
+	check(StallView.loves(sim, id).begins_with("Loves "), "the village says what it loves (%s)" % StallView.loves(sim, id))
+	var over = RunCard.of_run(world.sim)
+	root.add_child(over)
+	check(over.find_child("This", true, false).text == "Seed %d" % land, "the end of a run shows its seed")
+	over.wanted.text = "4711"
+	over.confirmed.emit()
+	check(RunCard.seed_wanted(self) == 4711 and not has_meta(RunCard.NEXT_SEED), "and the next run can be given one, once")
+	over.wanted.text = "abc"
+	over.confirmed.emit()
+	var lot := RunCard.seed_wanted(self)
+	check(lot >= 1 and lot <= RunCard.MOST_SEED, "anything else is a lot")
+	over.queue_free()
 	world.queue_free()
 	await process_frame

@@ -392,11 +392,10 @@ func _build_roads(ways: Array) -> void:
 			facts.get_child(-1).size_flags_horizontal=Control.SIZE_FILL
 			Kit.coins(facts,"×%s" % str(row["pay"]),Kit.COIN,15)
 		var loved: String=_sim.neighbors.eager_for(id)
-		if loved!="": # the one that cannot get enough of what this land has
+		if loved!="" and _sim.neighbors.found(id): # it cannot get enough of that
 			Kit.space(facts).custom_minimum_size.x=4
 			facts.get_child(-1).size_flags_horizontal=Control.SIZE_FILL
-			Kit.picture(facts,Kit.texture("heart"),20,Kit.BAD_FILL)
-			Kit.picture(facts,Kit.good_texture(loved),22).name="Loved"
+			Kit.amount(facts,Kit.good_texture(loved),"+%d%%" % roundi((_sim.neighbors.eager_pay(id,loved)-1.0)*100.0),Kit.GOOD,15,22).name="Loved"
 		if row["closed"]:
 			Kit.amount(line,Kit.texture("swords"),str(int(row["raiders"])),Kit.WARN,17,26).name="Raiders"
 			for good in row["loot"]:
@@ -433,7 +432,7 @@ func _build_orders(sim,orders: Dictionary) -> void:
 		var top:=Kit.row(card,8)
 		Kit.title(top,"%s wants" % sim.neighbors.stop_name(id) if not orders[id].is_empty() else sim.neighbors.stop_name(id),20,Kit.TITLE).name="VillageName"
 		Kit.space(top)
-		Kit.hearts(top,sim.neighbors.friend_level(id)+1)
+		Kit.friend(top,sim.neighbors.friend_view(id))
 		# Friends fight for you: the reason to trade when a wave is coming.
 		var help: Dictionary=StallView.defence(sim,id)
 		if not help.is_empty():

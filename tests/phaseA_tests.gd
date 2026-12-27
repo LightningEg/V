@@ -92,14 +92,24 @@ func _lands() -> void:
 	for s in world.sim.settlement.revealed.keys():
 		if Valley.is_home(s):
 			world.sim.settlement.revealed.erase(s)
-	var kept := var_to_str(world.sim.land.snapshot())
+	# The home lands show again on loading, so a place beside the hero may be seen then; nothing else may change.
+	var land_now := func() -> String:
+		var record: Dictionary = world.sim.land.snapshot().duplicate(true)
+		for place in record["places"]:
+			place.erase("seen")
+		return var_to_str(record)
+	var kept: String = land_now.call()
+	var seen_before: Array = world.sim.land.places.map(func(p): return p["seen"])
 	var coins: int = world.sim.neighbors.coins
 	var staged := Save.decode(Save.capture(world), world.config)
 	check(not staged.is_empty(), "a run with its own land can be saved")
 	if not staged.is_empty():
 		world._restore_session(staged)
 		run(world.sim, 7)
-		check(var_to_str(world.sim.land.snapshot()) == kept and world.sim.neighbors.coins == coins, "loading brings back the same land and gives nothing twice")
+		var forgot := false
+		for i in seen_before.size():
+			forgot = forgot or (seen_before[i] and not world.sim.land.places[i]["seen"])
+		check(not forgot and land_now.call() == kept and world.sim.neighbors.coins == coins, "loading brings back the same land and gives nothing twice")
 	world.queue_free()
 	await process_frame
 

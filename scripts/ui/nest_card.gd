@@ -22,6 +22,11 @@ static func model(world, id: int) -> Dictionary:
 	out["badge"] = "%s · %d" % [grade["name"], sim.nests.alive(nest)]
 	out["lines"].append("Beat it to claim %s" % land)
 	out["facts"] = [{"icon": "skull", "count": sim.nests.grade_of(nest) + 1, "text": "Boss" if sim.nests.boss_in(nest) else "", "tint": sim.nests.color_of(nest)}]
+	var said := {}
+	for e in nest["enemies"]:
+		if e.is_alive() and not said.has(e.kind) and sim.hides.words(e.kind) != "":
+			said[e.kind] = true
+			out["lines"].append("%ss have a thick hide: %s works best" % [sim.config["content"]["combat"]["enemies"][e.kind]["name"], sim.hides.weapon_name(sim.hides.of(e.kind))])
 	var reward: Dictionary = sim.nests.reward_of(nest)
 	for good in reward:
 		out["chips"].append({"good": good, "text": "+%d" % int(reward[good])})

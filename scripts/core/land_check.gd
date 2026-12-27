@@ -84,7 +84,7 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		if (p.has("guard") and (not content["combat"]["guards"].has(p["guard"]) or not p.has("price"))) or (p.has("building") and not content["buildings"]["buildings"].any(func(b): return b["id"] == p["building"])):
 			return "land.places.%s: guard with price, or building" % id
 	var count: Variant = data.get("places_outer")
-	if not count is Array or count.size() != 2 or not Combat._num(count[0], 2, 20) or not Combat._num(count[1], count[0], 20) or not Combat._num(data.get("places_home"), 1, 8) or not Combat._num(data.get("seen_at"), 3, 40) or not Combat._num(data.get("found_at"), 1, 6):
+	if not count is Array or count.size() != 2 or not Combat._num(count[0], 2, 20) or not Combat._num(count[1], count[0], 20) or not data.get("places_home") is Array or data["places_home"].is_empty() or not data["places_home"].all(func(n): return Combat._num(n, 1, 8)) or not Combat._num(data.get("seen_at"), 3, 40) or not Combat._num(data.get("found_at"), 1, 6):
 		return "land: places_home, places_outer, seen_at and found_at"
 	for a in data["arrivals"]:
 		if not a is Dictionary or not _words(a, ["id", "text"]) or not _gift(a, content, goods) or not Combat._num(a.get("coins", 0), 0, 1000) or not Combat._num(a.get("ammo", 0), 0, 30):

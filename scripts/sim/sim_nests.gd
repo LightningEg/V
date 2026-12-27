@@ -12,8 +12,8 @@ extends RefCounted
 ## hold one of their own, with more infected, tougher ones and other kinds (shield bearers, bursters, howlers), now and
 ## then a boss that sleeps there. They stroll about instead of standing still. Figures: nests.json "rim".
 ##
-## MOODS (owner, 2026-12-27: "Sometimes I dont have nests, or the map has tough nests"): each run is quiet, usual, full of
-## nests or has tough ones (nests.json "moods"). Land 0 is always the usual one. GRADES: how strong the ones inside are
+## MOODS (owner, 2026-12-27: "Sometimes I dont have nests, or the map has tough nests"): each run draws how many nests it has
+## and, apart from that, how tough they are (nests.json "moods", "tough_chance"). Land 0 is always the usual one. GRADES: how strong the ones inside are
 ## together gives a nest its name, its colour and what it pays ("make tough nests give me more and colour code them").
 const Valley = preload("res://scripts/core/valley.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
@@ -70,23 +70,27 @@ static func count_for(nest_data: Dictionary, seed_value: int, index: int) -> int
 	rng.seed = hash([seed_value, "nest_size", index])
 	return rng.randi_range(int(nest_data["infected_min"]), int(nest_data["infected_max"]))
 
-## What this run is like: a key of nests.json "moods".
-static func mood_of(nest_data: Dictionary, seed_value: int, land) -> String:
+## How this run turned out: {mood (a key of nests.json "moods"), inner, share, harder}. How many and how tough are two
+## lots, so few but deadly ones can be, and many weak ones. Land 0 is always as it was.
+static func luck_of(nest_data: Dictionary, seed_value: int, land) -> Dictionary:
 	if land == null or land.number == 0 or land.city != "":
-		return "usual"
+		return {"mood": "usual", "inner": nest_data["names"].size(), "share": float(nest_data["rim"]["share"]), "harder": 0}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "nest mood"])
 	var moods: Dictionary = nest_data["moods"]
 	var pick := rng.randf() * float(moods.values().reduce(func(sum, m): return sum + float(m["weight"]), 0.0))
+	var mood: String = moods.keys().back()
 	for key in moods:
 		pick -= float(moods[key]["weight"])
 		if pick < 0.0:
-			return key
-	return "usual"
+			mood = key
+			break
+	var rule: Dictionary = moods[mood]
+	return {"mood": mood, "inner": rng.randi_range(int(rule["inner"][0]), int(rule["inner"][1])), "share": float(rule["share"]), "harder": int(rng.randf() < float(nest_data["tough_chance"]))}
 
 func place(seed_value: int) -> void:
 	var taken := _taken()
-	var mood: Dictionary = data["moods"][mood_of(data, seed_value, sim.settlement.land)]
+	var mood := luck_of(data, seed_value, sim.settlement.land)
 	var harder := int(mood["harder"])
 	# Beside the pass it is quiet: there is one fight there, not three.
 	taken.append_array([Vector2i.LEFT, Vector2i.RIGHT].map(func(d): return sim.settlement.land.pass_at() + d))
@@ -159,7 +163,7 @@ static func name_of(nest_data: Dictionary, index: int) -> String:
 	return str(names[index % names.size()])
 
 static func inner_most(nest_data: Dictionary) -> int:
-	return nest_data["moods"].values().reduce(func(most_yet, m): return maxi(most_yet, int(m["inner"])), nest_data["names"].size())
+	return nest_data["moods"].values().reduce(func(most_yet, m): return maxi(most_yet, int(m["inner"][1])), nest_data["names"].size())
 
 ## How many nests a valley can hold at most.
 static func most(nest_data: Dictionary) -> int:

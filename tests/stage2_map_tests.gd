@@ -242,7 +242,7 @@ func _map() -> void:
 	world._update_camera()
 	world.select_at_screen(world.camera.unproject_position(post))
 	var village: Dictionary = world._card_model()
-	check(world.selection.get("type") == "village" and str(village.get("title", "")).begins_with(str(world.sim.neighbors.def(id)["name"])) and int(village["hearts"]) == world.sim.neighbors.friend_level(id) + 1, "tapping a village opens its card with friendship (%s)" % str(village.get("title", "")))
+	check(world.selection.get("type") == "village" and str(village.get("title", "")).begins_with(str(world.sim.neighbors.def(id)["name"])) and village["friend"] == world.sim.neighbors.friend_view(id), "tapping a village opens its card with friendship (%s)" % str(village.get("title", "")))
 	check(village["buttons"].is_empty() and str(village["more_lines"]).contains("Wants"), "before you met them the village card has no Trade button; More says what they want")
 	world.set_overview(false)
 	check(world.selection.is_empty(), "leaving the Map closes its card")

@@ -220,7 +220,7 @@ func place(sim) -> void:
 	var span: Array = data["places_outer"]
 	# One worth owning at home, one of any sort beside it; then one to find, one to own and the rest further out.
 	_add_place(sim, rng, kinds, home, taken, "own")
-	for i in range(int(data["places_home"]) - 1):
+	for i in range(int(data["places_home"][rng.randi() % data["places_home"].size()]) - 1): # luck: mostly two, now and then five
 		_add_place(sim, rng, kinds, home, taken)
 	_add_place(sim, rng, kinds, close, taken, "find")
 	_add_place(sim, rng, kinds, close, taken, "own")
@@ -308,14 +308,6 @@ func info(s: Vector2i) -> Array:
 ## "forest", "scrap", "farm" or "open" ("open" for HQ, "" outside the valley).
 func type_of(s: Vector2i) -> String:
 	return "open" if s == HQ else str(region(s).get("type", ""))
-
-## What home has more of than usual this time: "forest", "scrap" or "farm". With nothing out of the ordinary the lot says.
-func richest() -> String:
-	var usual := {"forest": 2, "scrap": 2, "farm": 1}
-	for type in usual:
-		if home_sections(type).size() > int(usual[type]):
-			return type
-	return "forest" if _rng("richest").randf() < 0.5 else "scrap"
 
 ## Trees, scrap piles and bushes a section starts with.
 func mix(s: Vector2i) -> Dictionary:

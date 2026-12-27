@@ -13,11 +13,12 @@
   "area": 5.0,
   "min_distance": 22,
   "moods": {
-    "quiet": {"weight": 1, "inner": 0, "share": 0.35, "harder": 0},
-    "usual": {"weight": 2, "inner": 4, "share": 0.7, "harder": 0},
-    "many": {"weight": 1, "inner": 9, "share": 0.85, "harder": 0},
-    "tough": {"weight": 1, "inner": 4, "share": 0.7, "harder": 1}
+    "none": {"weight": 1, "inner": [0, 0], "share": 0.12},
+    "quiet": {"weight": 2, "inner": [0, 2], "share": 0.35},
+    "usual": {"weight": 4, "inner": [3, 6], "share": 0.65},
+    "many": {"weight": 2, "inner": [7, 11], "share": 0.85}
   },
+  "tough_chance": 0.25,
   "grades": [
     {"name": "Weak", "color": "#3f9a4a", "from": 0, "reward": {"scrap": 20, "metal": 5}},
     {"name": "Strong", "color": "#d99a06", "from": 7, "reward": {"scrap": 30, "metal": 10, "steel": 2}},

@@ -17,7 +17,38 @@ static func of_run(sim):
 	card.body.add_child(grid)
 	for fact in facts(sim):
 		card._tile(grid, fact)
+	card._seed_line(sim.settlement.land.number)
 	return card
+
+## What this run was drawn from, and room for the number of the next one: a lucky one can be played again or passed on
+## (owner, 2026-12-27: "like the concept of a god seed"). Left empty, the next run is drawn by lot.
+const MOST_SEED := 999999
+const NEXT_SEED := "next_seed"
+var wanted: LineEdit
+
+func _seed_line(number: int) -> void:
+	var line := Kit.row(body, 8)
+	line.name = "Seed"
+	Kit.label(line, "Seed %d" % number if number > 0 else "Seed", 17).name = "This"
+	Kit.space(line)
+	wanted = LineEdit.new()
+	wanted.name = "Next"
+	wanted.placeholder_text = "Next: random"
+	wanted.add_theme_color_override("font_placeholder_color", Kit.QUIET)
+	wanted.max_length = 6
+	wanted.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	wanted.custom_minimum_size = Vector2(190, 48)
+	line.add_child(wanted)
+	confirmed.connect(func():
+		var number_wanted := wanted.text.strip_edges()
+		if number_wanted.is_valid_int() and int(number_wanted) > 0:
+			get_tree().set_meta(NEXT_SEED, int(number_wanted)))
+
+static func seed_wanted(tree: SceneTree) -> int:
+	var number := int(tree.get_meta(NEXT_SEED, 0))
+	if tree.has_meta(NEXT_SEED):
+		tree.remove_meta(NEXT_SEED)
+	return clampi(number, 1, MOST_SEED) if number > 0 else randi_range(1, MOST_SEED)
 
 ## [{id, art, tint, value, name}]: only what the sim knows by itself.
 static func facts(sim) -> Array:

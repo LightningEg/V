@@ -359,11 +359,12 @@ func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, re
 		if e == sim.warden.boss and str(by.get("type", "")) == "hero":
 			hit = sim.warden.shot(str(weapon.get("kind", "")), hit)
 			goes = cracks or sim.warden.chipped(str(weapon.get("kind", "")))
-		hit_enemy(e, hit, from, float(weapon["push"]), goes, by)
+		hit_enemy(e, hit, from, float(weapon["push"]), goes, by, weapon)
 	return struck.size()
 
-## `through`: fire and shells do not care for a shield. `by`: whoever did it, so that it can go for them.
-func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by: Dictionary = {}) -> void:
+## `through`: fire and shells do not care for a shield. `by`: whoever did it, so that it can go for them. `with`: the
+## weapon in somebody's hand ({}: a tower, fire or a blast), for thick hides (sim_hides.gd).
+func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by: Dictionary = {}, with: Dictionary = {}) -> void:
 	var before: int = e.hp
 	var front := float(_rule(e).get("front", 1.0))
 	if front < 1.0:
@@ -373,6 +374,10 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 	if stopped:
 		amount = maxi(1, roundi(float(amount) * front))
 		push *= 0.3
+	var hide: float = sim.hides.through(e.kind, with)
+	if hide < 1.0:
+		amount = maxi(1, roundi(float(amount) * hide))
+		stopped = stopped or not with.is_empty()
 	if e == sim.warden.boss and sim.warden.whole():
 		amount = sim.warden.through(amount, through or push >= 2.0)
 		stopped = sim.warden.whole()

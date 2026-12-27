@@ -33,6 +33,7 @@ const Trips = preload("res://scripts/sim/sim_trips.gd")
 const Squads = preload("res://scripts/sim/sim_squads.gd")
 const Masters = preload("res://scripts/sim/sim_masters.gd")
 const Warden = preload("res://scripts/sim/sim_warden.gd")
+const Hides = preload("res://scripts/sim/sim_hides.gd")
 const Blasts = preload("res://scripts/sim/sim_blasts.gd")
 const Cities = preload("res://scripts/sim/sim_cities.gd")
 const Content = preload("res://scripts/core/content.gd")
@@ -126,6 +127,7 @@ var squads := Squads.new()
 var masters := Masters.new()
 ## The boss at the way out of the valley.
 var warden := Warden.new()
+var hides := Hides.new()
 var blasts := Blasts.new()
 var cities := Cities.new()
 ## V2 Frontier & Trade (owner 2026-12-10): the frontier beyond the valley, the Market lists,
@@ -187,6 +189,7 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	roads.configure(self)
 	masters.configure(self)
 	warden.configure(self)
+	hides.configure(self)
 	blasts.configure(self)
 	cities.configure(self)
 	skills.configure(self)
@@ -220,9 +223,6 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	neighbors.place(seed_value)
 	nests.place(seed_value)
 	land.place(self)
-	# Everybody here knows the village that loves what this land has: it is on the Map from the first minute.
-	for id in neighbors.eager:
-		settlement.revealed[neighbors.places[id]["section"]] = true
 	settlement.reserve_places()
 	# Phase 3: trees, scrap piles and bushes scattered over the rest of the map (seeded).
 	fields.generate(seed_value)
@@ -1301,6 +1301,8 @@ func _fight_and_plans() -> void:
 	trips.step(fixed_step)
 	squads.step(fixed_step)
 	masters.step()
+	if clock.ticks % 20 == 0 or not hides.looked():
+		hides.step()
 	cities.step(fixed_step)
 	army.step(fixed_step)
 	trade_post.step(fixed_step)

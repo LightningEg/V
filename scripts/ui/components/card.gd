@@ -2,7 +2,7 @@ extends VBoxContainer
 ## U7 card: renders one data model (built by scripts/ui/card_data.gd from sim snapshots) with the
 ## U1 stepper, U2 state bar and U3 goods chip. A view only: every press emits `action(id)`; the world
 ## turns it into one sim command. The model:
-## {title, badge, hearts:int, facts:[{icon,text,tint}] (a row of pictures with a number), lines:[str or {text,id}] (a line with an id can be tapped),
+## {title, badge, friend:{level,name,points,next}, facts:[{icon,text,tint}] (a row of pictures with a number), lines:[str or {text,id}] (a line with an id can be tapped),
 ##  products:[{id,name,in,out,state,text}] (one row for each line of a machine), bag:{id,text,chips,locked}, order:{lines:[{good,text}],coins}, recipe:{in,out,seconds}, bars:[{label,value,max,text}], state:{label,shares},
 ##  more_facts (facts of the second page), refund:[{good,text}] (what comes back, over an armed Demolish),
 ##  tiles:[{id, good or icon, title, text, picked}] (tap to pick), steppers:[{id,label,good,text,can_minus,can_plus,picks:[{id,caption,picked}]}], chips:[{good,text}], chips_more, buttons:[{id,caption,primary,disabled}]}
@@ -320,8 +320,8 @@ func _build() -> void:
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		head.add_child(badge)
-	if model.has("hearts"):
-		Kit.hearts(head, int(model["hearts"]))
+	if model.has("friend"):
+		Kit.friend(head, model["friend"])
 	# Room for the red button of the selection card.
 	var corner := Control.new()
 	corner.custom_minimum_size = Vector2(44, 44)

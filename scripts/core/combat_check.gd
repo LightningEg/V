@@ -68,6 +68,9 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 			return "combat.enemies.%s: brood" % id
 	if not data["enemies"].values().any(func(e): return bool(e.get("boss", false)) and not e.has("only")):
 		return "combat.enemies: at least one boss"
+	bad = load("res://scripts/sim/sim_hides.gd").problem(data.get("hides"), data)
+	if bad != "":
+		return bad
 	var villages: Array = content["neighbors"]["neighbors"].map(func(n): return n["id"])
 	for id in data["guards"]:
 		var g: Dictionary = data["guards"][id]

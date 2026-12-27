@@ -99,6 +99,11 @@ static func dress(figure, kind: String) -> void:
 				figure.dress("fist_" + side, "lowerarm." + side, _mesh("maul", _maul), m)
 			shell(figure, true)
 
+## A thick hide (sim_hides.gd): lumps of rock on both shoulders, so it is seen from far.
+static func thick(figure) -> void:
+	for side in ["l", "r"]:
+		figure.dress("hide_" + side, "upperarm." + side, _mesh("pad_" + side, _pad.bind(1.0 if side == "l" else -1.0)), material())
+
 ## The Warden's shell: on its back, chest and shoulders, or gone for a while.
 static func shell(figure, on: bool) -> void:
 	figure.dress("shell", "chest", _mesh("shell", _carapace) if on else null, material())

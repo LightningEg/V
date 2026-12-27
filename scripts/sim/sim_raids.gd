@@ -608,7 +608,8 @@ func faces(party_now: Dictionary) -> Dictionary:
 	for kind in party_now:
 		var e: Dictionary = cfg["enemies"][kind]
 		var made := figures(kind, scale, _minutes_at(clock if here() else clock + wait))
-		out[kind] = {"name": str(e["name"]), "text": str(e.get("text", "")), "hp": made[0], "damage": made[1], "boss": bool(e.get("boss", false))}
+		var hide: String = sim.hides.words(kind, _minutes_at(clock if here() else clock + wait))
+		out[kind] = {"name": str(e["name"]), "text": (hide + ". " if hide != "" else "") + str(e.get("text", "")), "hp": made[0], "damage": made[1], "boss": bool(e.get("boss", false))}
 	return out
 
 ## For the screen: {on, here, wait, side, points, left, coins}

@@ -392,7 +392,7 @@ static func cost_words(cost: Dictionary) -> String:
 static func section(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 	return SectionCard.model(world, s, round_trip)
 
-## Village card: name, hearts and what it asks for; what it sells and wants waits behind More.
+## Village card: name, how good a friend and what it asks for; what it sells and wants waits behind More.
 static func village(world, id: String) -> Dictionary:
 	var nb = world.sim.neighbors
 	if not nb.places.has(id):
@@ -416,7 +416,7 @@ static func village(world, id: String) -> Dictionary:
 	if not wants.is_empty():
 		more.append("Wants " + ", ".join(wants))
 	var opened: bool = nb.opened(id)
-	var model := {"title": str(d["name"]), "hearts": nb.friend_level(id) + 1, "lines": [] if opened else ["Walk there or build a Trading post."], "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": str(d["name"]), "friend": nb.friend_view(id), "lines": [] if opened else ["Walk there or build a Trading post."], "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
 	var help: Dictionary = NeighborPanel.defence(world.sim, id)
 	if not help.is_empty():
 		model["facts"] = [{"icon": help["icon"], "text": help["text"], "tint": Kit.GOOD if help["on"] else Kit.QUIET}]

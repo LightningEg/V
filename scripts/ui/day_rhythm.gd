@@ -9,6 +9,7 @@ extends RefCounted
 ## The world owns one of these; the view (scripts/ui/dawn_card.gd) only renders the card it returns.
 const Content = preload("res://scripts/core/content.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
+const StallView = preload("res://scripts/ui/neighbor_panel.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const RAW := ["wood", "scrap", "food"]
 ## A road that got at least this much shorter (seconds of walking) after a clearing is news.
@@ -101,6 +102,9 @@ func on_event(world, event: Dictionary) -> Array:
 			toasts.append_array(_new_buildings(sim))
 		"neighbor_found":
 			news.append("Found %s" % str(sim.neighbors.def(str(event["id"]))["name"]))
+			var love := StallView.loves(sim, str(event["id"]))
+			if love != "": # luck: said at once, not with the next morning
+				toasts.append(_news("%s: %s" % [str(sim.neighbors.def(str(event["id"]))["name"]), love], "★"))
 			_roads_due = true
 		"neighbor_opened":
 			toasts.append(_news("%s trades with you now" % str(sim.neighbors.def(str(event["id"]))["name"]), "⚑"))

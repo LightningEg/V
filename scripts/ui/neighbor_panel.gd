@@ -69,10 +69,10 @@ static func defence(sim, id: String) -> Dictionary:
 		return {"icon": str(rule["icon"]), "text": "Friendly: 1 %s in every attack" % rule["name"], "on": false}
 	return {"icon": str(rule["icon"]), "text": "Sends %d %s%s in every attack" % [many, rule["name"], "" if many == 1 else "s"], "on": true}
 
-## "Loves Planks · pays 30% more, friends sooner": the village that cannot get enough of what this land has ("" = not this one).
+## "Loves planks: pays 30% more" ("" = a village like any other).
 static func loves(sim, id: String) -> String:
 	var good: String = sim.neighbors.eager_for(id) if sim != null else ""
-	return "Loves %s: pays %d%% more, friends sooner" % [Kit.words(good).to_lower(), roundi((sim.neighbors.eager_pay(good) - 1.0) * 100.0)] if good != "" else ""
+	return "Loves %s: pays %d%% more" % [Kit.words(good).to_lower(), roundi((sim.neighbors.eager_pay(id, good) - 1.0) * 100.0)] if good != "" else ""
 
 ## One good: [picture] Food  4 [coin]  [Buy 1] [Buy 5]. The price is green when it is a good deal for you.
 func _line(parent: Control, art: Texture2D, caption: String, price: int, color: Color) -> HBoxContainer:
@@ -113,7 +113,7 @@ func refresh(snapshot: Dictionary, sim = null) -> void:
 	_snapshot = snapshot
 	title.text = str(snapshot["name"])
 	Kit.clear(pips)
-	Kit.hearts(pips, str(snapshot["friend"]).count("●"))
+	Kit.friend(pips, _sim.neighbors.friend_view(id))
 	var help := defence(_sim, id)
 	Kit.clear(fighters)
 	fighters.visible = not help.is_empty()

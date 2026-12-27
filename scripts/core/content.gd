@@ -281,12 +281,12 @@ static func _validate_trade(data: Dictionary, goods: Dictionary, buildings: Dict
 	if growth.has("use_per_level") and (not _num(growth["use_per_level"]) or float(growth["use_per_level"]) < 0.0):
 		return "trade: growth.use_per_level"
 	var eager: Variant = data.get("eager")
-	if not eager is Dictionary or not _num(eager.get("points")) or float(eager["points"]) < 1.0 or not _num(eager.get("further")) or not eager.get("lands") is Dictionary or eager["lands"].size() != 3:
-		return "trade: eager needs points, further and three lands"
-	for type in ["forest", "scrap", "farm"]:
-		var rule: Variant = eager["lands"].get(type)
-		if not rule is Dictionary or not goods.has(rule.get("good")) or not goods[rule["good"]]["ledger"] or not _num(rule.get("pay")) or float(rule["pay"]) < 1.0 or float(rule["pay"]) > 2.0 or not _pos_int(rule.get("target")) or not _pos_int(rule.get("per_day")) or not rule.get("villages") is Array or rule["villages"].is_empty():
-			return "trade.eager.lands.%s: good, pay 1-2, target, per_day and villages" % type
+	if not eager is Dictionary or not _num(eager.get("chance")) or float(eager["chance"]) < 0.0 or float(eager["chance"]) > 1.0 or not ["pay", "pay_cheap", "pay_far"].all(func(key): return eager.get(key) is Array and eager[key].size() == 2 and eager[key].all(func(n): return _num(n) and float(n) >= 1.0 and float(n) <= 3.0)) or not _num(eager.get("rare")) or float(eager["rare"]) <= 0.0 or not _num(eager.get("points")) or float(eager["points"]) < 1.0 or not eager.get("goods") is Dictionary or eager["goods"].size() < 8:
+		return "trade: eager needs chance 0-1, pay 1-3, rare, points and goods"
+	for good in eager["goods"]:
+		var rule: Variant = eager["goods"][good]
+		if not goods.has(good) or not goods[good]["ledger"] or not rule is Dictionary or not _pos_int(rule.get("target")) or not _pos_int(rule.get("per_day")):
+			return "trade.eager.goods.%s: target and per_day" % str(good)
 	var tired: Variant = data.get("tired")
 	if not tired is Dictionary or not _num(tired.get("half_days")) or float(tired["half_days"]) <= 0.0 or not _num(tired.get("at")) or float(tired["at"]) <= 0.0 or not _num(tired.get("low")) or float(tired["low"]) <= 0.0 or float(tired["low"]) > 1.0:
 		return "trade: tired needs half_days and at above 0 and low in (0, 1]"
@@ -375,8 +375,10 @@ static func _validate_nests(data: Dictionary) -> String:
 		return "nests: aggro and area must fit inside the leash"
 	if not _pos_int(data.get("min_distance")) or not _pos_int(data.get("friendship")):
 		return "nests: min_distance and friendship must be positive"
-	if not data.get("moods") is Dictionary or not data["moods"].has("usual") or not data["moods"].values().all(func(m): return m is Dictionary and _num(m.get("weight")) and float(m["weight"]) > 0.0 and _is_int(m.get("inner")) and int(m["inner"]) >= 0 and int(m["inner"]) <= 12 and _num(m.get("share")) and float(m["share"]) >= 0.0 and float(m["share"]) <= 1.0 and _is_int(m.get("harder")) and int(m["harder"]) in [0, 1]):
-		return "nests: moods need weight, inner 0-12, share 0-1 and harder 0-1"
+	if not data.get("moods") is Dictionary or data["moods"].is_empty() or not data["moods"].values().all(func(m): return m is Dictionary and _num(m.get("weight")) and float(m["weight"]) > 0.0 and m.get("inner") is Array and m["inner"].size() == 2 and m["inner"].all(_is_int) and int(m["inner"][0]) >= 0 and int(m["inner"][0]) <= int(m["inner"][1]) and int(m["inner"][1]) <= 12 and _num(m.get("share")) and float(m["share"]) >= 0.0 and float(m["share"]) <= 1.0):
+		return "nests: moods need weight, inner (from, to) 0-12 and share 0-1"
+	if not _num(data.get("tough_chance")) or float(data["tough_chance"]) < 0.0 or float(data["tough_chance"]) > 1.0:
+		return "nests: tough_chance 0-1"
 	if not data.get("grades") is Array or data["grades"].is_empty():
 		return "nests: grades"
 	var from := -1.0

@@ -199,6 +199,7 @@ func _figure(unit, guard: bool) -> FighterView:
 	var view := FighterView.new()
 	var tall := float(FighterView.GUARD_HEIGHT.get(unit.kind, 1.45)) if guard else float(sim.combat.cfg["enemies"][unit.kind]["height"])
 	view.bind(unit, guard, tall)
+	view.thick = not guard and not sim.hides.of(unit.kind).is_empty()
 	view.lies_for = float(sim.combat.cfg["people"]["down_seconds"])
 	view.name = ("Guard%d" if guard else "Infected%d") % unit.id
 	return view
@@ -960,6 +961,11 @@ func apply_event(event: Dictionary) -> bool:
 						fx.chips(Vector3(at.x + sin(i * 1.26) * 0.8, 0.9, at.z + cos(i * 1.26) * 0.8), SPLASH if i % 2 == 0 else DUST, 12, 0.18, 3.0, 0.9)
 					world.camera_kick(0.14)
 					world.sound.feedback("boom")
+		"hide_grown": # said once, in time to get the weapon; those already standing about get their rock too
+			for seen in _views.values() + _nest_views:
+				if is_instance_valid(seen):
+					seen.grow_hide(str(event["kind"]))
+			world.hud.toast.push_urgent("%ss grow a thick hide: %s works best" % [event["name"], event["weapon"]], "✦", "hide")
 		"burst":
 			_burst(event)
 		"looted":

@@ -13,6 +13,7 @@ const WorldSides = preload("res://scripts/world/world_sides.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const OverviewCamera = preload("res://scripts/ui/overview_camera.gd")
+const RunCard = preload("res://scripts/ui/run_card.gd")
 const CameraRig = preload("res://scripts/world/camera_rig.gd")
 const SelectionCard = preload("res://scripts/ui/selection_card.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
@@ -303,7 +304,10 @@ func _ready() -> void:
 	var size := float(world["size"])
 	var headless_seed:=20261207 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi()
 	if start_land<0:
-		start_land=0 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi_range(1,999999)
+		start_land=0 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else RunCard.seed_wanted(get_tree())
+	# One number is the whole run: land, villages, nests, prices. The same number gives the same luck again.
+	if start_land>0:
+		headless_seed=start_land
 	if not sim.setup(config,headless_seed,start_land):
 		push_error("Unable to place finite opportunities.")
 		return
@@ -3562,6 +3566,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	else:
 		sim.nests.place(1)
 	sim.warden.restore(data.get("warden",{}))
+	sim.hides.forget()
 	_took(sim.fields.restore(data["fields"]),"fields")
 	_took(sim.facts.restore(data["facts"]),"facts")
 	# Before the people: what they carry depends on skills.

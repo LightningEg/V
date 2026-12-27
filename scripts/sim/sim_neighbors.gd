@@ -54,52 +54,65 @@ func def(id: String) -> Dictionary:
 		return sim.frontier.holding_def(id)
 	if _defs.has(id):
 		return _defs[id]
-	var d := effective_def(with_eager(base_def(data, trade, id, frontier.get(id, {})), str(eager.get(id, "")), trade), trade, level_of(id))
+	var d := effective_def(with_eager(base_def(data, trade, id, frontier.get(id, {})), eager.get(id, {}), trade), trade, level_of(id))
 	if not d.is_empty():
 		_defs[id] = d
 	return d
 
-## THE EAGER ONE (owner, 2026-12-27: "good friend early can be someone that wants what I can spare"): one village near
-## home that cannot get enough of what this land is rich in. It takes much of it, pays more for it, and becomes a friend
-## sooner. Village -> good; at most one, none in land 0. Figures: data/trade.json "eager". Optional in saves.
+## WHO LOVES WHAT (owner, 2026-12-27: "randomise the neighbour because not all runs should have that. Let the magic of
+## randomness hit, like the concept of a god seed"): every village has a small chance of its own that it cannot get
+## enough of one good, drawn from all but what it makes. It takes much of it, pays more and is a friend sooner. Half of
+## the runs have nobody like that near home, and nothing makes it fit the land: when it does, that is luck.
+## Village -> {good, pay}. Nobody in land 0. Figures: data/trade.json "eager". Optional in saves.
 var eager: Dictionary = {}
 
-static func choose_eager(trade_data: Dictionary, land, sections: Dictionary) -> Dictionary:
+static func choose_eager(trade_data: Dictionary, land, villages: Dictionary) -> Dictionary:
+	var out := {}
 	if land == null or land.number == 0 or land.city != "" or not trade_data.has("eager"):
-		return {}
-	var rule: Dictionary = trade_data["eager"]["lands"][land.richest()]
-	var best := ""
-	var least := INF
-	for i in rule["villages"].size(): # the first also sells what this land is short of, so it may live a bit further out
-		var id := str(rule["villages"][i])
-		if sections.has(id):
-			var far: float = Valley.section_center(sections[id]).length() + i * float(trade_data["eager"]["further"])
-			if far < least:
-				least = far
-				best = id
-	return {best: str(rule["good"])} if best != "" else {}
+		return out
+	var rule: Dictionary = trade_data["eager"]
+	for id in villages: # id -> its row, for what it makes
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([land.number, "loves", id])
+		if rng.randf() >= float(rule["chance"]):
+			continue
+		var goods: Array = rule["goods"].keys().filter(func(good): return not villages[id]["sells"].has(good))
+		var good := str(goods[rng.randi() % goods.size()])
+		# The far towns pay well as it is; for what is worth little it has to be more to matter.
+		var span: Array = rule["pay_far" if villages[id].get("depth", 0) > 0 else ("pay_cheap" if rule["goods"][good].get("cheap", false) else "pay")]
+		# Mostly a little more, seldom a lot.
+		out[id] = {"good": good, "pay": snappedf(lerpf(float(span[0]), float(span[1]), pow(rng.randf(), float(rule["rare"]))), 0.1)}
+	return out
 
-static func eager_row(trade_data: Dictionary, good: String) -> Dictionary:
-	for rule in trade_data.get("eager", {}).get("lands", {}).values():
-		if str(rule["good"]) == good:
-			return rule
-	return {}
-
-static func with_eager(base: Dictionary, good: String, trade_data: Dictionary) -> Dictionary:
-	var rule := eager_row(trade_data, good)
-	if base.is_empty() or rule.is_empty() or base["sells"].has(good):
+static func with_eager(base: Dictionary, love: Dictionary, trade_data: Dictionary) -> Dictionary:
+	if base.is_empty() or love.is_empty():
 		return base
-	base["wants"][good] = {"target": int(rule["target"]), "per_day": int(rule["per_day"])}
-	base["eager"] = good
+	var rule: Dictionary = trade_data["eager"]["goods"][love["good"]]
+	var usual: Dictionary = base["wants"].get(love["good"], {})
+	base["wants"][love["good"]] = {"target": maxi(int(rule["target"]), int(usual.get("target", 0))), "per_day": maxi(int(rule["per_day"]), int(usual.get("per_day", 0)))}
 	return base
+
+static func _valid_eager(loves: Variant, trade_data: Dictionary, villages: Dictionary) -> bool:
+	if not loves is Dictionary:
+		return false
+	for id in loves:
+		var love: Variant = loves[id]
+		if not villages.has(id) or not love is Dictionary or not love.get("good") is String or not trade_data.get("eager", {}).get("goods", {}).has(love["good"]) or not love.get("pay") is float or not (love["pay"] >= 1.0 and love["pay"] <= float(trade_data["eager"]["pay_cheap"][1]) + 0.01):
+			return false
+	return true
 
 ## The good this village cannot get enough of ("" = none).
 func eager_for(id: String) -> String:
-	return str(def(id).get("eager", ""))
+	return str(eager.get(id, {}).get("good", ""))
 
-## How much more it pays for that good. Food is worth little, so there it is more.
-func eager_pay(good: String) -> float:
-	return float(eager_row(trade, good).get("pay", 1.0))
+func eager_pay(id: String, good: String) -> float:
+	return float(eager[id]["pay"]) if eager_for(id) == good and good != "" else 1.0
+
+func _choose_eager(ids: Array) -> Dictionary:
+	var villages := {}
+	for id in ids:
+		villages[id] = base_def(data, trade, id, frontier.get(id, {})).merged({"depth": 0})
+	return choose_eager(trade, sim.settlement.land if sim != null else null, villages)
 
 ## Base row: a valley village from neighbors.json, or a frontier village built from its type.
 static func base_def(neighbor_data: Dictionary, trade_data: Dictionary, id: String, frontier_row: Dictionary) -> Dictionary:
@@ -274,7 +287,7 @@ func setup_places(sections: Dictionary) -> void:
 	growth = {}
 	frontier = {}
 	got = {}
-	eager = choose_eager(trade, sim.settlement.land, sections)
+	eager = _choose_eager(sections.keys())
 	_defs = {}
 	for n in data["neighbors"]:
 		var id := str(n["id"])
@@ -440,7 +453,7 @@ func _got_now() -> Dictionary:
 	return out
 
 func sell_price_at(id: String, good: String, stock: int) -> int:
-	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * pay(id) * (eager_pay(good) if eager_for(id) == good else 1.0))
+	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * pay(id) * eager_pay(id, good))
 
 ## What this village pays compared with others: its type, and more the further out it lies (sim_roads.gd).
 func pay(id: String) -> float:
@@ -680,6 +693,10 @@ func friend_level(id: String) -> int:
 
 static func level_name(level: int) -> String:
 	return LEVELS[clampi(level, 0, LEVELS.size() - 1)]
+
+## For the screen: {level, name, points, next}
+func friend_view(id: String) -> Dictionary:
+	return {"level": friend_level(id), "name": level_name(friend_level(id)), "points": friend_points(id), "next": friend_next(id)}
 
 ## The figure of this village's level in a list of data/neighbors.json "friendship".
 func _at_level(key: String, id: String, otherwise: float) -> float:
@@ -1217,7 +1234,7 @@ func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true), "got": _got_now(), "eager": eager.duplicate()}
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true), "got": _got_now(), "eager": eager.duplicate(true)}
 
 ## Every village of a record as it is at its saved level (id -> def), or {} when the frontier or growth
 ## rows are malformed. Saves from before V2 have neither: every village is a level-1 valley village.
@@ -1247,10 +1264,10 @@ static func record_defs(record: Dictionary, neighbor_data: Dictionary, trade_dat
 		if not out.has(id) or not g is Dictionary or not g.get("growth") is int or not g.get("level") is int or int(g["growth"]) < 0 or int(g["growth"]) > 100000000 or int(g["level"]) < 1 or int(g["level"]) > 4:
 			return {}
 	var loves: Variant = record.get("eager", {})
-	if not loves is Dictionary or loves.size() > 1 or not loves.keys().all(func(id): return out.has(id) and loves[id] is String and not eager_row(trade_data, loves[id]).is_empty()):
+	if not _valid_eager(loves, trade_data, out):
 		return {}
 	for id in out.keys():
-		out[id] = effective_def(with_eager(base_def(neighbor_data, trade_data, id, fr.get(id, {})), str(loves.get(id, "")), trade_data), trade_data, int(gr.get(id, {}).get("level", 1)))
+		out[id] = effective_def(with_eager(base_def(neighbor_data, trade_data, id, fr.get(id, {})), loves.get(id, {}), trade_data), trade_data, int(gr.get(id, {}).get("level", 1)))
 		if out[id].is_empty():
 			return {}
 	return out
@@ -1382,8 +1399,8 @@ func restore(record: Dictionary) -> bool:
 	order = []
 	growth = (record.get("growth", {}) as Dictionary).duplicate(true)
 	frontier = (record.get("frontier", {}) as Dictionary).duplicate(true)
-	# A game from before gets its eager village now.
-	eager = record["eager"].duplicate() if record.has("eager") else choose_eager(trade, sim.settlement.land if sim != null else null, sections_of(record))
+	# A game from before draws its luck now.
+	eager = record["eager"].duplicate(true) if record.has("eager") else _choose_eager(record["places"].keys())
 	_defs = {}
 	_ebb_step = -1
 	var ids: Array = []
