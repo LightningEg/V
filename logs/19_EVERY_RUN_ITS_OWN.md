@@ -1,6 +1,6 @@
 # 19 · Every run its own (2026-12-27, fourth version)
 
-**Steps 1 and 2 are built (§2b, §3). The rest is still a proposal.** Fourth version: §11 (danger and milestones), §12 (what makes a run its own) and §13 (their maths) are new, after the owner's "the first milestone is get stronger to defeat the warden". Third version, after the owner's "Yes but give me more space per land", "I want every choice early in the game to matter and shape the game" and "heavily do the math on the play and chains": §4b, §5b and §10 are new. Numbers marked *start* are first guesses.
+**Steps 1 and 2 are built (§2b, §3). The rest is still a proposal.** Fifth version: §14 (clues that combine, three ways to grow) is new and changes §11c. Fourth version: §11 (danger and milestones), §12 (what makes a run its own) and §13 (their maths) are new, after the owner's "the first milestone is get stronger to defeat the warden". Third version, after the owner's "Yes but give me more space per land", "I want every choice early in the game to matter and shape the game" and "heavily do the math on the play and chains": §4b, §5b and §10 are new. Numbers marked *start* are first guesses.
 
 ## 1. The game in one line
 **Find out what this land is rich in, build the town and the weapons that grow from it, and beat the bosses your way.**
@@ -175,7 +175,7 @@ Attack strength then counts lands of double size: 3.5 for each plus 0.25 times l
 | **1** | Frame rate (§2b) | **Built** |
 | **2** | Floor and ceiling by themselves; the faster wagon | **Built** |
 | **3** | Danger levels and the milestones to the Warden (§11) | Gives everything else a reason. Small: it uses the attacks and the Warden that are there |
-| **4** | What this run is: uneven home, weak spot, village swaps, the page that shows it (§12) | Makes the first ten minutes a decision |
+| **4** | What this run is: the clues (uneven home, few or many nests, moods of the villages, his weak spot) and the three ways to grow (§12, §14) | Makes the first ten minutes a decision |
 | **5** | Families: chains, prices, one machine of a kind (§4) | Makes the four ways really different. **Tune the abundance after this** |
 | **6** | Land with a job and more space (§5) | Decides how much comes in |
 | **7** | Harbour, second boss, the end of a run (§6) | The biggest |
@@ -211,6 +211,7 @@ Attack strength then counts lands of double size: 3.5 for each plus 0.25 times l
 > "Plus heavily do the math on the play and chains"
 > "How each run is unique in terms of decision making tied with information like land bonus or resources. So I can get planks sell it to fet metal"
 > "Enhance the milestones"
+> "A rich experience comes from informstion combination / Scrap and lots of nests means I gocus on fighting to grow / Wood then focus on production then trading then fighting / Good relation early then invest in trading to get coins to buy your way iut"
 > "The first milestone is get stronger to defeat the warden / But i also need to get atronger to fight of enemies / As time goes stronger stuff should happen"
 
 ## 10. The maths of the chains and of play
@@ -317,10 +318,10 @@ One row on the screen: his face, five dots, and a bar **"You / needed"**. The ba
 
 | | Milestone | About minute | Why it helps against him |
 |---|---|---|---|
-| 1 | **Hold:** beat the first big wave | 12 | Shows that the defence works |
-| 2 | **Break:** own a weapon that cracks his shell, and 4 Guards | 18 | Without it he heals faster than you hurt him |
-| 3 | **Hunt:** clear one nest | 24 | The first fight away from home |
-| 4 | **Ready:** a mark II weapon, 6 Guards in two squads | 32 | One squad on each hole |
+| 1 | **Survive** the first big attack: beat it or pay it off | 12 | You learn what is coming |
+| 2 | **Break:** make, buy or find a weapon that cracks his shell | 18 | Without it he heals faster than you hurt him |
+| 3 | **Grow your way:** clear 3 nests, *or* a machine on level 4, *or* a village that trusts you | 24 | Your way to grow works (§14) |
+| 4 | **Ready:** 6 fighters in two squads, your own or hired | 32 | One squad on each hole |
 | 5 | **The Warden** | 35 to 45 | Opens the pass, danger drops by 3 |
 
 After him the same row shows the second boss (step 7).
@@ -402,3 +403,78 @@ Guards count more than the mark. The bots of 2026-12-24 needed 2 to 4 minutes wi
 - **In 23 % of runs a swap is the best way.** With swaps of half that size it was in none: they have to be big to matter.
 
 **What this cannot tell:** whether it is fun, and how the levels feel with small groups in between. Steps 3 and 4 each need bot runs before they go out.
+
+## 14. Clues that combine, and three ways to grow
+**The owner's idea:** one clue says little. **Two clues together say what to do.** Scrap alone means nothing yet; scrap *and* many nests means: arm early and live off the nests.
+
+### 14a. Why this cannot happen today
+| Clue | Today |
+|---|---|
+| Nests | About 24 in every run (24 lands tried): 8 to 12 near home, 11 to 14 far out. "Many nests" does not exist |
+| Villages | All start as strangers. "A good friend early" does not exist |
+| Land | Always a forest and a scrap land beside HQ (§13c) |
+
+And only one way to grow pays *(worth of goods, §14e)*:
+
+| Way | Brings today |
+|---|---|
+| **Produce** | One yard on level 3 with its Sawmill: 236 a day, every day |
+| **Fight** | A nest near home: 68, once. All 11 of them together: 5.3 days of one yard |
+| **Trade** | All the planks Greenrow takes: 126 coins, worth 63. Buying at one village to sell at another is always a loss |
+
+So the right answer is always "produce", whatever you find.
+
+### 14b. Three clues, each with two sides *(start)*
+| Clue | It can be | Good for | But |
+|---|---|---|---|
+| **Land** | Rich in scrap, wood, stone or field | What you pay with | You are poor in something else |
+| **Nests near home** | Quiet (4), usual (8), infested (14) | Many nests are many prizes | Left alone they send groups, and grow with the danger level |
+| **Neighbours** | A friend near by, strangers, or cold | A friend pays more, takes more, sends fighters | He gets attacked too, and asks for help |
+
+Each run is infested, has a friend, or is quiet; never everything good at once. The Warden's weak spot (§12) is the fourth clue and decides the **end**, not the beginning.
+
+**How you learn them:** the land at once. Nests as smoke on the Map, before you walk there. The neighbour when you reach him, minute 3 to 5. The weak spot last. Clues are always true; what they mean together is for the player to see. The game never says "you should fight".
+
+### 14c. What two clues say together
+| | **Infested** | **A friend near by** | **Quiet** |
+|---|---|---|---|
+| **Scrap** | **Raider:** guns at once, live off nests | **Arms dealer:** sell metal and tools, buy the rest | **Forge:** steel first, fight late and hard |
+| **Wood** | **Fire:** fire towers and arrows, burn them out | **Timber trade:** planks for metal | **Factory:** produce, then trade, then fight |
+| **Stone** | **Fortress:** let them come, live off what they drop | **Mason:** bricks to everybody, hire the fighters | **Builder:** few people, high levels |
+| **Field** | **Horde:** many Guards, three squads | **Feeder:** bread for the villages, their people join you | **Big town:** the most people of all |
+
+The owner's three: Raider; Factory; and "a friend early", which is the whole middle column.
+
+**The same clue turns round:** scrap means "arm yourself" beside nests, "sell arms" beside a friend, and "wait and forge steel" when it is quiet.
+
+### 14d. The three ways, each feeding itself
+| | **Fight to grow** | **Produce to grow** | **Trade to grow** |
+|---|---|---|---|
+| **The circle** | Nest → scrap, ammo, freed people → more Guards → bigger nest | Yard → machine → higher level → more | Buy cheap here, sell dear there → coins → more Traders |
+| **Stops when** | Ammo or healthy people run out | Stores are full, or the poor good is missing | A village has enough, or a road is unsafe |
+| **Turns into strength by** | It is strength already | Selling the surplus, then weapons all at once | Buying: see below |
+| **Has to change** | A nest near home brings about 3 times as much, and every second one a person. In an infested run empty ones fill again | Hardly anything | Prices differ between villages, so carrying pays. A friend pays half more and takes three times as much |
+
+**Buying your way out** *(for the trader)*:
+| For coins | Today | Then |
+|---|---|---|
+| An attack turns round | Yes, 111 to 417 coins. That is only 1 to 3 days of planks | Gets dearer with the danger level, and each time by a quarter as today |
+| Guards | Yes, 80 to 120 coins for those of the villages | Stays |
+| What you lack | 3 metal a day | Village swaps (§12a) |
+| **The Warden** | No | **The villages march with you:** each one that trusts you sends four fighters for about 500 coins |
+
+In all about 3,000 coins until the Warden *(8 Guards 800, three attacks 700, three villages 1,500)*.
+
+**Every way ends at the Warden, in its own time:** the Raider early and thin, about minute 32; the Trader in the middle; the Factory late and heavy, about minute 42, with the danger level already higher.
+
+**Changing your mind is allowed.** A Raider whose nests run dry sells what he found; a Trader whose road is cut builds. The gifts of the milestones (§11c) are the moments for it.
+
+**The goal for the numbers:** with the right clues each way brings about the same; with the wrong ones about half. So reading the run matters, and a stubborn player can still win. **How we know:** three bots (fight, produce, trade) play the same 12 kinds of run. Each must be the best in about a third of them, and each must be able to beat the Warden in every one.
+
+### 14e. The maths
+*`python3 tools/balance/runs.py`, section F. A coin counts half, because metal worth 12 costs 24 coins. Walking and lost fights are left out.*
+
+- Nest near home: 16 scrap and 3 metal = 68. In the rim 184, at the far edge 334. A cleared nest never comes back.
+- Attack at minute 25 with 6 lands: 111 coins to turn it round, 167 with a boss. At minute 60 with 12 lands: 278 and 417. One comes about every 6 days.
+- Planks cost 10 and bring 7; metal costs 24 and brings 16.
+- Everything in §14b to 14d marked *start* or "then" is a first guess. It is not tried.

@@ -84,3 +84,17 @@ for kind in ("proposal",):
     print("             best way: %s" % ( "  ".join("%s %d%%" % (WAY[w], n / 100) for w, n in ways.most_common())))
     print("             different best plans (what you earn + how you fight): %d; the most common one is best in %d%% of runs" % (len([1 for n in best.values() if n > 100]), max(best.values()) / 100))
     print("             reading the land saves %d%% against always playing the same way; the second best way is %d%% slower; best by swapping: %d%%" % (100 * (1 - st.mean(gain) / min(st.mean(v) for v in fixed.values())), 100 * (st.median(second) - 1), swap / 100))
+
+print("\nF. THREE WAYS TO GROW, TODAY. Worth = goods at their value in goods.json; a coin counts half (2 coins buy worth 1)")
+wo = lambda goods: sum(VAL[g] * n for g, n in goods.items())
+NE = load("nests"); RIM = NE["rim"]["levels"]
+ring, r1, r2 = wo(NE["reward"]), wo(RIM[0]["reward"]), wo(RIM[1]["reward"])
+yard = 71 * VAL["wood"]
+print("   Produce: one Lumber or Scrap Yard on level 3 = %d a day, every day. As planks (3 wood make 2): %d a day" % (yard, 71 / 1.5 * VAL["planks"]))
+print("   Fight:   one nest near home = %d, in the rim %d, at the far edge %d. Once only: it never comes back" % (ring, r1, r2))
+print("            all 11 nests near home together = %d, or %.1f days of one yard" % (11 * ring, 11 * ring / yard))
+pl = 18 * sell
+print("   Trade:   planks to Greenrow, all it takes = %d coins a day = %d worth" % (pl, pl / 2))
+for m, l in ((25, 6), (40, 12), (60, 12)):
+    p = points(m, l); print("   Buying off the attack of minute %d with %d lands: %d coins, %d with a boss = %.1f to %.1f days of planks. One comes every %.1f days" % (m, l, p * R["pay_per_point"], p * R["pay_per_point"] * R["pay_boss"], p * R["pay_per_point"] / pl, p * R["pay_per_point"] * R["pay_boss"] / pl, R["every"] / 120))
+print("   Buying at one village to sell at another: planks cost %d and bring %d, metal costs %d and brings %d: always a loss" % (2 * VAL["planks"], sell, buy, int(2 * VAL["metal"] * N["sell_ratio"])))
