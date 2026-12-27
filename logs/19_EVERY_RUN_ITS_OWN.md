@@ -68,7 +68,7 @@ Building and machines use everything, below the floor too. It replaces five numb
 2. **Saltmarsh becomes a harbour, not a second town to feed.** Few people, built of stone. Ships buy and sell everything there. It has its own good: sulphur.
 3. **A second boss behind Saltmarsh.** Its armour asks for the *third-level* weapon of your family. Powder is one way through, not the only one.
 4. **An end:** beating it wins the run. The game shows how you did it and offers a new land, or you play on.
-5. **The wagon:** 40 goods to 100, speed 3 to 5 m/s, one more wagon with a level of the Trading post *(start)*: a trip of about 82 s and 146 goods a day for each wagon.
+5. **The wagon:** 40 goods to 100, speed 3 to 5 m/s, one more wagon with a level of the Trading post *(start)*: a trip of about 84 s and 142 goods a day for each wagon.
 
 ## 7. Order
 | Step | What | Why here |
