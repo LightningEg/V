@@ -453,6 +453,10 @@ func _ready() -> void:
 			set_management(true, key))
 	hud.goal_requested.connect(_show_goal_card)
 	hud.raid_requested.connect(func(action: String): world_gear.run({"cmd":"raid","action":action}))
+	hud.gather_bar.switched.connect(func(kind: String, on: bool):
+		_run_command({"cmd":"hero","action":"gather","id":kind,"on":on})
+		_save_soon()
+		_update_hud())
 	hud.weapon_requested.connect(func(item: int): world_gear.run({"cmd":"gear","action":"wear","id":item,"guard":0}))
 	hud.gear_requested.connect(func(slot: String): set_management(true,"gear"); gear_panel.show_slot(slot); _update_hud())
 	world_map.setup(self)
@@ -601,6 +605,7 @@ func _ready() -> void:
 	add_child(mobile)
 	mobile.cards=[selection_card]
 	mobile.others.append_array(hud.strip.tiles)
+	mobile.others.append_array(hud.gather_bar.buttons.values())
 	mobile.others.append(hud.attack_button)
 	mobile.moved.connect(func(value: Vector2):
 		player.touch_intent = value
@@ -1636,6 +1641,10 @@ func _hud_goods() -> void:
 func _hud_strip() -> void:
 	if hud.strip.visible:
 		hud.strip.refresh(sim, text_scale())
+		if hud.gather_bar.visible:
+			hud.gather_bar.refresh(sim.hero_work.leaves)
+	else:
+		hud.gather_bar.hide()
 
 func _hud_places() -> void:
 	_update_sites_view()
@@ -3429,7 +3438,7 @@ func save_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 	return _saved(Save.write(path,Save.capture(self),config))
 
 func _saved(ok: bool) -> bool:
-	save_status="Saved locally" if ok else "Save failed · the last save is kept"
+	save_status="Saved locally" if ok else "Save failed (%s) · the last save is kept" % (Save.refused if Save.refused!="" else "storage of this device")
 	return ok
 
 ## What happens by itself (a building falls, someone arrives, the timer) asks for a save here. Requests close
@@ -3597,6 +3606,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.flow.samples.clear()
 	resource_view.forget()
 	sim.hero_fetch=data["gear"]["fetch"].duplicate()
+	sim.hero_work.set_leaves(data["gear"].get("leaves",[]))
 	for section in settlement.owned:
 		if section!=Vector2i(1,1):
 			_spawn_section(section)

@@ -107,8 +107,9 @@ func _tiles(items: Array) -> void:
 		var art: Texture2D = Kit.good_texture(str(item["good"])) if item.has("good") else Kit.texture(str(item["icon"]))
 		var picked := bool(item.get("picked", false))
 		var b: Button
+		var me: Array = [] # the button comes after this function, and a function keeps what a variable held when it was made
 		var tapped := func():
-			b.set_pressed_no_signal(picked) # lit only once the game says so
+			me[0].set_pressed_no_signal(picked) # lit only once the game says so
 			action.emit(id)
 		if named:
 			b = Kit.choice(grid, art, str(item["title"]), str(item["text"]), picked, tapped)
@@ -120,6 +121,7 @@ func _tiles(items: Array) -> void:
 				words.add_theme_constant_override("separation", 0)
 				Kit.label(words, Kit.words(str(item["good"])), 15, Kit.QUIET).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				_fit(b, words, Vector2(98, 78))
+		me.append(b)
 		b.name = "Tile_" + id
 		b.set_meta("id", id)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -272,6 +274,21 @@ func _small_tile(parent: Control, picked: bool) -> Button:
 	parent.add_child(b)
 	return b
 
+## What a land gives, each with what it counts for: [{icon, who, text}].
+func _gives(items: Array) -> void:
+	if items.is_empty():
+		return
+	var box := Kit.column(self, 4)
+	box.name = "Gives"
+	for item in items:
+		var r := Kit.row(box, 8)
+		Kit.picture(r, Kit.texture(str(item["icon"])), 24).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var who := Kit.label(r, str(item["who"]), 16, Kit.QUIET)
+		who.custom_minimum_size.x = 112
+		who.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var what := Kit.label(r, str(item["text"]), 16, Kit.TEXT, true)
+		what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
 ## A line that answers a tap (the reason a machine stands still); without an id it is only orange.
 func _line_button(text: String, id: String, color: Color) -> void:
 	var l := _label(text, 16)
@@ -345,6 +362,8 @@ func _build() -> void:
 	if not second:
 		_about(str(model.get("about", "")), str(model.get("look", "")))
 	_facts(model.get("more_facts" if second else "facts", []))
+	if not second:
+		_gives(model.get("gives", []))
 	if not second:
 		_order(model.get("order", {}))
 		_products(model.get("products", []))

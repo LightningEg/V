@@ -1497,7 +1497,7 @@ func start_next_plan(actors: Array) -> String:
 			continue
 		var plan := _take_plan(index)
 		if place_site(plan["kind"], plan["anchor"], plan["rotated"], actors):
-			return plan["id"]
+			return sites.back()["id"] # on top of a wall it has another name than the plan had
 		plan_problems[plan.id] = last_result
 		plans.insert(index, plan)
 		for cell in plan["cells"]:

@@ -65,23 +65,44 @@ static func facts(sim, s: Vector2i) -> Array:
 	for entry in [["wood", int(c["wood"])], ["scrap", int(c["piles"])], ["food", int(c["bushes"])]]:
 		if entry[1] > 0:
 			out.append({"good": entry[0], "text": rounded(entry[1]) if entry[0] == "wood" else "×%d" % entry[1]})
-	# What owning it is good for: the good its people bring in faster, and the machines that like it here.
-	var type: String = sim.land.type_of(s)
-	if s != sim.land.HQ and s != sim.settlement.land.pass_at() and sim.land.HOME_OF.has(type): # nobody can own the pass
-		if sim.land.LAND_GOOD.has(type):
-			out.append({"good": sim.land.LAND_GOOD[type], "text": "+%d%%" % roundi(sim.land.LAND_STEP * 100.0), "tint": Color("#1a7544")})
-		# What brings in the land's own good first (it gains most), then two of the other machines.
-		var likes: Array = sim.land.HOME_OF[type].filter(func(k): return ReleaseGate.building_shown(sim, k))
-		for group in [likes.filter(func(k): return sim.land.YARDS.has(k)), likes.filter(func(k): return not sim.land.YARDS.has(k)).slice(0, 2)]:
-			if not group.is_empty():
-				out.append({"icon": "cog", "text": "%s +%d%%" % [", ".join(group.map(func(k): return str(sim.settlement.spec(k).get("name", k)))), roundi((sim.land.home_work(group[0]) - 1.0) * 100.0)], "tint": Color("#1a7544")})
-	var own: Dictionary = sim.land.trait_of(s)
-	if not own.is_empty():
-		out.append({"icon": own["icon"], "text": own["text"], "tint": Color("#17403a")})
 	out.append_array(danger(sim, s))
 	var p: Dictionary = sim.land.place_at(s)
 	if not p.is_empty() and sim.land.on_map(sim.settlement, p):
 		out.append({"icon": sim.land.rule(p)["icon"], "text": sim.land.rule(p)["name"], "tint": Color("#17403a")})
+	return out
+
+## What owning it gives, each with what it counts for (owner, 2026-12-27: "I dont undersyand the bonuses"): the whole
+## town, the machines that stand here (all of it worked out together for this job), what grows here, and the job.
+static func gives(sim, s: Vector2i, job: String) -> Array:
+	var land = sim.settlement.land
+	var type: String = land.type_of(s)
+	var out: Array = []
+	if s == land.HQ or s == land.pass_at() or not land.HOME_OF.has(type):
+		return out
+	var work: Dictionary = land.data.get("jobs", {}).get(job, {})
+	if land.LAND_GOOD.has(type):
+		var good: String = land.LAND_GOOD[type]
+		var now := roundi((land.gather_bonus(good, sim.settlement.owned) - 1.0) * 100.0)
+		out.append({"icon": "people", "who": "Whole town", "text": "%s gathered +%d%% (all your lands: +%d%%, most +%d%%)" % [good.capitalize(), roundi(land.LAND_STEP * 100.0), now, roundi(land.LAND_MOST * 100.0)]})
+	var faster := float(work.get("faster", 1.0))
+	var groups := {}
+	for kind in land.HOME_OF[type]:
+		if ReleaseGate.building_shown(sim, kind):
+			var all: float = land.home_work(kind) * faster * (float(land.trait_of(s)["faster"]) if land.trait_of(s).get("kinds", []).has(kind) else 1.0)
+			var more := roundi((all - 1.0) * 100.0)
+			groups[more] = groups.get(more, []) + [str(sim.settlement.spec(kind).get("name", kind))]
+	var parts: PackedStringArray = []
+	for more in groups:
+		parts.append("%s +%d%%" % [", ".join(groups[more]), more])
+	if faster > 1.0:
+		parts.append("all others +%d%%" % roundi((faster - 1.0) * 100.0))
+	if not parts.is_empty():
+		out.append({"icon": "cog", "who": "Built here", "text": " · ".join(parts)})
+	var own: Dictionary = land.trait_of(s)
+	if not own.is_empty():
+		out.append({"icon": own["icon"], "who": "Only here", "text": str(own["text"])})
+	if not work.is_empty():
+		out.append({"icon": work["icon"], "who": "Job: %s" % work["name"], "text": "%s. Changing the job is free" % str(work["text"]) if sim.settlement.owned.has(s) else str(work["text"])})
 	return out
 
 ## One to three skulls for land that is not yours, and how many more of them owning it draws. Before you have seen
@@ -204,14 +225,13 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 		round_trip = Hubs.round_trip(sim, Valley.section_center(s))
 	var far: bool = round_trip > Hubs.ring_seconds(world.config)
 	var model := {"title": str(info[0]).to_upper() if seen and not town.land.trait_of(s).is_empty() else "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "facts": facts(sim, s) if seen else danger(sim, s), "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	model["gives"] = gives(sim, s, town.land.job_of(s)) if seen else []
 	if town.owned.has(s):
 		model["badge"] = "Yours"
 		if town.land.has_jobs() and s != town.land.HQ:
 			model["tiles"] = job_tiles(town, s, town.land.job_of(s))
-			if town.land.job_of(s) != "":
-				lines.append(str(town.land.data["jobs"][town.land.job_of(s)]["text"]))
 		if far:
-			lines.append("Far from storage (%d s): a Warehouse here makes it a hub" % roundi(round_trip))
+			lines.append("Far from storage: %d s there and back" % roundi(round_trip))
 		return model
 	if not Valley.valid_section(s):
 		return model
@@ -248,7 +268,9 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 		var job: String = sel["job"] if sel.get("id") is Vector2i and sel["id"] == s and sel.has("job") else town.land.best_job(s)
 		model["tiles"] = job_tiles(town, s, job)
 		var comes: Array = town.land.brings(job, s).filter(town.has_blueprint)
-		lines.append(str(town.land.data["jobs"][job]["text"]) + (". Comes with a %s" % str(town.spec(comes[0])["name"]) if not comes.is_empty() else ""))
+		model["gives"] = gives(sim, s, job)
+		if not comes.is_empty():
+			lines.append("Comes with a %s" % str(town.spec(comes[0])["name"]))
 		var second: Vector2i = town.with_it(s)
 		if second != town.NO_SQUARE:
 			lines.append("With it: %s" % str(town.region_info(second)[0]))

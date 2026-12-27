@@ -5,6 +5,10 @@ extends RefCounted
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
+## What he can pick up outside, and what he walks past (owner, 2026-12-27: "a button where I can toggle what i dont want
+## to mistakengly gather"). Only he does: his people gather what the town needs. Saved with his gear.
+const GATHERS := ["wood", "scrap", "food"]
+var leaves: Dictionary = {}
 var gather_elapsed := 0.0
 ## Swing charge built up while no node is in reach (transient, not saved: like an animation timer).
 var swing_charge := 0.0
@@ -16,7 +20,14 @@ func reset() -> void:
 func selected(sim) -> Array:
 	# Phase 3: only nodes that still hold something (stumps and picked bushes are skipped).
 	var reach: float = sim.strategy.swing_reach()
-	return Rules.nearby(sim.hero.position, sim.resource_nodes, reach, sim.resource_nodes.size(), sim.fields) if _grows_near(sim, reach) else []
+	var near: Array = Rules.nearby(sim.hero.position, sim.resource_nodes, reach, sim.resource_nodes.size(), sim.fields) if _grows_near(sim, reach) else []
+	return near if leaves.is_empty() or near.is_empty() else near.filter(func(t): return not leaves.has(str(t["kind"])))
+
+func set_leaves(kinds: Variant) -> void:
+	leaves = {}
+	for kind in kinds if kinds is Array else []:
+		if kind in GATHERS:
+			leaves[kind] = true
 
 ## Does anything grow on the cells round him? Most of the day he stands where nothing does, and this is asked every step.
 func _grows_near(sim, reach: float) -> bool:

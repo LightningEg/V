@@ -239,6 +239,7 @@ static func carry(from: Dictionary, to: Dictionary) -> void:
 	# The backpack and what is in it. Ammo in the town's locker and spare bags stay where they are.
 	for key in ["unlocked", "bag", "weapon", "armored", "magazine", "reserve", "hero_pack", "traits"]:
 		to["gear"][key] = from["gear"][key]
+	to["gear"]["leaves"] = from["gear"].get("leaves", [])
 	to["gear"]["fetch"] = {}
 	from["gear"]["fetch"] = {}
 	for good in Ledger.KINDS:

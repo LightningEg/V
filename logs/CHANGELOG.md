@@ -1366,3 +1366,13 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Built:** Build, Wall: pick Guard, Fire, Cannon (Mortar with the second city) or none, then the side. Gate in the middle, a tower to each side, as far apart as each can still hit who strikes the other, at most 6 cells (Fire 2, Guard 4, Cannon 5, Mortar 6). Rings show the reach, the price is for all of it, one Undo. On walls that stand only what is missing is added on top; a tower near a corner serves both sides; on squares in a row the towers go on evenly.
 - **Evidence (desktop, headless):** new suite `sides_tests` 35/35; all 93 quick-gate suites, nothing fails that did not fail on `9a6a869`; the bar looked at in pictures.
 - **Not proven:** no phone; the gap is reckoned for a new tower, not for one raised later.
+
+## 2026-12-27 — From the owner's phone, day 3: saving, land jobs, bonuses, gather switch
+- **Seen (owner's picture):** "Save failed · the last save is kept" on a phone; "I dont undersyand the bonuses"; "a button where I can toggle what i dont want to mistakengly gather".
+- **Save failed, cause (since the lands got jobs, in `3f733fe` and the APK of `073e470`):** a claim puts up a building, but its machine was not started. It stood idle and every save was refused until the next building was finished. That was the state after nearly every claim. Fixed; and one person who is shut in, or a machine without a record, no longer stops a save. The line on the screen now names the part that was refused.
+- **Tiles on cards did nothing:** a tap on a job of a land, on a gate or tower for a wall, or on a machine part ended in a script error and left the tile lit. Fixed.
+- **Also found:** the step "big" toward the Warden could not be reached by a machine's level or a friend's; a tower waiting to go on top of a wall raised an error when its turn came. Fixed.
+- **New:** the card of a land says what each bonus counts for (Whole town, Built here, Only here, Job); an axe button on the strip opens switches for wood, scrap and food (the hero only, kept in the save).
+- **Evidence (desktop, headless):** new suite `owner_day3_tests` 22/22; all 94 quick-gate suites, nothing fails that did not fail on `9a6a869`. Before the fix a random player on four lands got refused saves within the first claims; after it none in 316 saves on four other lands (up to 22 squares, attacks, fallen buildings, walls). The card and the switches were looked at in pictures.
+- **Not proven:** no phone; the owner's own save was not seen, so that this was their cause is concluded from the picture (land claimed, jobs shown) and not proven.
+- **Camp:** measured over 8 minutes on three lands: nothing 359, Drop point 372, Camp 381 wood and scrap. Removal asked.

@@ -8,6 +8,7 @@ extends HBoxContainer
 signal weapon_picked(item: int)
 signal gear_requested(slot: String)
 signal store_requested(source: String)
+signal gather_requested
 
 const Kit = preload("res://scripts/ui/kit.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
@@ -28,6 +29,8 @@ var storage_shown := true
 var tiles: Array[Button] = []
 var weapons: Array[Button] = []
 var bag: Button
+## What the hero picks up outside: opens the three switches (gather_bar.gd).
+var gather: Button
 var store: Button
 ## Weapon kinds in the order of their tiles, so nothing jumps when another one is taken in hand.
 var _kinds: Array = []
@@ -52,6 +55,8 @@ func _init() -> void:
 		set_meta(slot, b)
 	bag = _tile("Backpack", "backpack")
 	bag.pressed.connect(func(): store_requested.emit("cargo"))
+	gather = _tile("Gather", "axe")
+	gather.pressed.connect(func(): gather_requested.emit())
 	Kit.space(self)
 	store = _tile("Storage", "package")
 	store.pressed.connect(func(): store_requested.emit("stock"))
@@ -138,7 +143,7 @@ func refresh(sim, scale: float) -> void:
 	for slot in WEAR:
 		var id := int(gear.worn[slot])
 		wears.append([id, str(gear.items[id]["kind"]) if id > 0 else "", ceili(gear.left(id) * 16.0)])
-	var key := [rows, wears, sim.strategy.ammo_total(), sim.inventory.cargo_total(), sim.inventory.cargo_capacity, sim.inventory.stock_total(), sim.inventory.storage_capacity, storage_shown, room, scale]
+	var key := [rows, wears, sim.strategy.ammo_total(), sim.inventory.cargo_total(), sim.inventory.cargo_capacity, sim.inventory.stock_total(), sim.inventory.storage_capacity, storage_shown, room, scale, sim.hero_work.leaves.keys()]
 	if key == _key:
 		return
 	_key = key
@@ -147,7 +152,7 @@ func refresh(sim, scale: float) -> void:
 		_key = []
 		_scale = scale
 		TouchSizes.apply(self, scale)
-	var wide := LEAST if rows.size() == MOST_WEAPONS and scale > 1.15 else SIDE.x
+	var wide := LEAST if rows.size() == MOST_WEAPONS else SIDE.x
 	if wide != _side.x:
 		_side.x = wide
 		tiles.map(_fit)
@@ -163,6 +168,11 @@ func refresh(sim, scale: float) -> void:
 		b.get_meta("icon").modulate.a = 1.0 if not rule.is_empty() else 0.4
 		_text(b, "")
 		_line(b, wears[i][2] / 16.0 if not rule.is_empty() else -1.0, _wear_color(wears[i][2]))
+	var all: int = sim.hero_work.GATHERS.size()
+	var picks: int = all - sim.hero_work.leaves.size()
+	gather.tooltip_text = "What you gather"
+	_text(gather, "All" if picks == all else "%d/%d" % [picks, all], Kit.TEXT if picks == all else Kit.WARN)
+	_line(gather, -1.0, FINE)
 	var used: int = key[5]
 	var cap := maxi(1, key[6])
 	store.visible = storage_shown

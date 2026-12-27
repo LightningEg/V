@@ -102,7 +102,7 @@ static func _town(sim,people: Array) -> Dictionary:
 	var data:={"schema":VERSION,
 		"ledger":{"site_reserved":sim.inventory.site_reservations_snapshot(),"stock":sim.inventory.stock_snapshot(),"holders":sim.inventory.holders_snapshot(),"cargo":sim.inventory.cargo_snapshot(),"cache":sim.inventory.cache_snapshot(),"cache_limit":maxi(sim.inventory.cache_capacity,int(sim.config["economy"]["cache_capacity"])),"deposited":sim.inventory.deposited_snapshot()},
 		"land":sim.settlement.owned.keys(),"fog":sim.settlement.revealed.keys(),"buildings":items,
-		"gear":{"unlocked":sim.strategy.unlocked.duplicate(),"bag":sim.strategy.bag,"weapon":sim.strategy.weapon,"armored":sim.strategy.armored,"magazine":sim.strategy.magazine,"reserve":sim.strategy.reserve,"locker":sim.strategy.ammo_locker,"store":sim.strategy.gear_store.duplicate(),"hero_pack":sim.strategy.hero_pack,"traits":sim.strategy.traits.duplicate(),"fetch":sim.hero_fetch.duplicate()},
+		"gear":{"unlocked":sim.strategy.unlocked.duplicate(),"bag":sim.strategy.bag,"weapon":sim.strategy.weapon,"armored":sim.strategy.armored,"magazine":sim.strategy.magazine,"reserve":sim.strategy.reserve,"locker":sim.strategy.ammo_locker,"store":sim.strategy.gear_store.duplicate(),"hero_pack":sim.strategy.hero_pack,"traits":sim.strategy.traits.duplicate(),"fetch":sim.hero_fetch.duplicate(),"leaves":sim.hero_work.leaves.keys()},
 		"faction":{"recruited":sim.faction.recruited,"assignments":sim.faction.assignments.duplicate(),"targets":sim.faction.targets.duplicate(),"stage":sim.settlement.owned.size()-1,"assigned":sim.faction.first_assigned,"health":sim.faction.health.duplicate()},
 		"sim":{"ticks":sim.clock.ticks,"difficulty":sim.difficulty},
 		"consumed":sim.construction_consumed.duplicate(),
@@ -192,6 +192,9 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	return check(data,cfg) and store(path,data,cfg)
 
 ## The halves of a write: only what passed `check` may be stored.
+## Which part of the last save was refused, for the line on the screen ("" = none).
+static var refused:=""
+
 static func check(data: Dictionary,cfg: Dictionary) -> bool:
 	return not decode(data,cfg,true).is_empty()
 
@@ -1100,6 +1103,7 @@ static func _decode_in_pieces() -> Callable:
 
 ## `breathe`: gives a signal to wait for between two pieces of the work (autosave does one piece a picture).
 static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Callable) -> Dictionary:
+	refused="version"
 	var source_schema: Variant=data.get("schema")
 	var legacy: bool=source_schema==1
 	var migrate: bool=data.get("schema") in LEGACY_VERSIONS
@@ -1150,6 +1154,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		data=data.duplicate(true)
 	if _needs_new_goods(data):
 		_pad_new_goods(data)
+	refused="clock"
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -1169,6 +1174,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	for good in consumed:
 		if not good in Ledger.KINDS or not integer(consumed[good],0,1000000000):
 			return {}
+	refused="land"
 	var ec: Dictionary=cfg["economy"]
 	var stock:=Ledger.new(int(cfg["player"]["backpack_capacity"]),int(ec["storage_capacity"]),{})
 	stock.cache_capacity=int(ec["cache_capacity"])
@@ -1200,6 +1206,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		town.revealed[section]=true
 	# Phase B neighbors (optional): their ground is blocked before the layout is checked. Saves
 	# from before Phase B get the settlements of a fixed seed, with fresh stocks and no coins.
+	refused="villages"
 	var neighbor_data: Dictionary=cfg["content"]["neighbors"]
 	var neighbor_record: Variant=data.get("neighbors",null)
 	if neighbor_record==null:
@@ -1247,6 +1254,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	data["ambitions"]=ambitions_record
 	if breathe.is_valid():
 		await breathe.call()
+	refused="buildings"
 	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
 	if breathe.is_valid():
 		await breathe.call()
@@ -1257,6 +1265,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		await breathe.call()
 	# Phase D (optional): nests and guard groups. Older saves get nests placed on load (never on
 	# owned land) and one group on "guard".
+	refused="nests"
 	var nest_record: Variant=data.get("nests",null)
 	if nest_record!=null:
 		if not Nests.valid_data(nest_record,cfg["content"]["nests"],int(cfg["combat"]["walker_hp"]),cfg["content"]["combat"]["enemies"]):
@@ -1267,6 +1276,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 				return {}
 	if breathe.is_valid():
 		await breathe.call()
+	refused="fights"
 	var fight: Dictionary=cfg["content"]["combat"]
 	if not data.get("workers") is Array or not Gear.valid_data(data.get("items"),fight) or not Guards.valid_data(data.get("guards"),fight,data["items"]["items"]) or not Raids.valid_data(data.get("raids"),fight) or not Combat.valid_data(data.get("combat"),fight,data["workers"].size()):
 		return {}
@@ -1281,6 +1291,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 				return {}
 	if breathe.is_valid():
 		await breathe.call()
+	refused="homes"
 	var housing_data: Variant=data.get("housing",Housing.default_data(town))
 	if not Housing.valid_data(housing_data,town,cfg["content"]):
 		return {}
@@ -1288,6 +1299,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	town.tier = housing_data["tier"]
 	if breathe.is_valid():
 		await breathe.call()
+	refused="plans"
 	if not town.restore_kind_levels(data.get("kind_levels",{})) or not town.restore_fallen(data.get("fallen",{})):
 		return {}
 	if not data.get("plans") is Array or not town.restore_plans(data["plans"]) or not town.restore_raises(data.get("raises",[])):
@@ -1302,6 +1314,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	data["daynight"]=night_data
 	if breathe.is_valid():
 		await breathe.call()
+	refused="gear"
 	var gear:=Strategy.new(stock,cfg)
 	var gd: Dictionary=data["gear"]
 	if not gd.get("unlocked") is Dictionary or gd["unlocked"].size()!=gear.unlocked.size():
@@ -1343,6 +1356,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	gear.magazine=gd["magazine"]
 	gear.reserve=gd["reserve"]
 	gear.ammo_locker=gd["locker"]
+	refused="stores"
 	var ld: Dictionary=data["ledger"]
 	if source_schema<30 and ld.get("cache") is Dictionary:
 		# Refunds of retired buildings (v14, v15, v30) and v30 payouts that found no room in storage wait
@@ -1379,6 +1393,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	stock._cargo=ld["cargo"].duplicate()
 	stock._cache=ld["cache"].duplicate()
 	stock._deposited=ld["deposited"].duplicate()
+	refused="people"
 	var faction:=Economy.new(stock,cfg)
 	var fd: Dictionary=data["faction"]
 	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),100000) or not integer(fd.get("stage"),0,Valley.all_sections().size()-1) or fd["stage"]!=town.owned.size()-1:
@@ -1449,7 +1464,11 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		if not (elapsed is int or elapsed is float) or not is_finite(float(elapsed)) or float(elapsed)<0.0 or float(elapsed)>60.0:
 			return {}
 		if not town.gets_home(worker["position"]):
-			return {}
+			# One person who is shut in is no reason to refuse a whole game: they stand at the nearest open spot.
+			worker["position"]=town.open_point_near(worker["position"])
+			worker["route"]=[]
+			if not town.gets_home(worker["position"]):
+				return {}
 		# v4 stores the remaining route so continuation is exact; older saves recompute it.
 		var saved_route: Variant=worker.get("route",[])
 		if not saved_route is Array or saved_route.size()>512 or not saved_route.all(func(point):return position_ok(point)):
@@ -1501,26 +1520,32 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 			return {}
 	if breathe.is_valid():
 		await breathe.call()
+	refused="trade"
 	if data.has("village_orders") and not Orders.valid_data(data["village_orders"],neighbor_record,cfg["content"]):
 		return {}
 	if not Shelf.valid_data(data.get("shelf",{}),Orders.Ledger.KINDS):
 		return {}
 	if not Dealer.valid_data(data.get("deal",{}),Orders.Ledger.KINDS):
 		return {}
+	refused="trips"
 	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"]):
 		return {}
 	if not Masters.valid_data(data.get("masters",{}),cfg["content"],data["workers"].size()):
 		return {}
+	refused="steps"
 	if not Steps.valid_data(data.get("steps",{}),cfg["content"]):
 		return {}
 	if not Warden.valid_data(data.get("warden",{})):
 		return {}
 	if not Cities.valid_data(data.get("cities",{}),cfg["content"]):
 		return {}
+	refused="squads"
 	if not Squads.valid_data(data.get("squads",{}),data["guards"]["units"].map(func(g): return g["id"]),[town.land.pass_at()]+(data["nests"]["nests"].map(func(n): return n["section"]) if data.get("nests") is Dictionary and data["nests"].get("nests") is Array else [])):
 		return {}
+	refused="roads"
 	if not Roads.valid_data(data.get("roads",{}),neighbor_record["places"],cfg["content"]["combat"]["enemies"]):
 		return {}
+	refused="hero"
 	stock.restore_moving(moving)
 	var player: Dictionary=data["player"]
 	var looks: Variant=player.get("facing",Vector3.FORWARD) # older saves have none
@@ -1547,6 +1572,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if breathe.is_valid():
 		await breathe.call()
 	# Construction sites: dynamic state, plus the ledger reservations that promise their materials.
+	refused="building sites"
 	var site_map:={}
 	var site_index:=0
 	var reserved: Variant=ld.get("site_reserved")
@@ -1581,6 +1607,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	else:
 		# Older saves had no sites; nothing is reserved.
 		stock.restore_site_reservations({})
+	refused="jobs"
 	var jobs_data: Variant=data.get("jobs",{})
 	if not jobs_data is Dictionary:
 		return {}
@@ -1618,11 +1645,13 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	data["jobs"]=jobs_data
 	if breathe.is_valid():
 		await breathe.call()
+	refused="paths"
 	var paths_data: Variant=data.get("paths",{"walks":{},"paved":[]})
 	if not Paths.valid_data(paths_data,town):
 		return {}
 	data["paths"]=paths_data
 	# Fields arrived with WO-06: older saves start with full fields.
+	refused="trees"
 	var fields_data: Variant=data.get("fields",{})
 	var fields_check:=Fields.new()
 	fields_check.cfg=cfg["gather"]["nodes"]
@@ -1632,6 +1661,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	var zero_table:={}
 	for good in Ledger.KINDS:
 		zero_table[good]=0
+	refused="facts"
 	var facts_data: Variant=data.get("facts",{"gathered":{"wood":0,"scrap":0,"food":0},"days":[],"base_made":zero_table.duplicate(),"base_used":zero_table.duplicate()})
 	if not Facts.valid_data(facts_data):
 		return {}
@@ -1639,6 +1669,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if breathe.is_valid():
 		await breathe.call()
 	# Stations follow the built workshops; v6 saves carry their buffers and fact counters.
+	refused="machines"
 	var station_map:={}
 	var saved_stations: Variant=data.get("stations",{}) if source_schema>=6 else {}
 	if not saved_stations is Dictionary:
@@ -1663,14 +1694,17 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 					station_map[line_id]=Station.for_building(cfg,town,b,str(made),true)
 	if source_schema>=6:
 		var saved: Variant=data.get("stations")
-		if not saved is Dictionary or saved.size()!=station_map.size():
+		if not saved is Dictionary:
 			return {}
 		for id in station_map:
+			if not saved.has(id): # a machine that stands without a record begins afresh
+				continue
 			# Machines work faster than they once did: work begun before is at most just finished.
 			if saved.get(id) is Dictionary and saved[id].get("progress") is float and is_finite(saved[id]["progress"]):
 				saved[id]["progress"]=minf(saved[id]["progress"],station_map[id].work_seconds)
 			if not saved.get(id) is Dictionary or not station_map[id].restore(saved[id]):
 				return {}
+	refused=""
 	data["schema"]=VERSION
 	return {"inventory":stock,"settlement":town,"stations":station_map,"sites":site_map,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"skills_new":before_skills,"data":data}
 

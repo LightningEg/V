@@ -329,6 +329,9 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 						if s != settlement.NO_SQUARE:
 							settlement.give_job(s, job)
 					var brought: String = settlement.land.bring(sim, cell)
+					if brought != "": # it stands at once, so it also works at once (found by the owner's "Save failed")
+						sim.sync_stations()
+						sim.housing.refresh()
 					_event(result, "land_job", {"cell": cell, "job": job, "building": brought})
 				if not moves.is_empty():
 					_event(result, "walls_moved", {"cell": cell, "moves": moves})
@@ -499,6 +502,13 @@ static func _cache(sim, c: Dictionary, result: Dictionary) -> void:
 
 static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 	match str(c.get("action", "")):
+		"gather":
+			result["ok"] = str(c.get("id", "")) in sim.hero_work.GATHERS
+			if result["ok"]:
+				if bool(c.get("on", true)):
+					sim.hero_work.leaves.erase(str(c["id"]))
+				else:
+					sim.hero_work.leaves[str(c["id"])] = true
 		"fetch":
 			var done: Dictionary = HeroWork.fetch_for_stations(sim)
 			result["ok"] = done["ok"]

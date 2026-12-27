@@ -13,6 +13,7 @@ const ProductionMap = preload("res://scripts/core/production_map.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const QuickStrip=preload("res://scripts/ui/quick_strip.gd")
 const GoodsStrip=preload("res://scripts/ui/goods_strip.gd")
+const GatherBar=preload("res://scripts/ui/gather_bar.gd")
 const AttackPage=preload("res://scripts/ui/attack_page.gd")
 const WonMoment=preload("res://scripts/ui/won_moment.gd")
 ## Stage 3 (M5-06): the dawn card, and its on/off switch in Settings.
@@ -44,6 +45,7 @@ var clock_chip: Button
 var needs_chip: Button
 ## In the hand's reach above the bottom bar: weapons, wear, backpack and storage.
 var strip: QuickStrip
+var gather_bar: GatherBar
 ## What the town and the backpack have, under the chips: also there while a sheet is open.
 var goods: GoodsStrip
 ## A big wave is beaten: picture and coins, under everything that can be tapped.
@@ -227,6 +229,12 @@ func _ready() -> void:
 			close_menu()
 		else:
 			open_inventory(source))
+	gather_bar = GatherBar.new()
+	add_child(gather_bar)
+	gather_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	gather_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	gather_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	strip.gather_requested.connect(func(): gather_bar.visible = not gather_bar.visible)
 	goods = GoodsStrip.new()
 	goods.name = "GoodsStrip"
 	add_child(goods)
@@ -1044,6 +1052,10 @@ func position_tabs() -> void:
 	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
 	strip.offset_bottom = -m.w - tabs.get_combined_minimum_size().y - STRIP_GAP
 	strip.offset_top = strip.offset_bottom - strip.get_combined_minimum_size().y
+	gather_bar.offset_right = -m.z
+	gather_bar.offset_bottom = strip.offset_top - 6.0
+	gather_bar.offset_top = gather_bar.offset_bottom - gather_bar.get_combined_minimum_size().y
+	gather_bar.offset_left = gather_bar.offset_right - gather_bar.get_combined_minimum_size().x
 	goods.offset_bottom = goods.offset_top + goods.get_combined_minimum_size().y
 	right_stack.offset_top = goods.offset_top + (goods.get_combined_minimum_size().y + GOODS_GAP if goods.visible else 0.0)
 	map_back.offset_bottom = -m.w - navigation_height() - 10.0

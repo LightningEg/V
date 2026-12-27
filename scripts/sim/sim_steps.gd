@@ -34,7 +34,7 @@ func _done(rule: Dictionary) -> bool:
 		"weapon":
 			return sim.warden.beaten or sim.gear.items.values().any(func(item): return breaks(str(item["kind"])))
 		"big":
-			return sim.warden.beaten or sim.skills.cleared_nests() >= int(rule["nests"]) or sim.stations.values().any(func(s): return int(s.level) >= int(rule["machine"])) or sim.neighbors.order.any(func(id): return sim.neighbors.friend_level(id) >= int(rule["friend"]))
+			return sim.warden.beaten or sim.skills.cleared_nests() >= int(rule["nests"]) or sim.stations.values().any(func(s): return s.level_now >= int(rule["machine"])) or sim.neighbors.order.any(func(id): return sim.neighbors.friend_level(id) >= int(rule["friend"]))
 		"team":
 			return sim.warden.beaten or sim.guards.own().size() >= int(rule["guards"])
 	return sim.warden.is_open()
