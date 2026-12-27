@@ -1302,3 +1302,7 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Merged:** #49 (the Warden no longer drops a fight) and #50 (lag with 35 people). Where #50 and `main` had sped up the same thing, `main`'s way stayed (`housing.lists`, `has_any`); what #50 kept of its own: home use, plan room, the land's factor, lighter figures sooner.
 - **Closed:** #2, the first import of Batch 0: no shared history with `main`, which holds newer versions. Its branch stays.
 - **Evidence (headless desktop):** the 88 quick-gate suites on the merged state; none fails in a new way against the state before. `warden_tests` 33/33, `speed_tests` has its five new checks. The gate stays red for the older failures. Not tried on a phone; the times in #50 were not measured again.
+
+## 2026-12-27 — Proposal: every run its own (nothing built)
+- **Asked (owner):** think about abundance, one place for how much is kept, the second map, the wagon, two sets of machines, tangled chains and how each run can be fun.
+- **Written:** [19_EVERY_RUN_ITS_OWN.md](19_EVERY_RUN_ITS_OWN.md), with what was measured. No code, data or tests changed. The measurements are single runs in made-up towns on a desktop without drawing.
