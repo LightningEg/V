@@ -349,6 +349,11 @@ func _apply() -> void:
 	_now = {}
 	for id in _owned:
 		_now[id] = range(maxi(1, _defs[id].get("gains", []).size())).map(func(i): return _gives(_defs[id], level(id), i))
+	# The gifts of the steps to the Warden (sim_steps.gd) come on top; they never count as a learned skill.
+	var gifts: Dictionary = sim.steps.gives()
+	for id in gifts:
+		var had: Array = _now.get(id, gifts[id].map(func(_n): return 0.0))
+		_now[id] = range(had.size()).map(func(i): return float(had[i]) + float(gifts[id][i]))
 	sim.strategy.set_skills(int(power("g_bag")), power("g_feet"), power("g_feet", 1), maxi(1, int(power("g_hero"))), power("g_hero", 1), has("g_axe"))
 	sim.settlement.set_skills(1.0 + power("w_store") + power("w_more"), 1.0 - power("w_land"))
 	sim.housing.apply_hq_storage()
@@ -358,6 +363,10 @@ func _apply() -> void:
 	for worker in sim.workers:
 		sim.housing.apply_traits(worker)
 	sim.job_board.drop_list()
+
+func gifts_changed() -> void:
+	_apply()
+	sim.sync_lines()
 
 ## One machine as the skills make it. Also called for every newly built one.
 func fit(station) -> void:

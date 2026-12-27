@@ -43,6 +43,8 @@ var owned := {Vector2i(1,1):true}
 var revealed: Dictionary={}
 ## Phase D: sections holding an uncleared infected nest (section -> nest name); set by sim_nests.
 var nest_sections: Dictionary={}
+## Where people of their own live: never comes along with a claim.
+var village_sections: Dictionary={}
 var buildings: Array[Dictionary]=[]
 ## Construction sites (layout only: kind, anchor, cells, rect, access, id). Progress lives in sim sites.
 var sites: Array[Dictionary]=[]
@@ -460,7 +462,7 @@ func site_price(item: Dictionary) -> Dictionary:
 	return _shared(base_cost(item["kind"],level),item["kind"],item["anchor"],level)
 
 func _shared(full: Dictionary,kind: String,anchor: Vector2i,level: int) -> Dictionary:
-	var share:=0.5 if level==1 and fallen.get(anchor,"")==kind else land.building_share(section_of(anchor))
+	var share:=0.5 if level==1 and fallen.get(anchor,"")==kind else land.building_share(section_of(anchor),str(spec(kind).get("role","")))
 	if share==1.0:
 		return full
 	var less:={}
@@ -561,7 +563,33 @@ func claim_cost_for(owned_count: int) -> Dictionary:
 
 ## What this piece of land costs. Home and the ring round it cost the same; in the rim it is more of that and goods
 ## of the deeper chains on top (expansion.rim: one row for the rim, one for the far side of it).
+## With a second square it is a quarter more.
 func claim_cost(section: Vector2i) -> Dictionary:
+	var result:=_claim_cost(section)
+	if with_it(section)!=NO_SQUARE:
+		for k in result:
+			result[k]=ceili(float(result[k])*float(land.data["with_it"]["price"]))
+	return result
+
+const NO_SQUARE:=Vector2i(999,999)
+## MORE SPACE PER LAND (owner, 2026-12-27: "give me more space per land"): one claim takes a second square beside it, as
+## long as one is explored and free: no nest, no village, not deeper in the danger. The same kind of land first.
+func with_it(section: Vector2i) -> Vector2i:
+	if not land.has_jobs() or section==land.HQ:
+		return NO_SQUARE
+	var best:=NO_SQUARE
+	var best_worth:=-1
+	for d in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
+		var s: Vector2i=section+d
+		if not Valley.valid_section(s) or s==land.HQ or s==land.pass_at() or owned.has(s) or not is_revealed(s) or nest_sections.has(s) or village_sections.has(s) or Valley.depth(s)>Valley.depth(section):
+			continue
+		var worth:=2 if land.type_of(s)==land.type_of(section) else 1
+		if worth>best_worth:
+			best=s
+			best_worth=worth
+	return best
+
+func _claim_cost(section: Vector2i) -> Dictionary:
 	var result:=cost("claim")
 	if not Valley.is_rim(section):
 		return result
@@ -613,6 +641,24 @@ func claim(section: Vector2i,_assigned: bool) -> bool:
 	revision+=1
 	last_result=region_info(section)[0]+" claimed · "+region_info(section)[1]
 	return true
+
+## The job of a land you own. Stores that hold more than they could without it keep it until there is room.
+func give_job(section: Vector2i,job: String) -> Dictionary:
+	if not land.has_jobs() or not land.data["jobs"].has(job) or not owned.has(section) or section==land.HQ:
+		return {"ok":false,"reason":"Pick a land of yours first."}
+	var before: String=land.job_of(section)
+	if before==job:
+		return {"ok":true,"reason":""}
+	land.jobs[section]=job
+	for b in buildings:
+		if section_of(b["anchor"])==section and b["kind"] in STORE_KINDS and holder_capacity_of(b)<ledger.holder_total(holder_id(b["kind"],b["anchor"])):
+			land.jobs[section]=before
+			return {"ok":false,"reason":"Its stores are too full for that"}
+	for b in buildings:
+		if section_of(b["anchor"])==section:
+			_register_holder(b)
+	revision+=1
+	return {"ok":true,"reason":"%s: %s" % [land.data["jobs"][job]["name"],land.data["jobs"][job]["text"]]}
 
 ## The maps of the last town a save was checked with. Saving the same town again (every few seconds) needs no new
 ## ones: such a town is only asked whether people can reach a place, never which way they go, and is thrown away.
@@ -1764,12 +1810,12 @@ func holder_capacity_of(building: Dictionary) -> int:
 	var level:=int(building.get("level",1))
 	var capacity:=int(level_spec(building["kind"],level).get("capacity",0))
 	if building["kind"] in STORE_KINDS:
-		capacity+=land.extra_store(section_of(building["anchor"]))
+		capacity=roundi(float(capacity)*land.store_share(section_of(building["anchor"])))+land.extra_store(section_of(building["anchor"]))
 	return floori(float(capacity)*store_factor+0.0001)
 
 ## The Town skills: stores that stand hold more at once.
 func set_skills(store: float,claim: float) -> void:
-	land_share=claim
+	land_share=maxf(0.3,claim)
 	if is_equal_approx(store,store_factor):
 		return
 	store_factor=store

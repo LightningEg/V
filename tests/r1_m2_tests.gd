@@ -215,11 +215,20 @@ func _facts_sheet() -> void:
 			first_good = b
 		if src.has("job") and first_job == null:
 			first_job = b
+	var point: Vector3 = first_good.get_meta("source")["point"]
 	first_good.pressed.emit()
-	first_job.pressed.emit()
-	check(focused.size() == 1 and focused[0] == first_good.get_meta("source")["point"] and opened == ["faction"], "tapping a good row looks at its source; tapping a job row opens People")
+	panel.refresh(world, true)
+	var show = panel.numbers_box.find_child("Show", true, false)
+	if show != null:
+		show.pressed.emit()
+	for b in panel.numbers_box.find_children("*", "Button", true, false):
+		if b.has_meta("source") and b.get_meta("source").has("job"):
+			b.pressed.emit()
+			break
+	check(focused.size() == 1 and focused[0] == point and opened == ["faction"], "a good row opens who makes and uses it, Show looks at its source; tapping a job row opens People")
+	panel.open_good = ""
 	var tall := true
-	for b in buttons:
+	for b in panel.numbers_box.find_children("*", "Button", true, false):
 		tall = tall and b.custom_minimum_size.y >= 48.0
 	check(tall, "Numbers rows are at least 48 px tall")
 	# Storage: used/limit, the top 3, the limits and the FULL fact.
@@ -236,7 +245,7 @@ func _facts_sheet() -> void:
 	# The sheet's Needs | Goods | Storage switch and the shortcut to Storage (the job row above opened People).
 	world.set_management(true, "facts")
 	world._update_hud()
-	check(world.management_sheet.segments.visible and world.management_sheet.segments.get_child_count() == 3 and panel.needs_box.visible and not panel.storage_box.visible, "the Town sheet shows a Needs | Goods | Storage switch")
+	check(world.management_sheet.segments.visible and world.management_sheet.segments.get_child_count() == 4 and panel.needs_box.visible and not panel.storage_box.visible, "the Town sheet shows a Needs | In / Out | Storage | Plan switch")
 	world.management_sheet.segments.get_child(2).pressed.emit()
 	await process_frame
 	check(panel.mode == 2 and panel.storage_box.visible and not panel.numbers_box.visible, "choosing Storage on the switch shows the Storage view")

@@ -189,21 +189,20 @@ func _hides() -> void:
 	var arm: Dictionary = sim.gear.weapon_of(id)
 	arm["kind"] = "sniper" # with or without ammo
 	arm["item"] = id
-	check(sim.hides.through(h["kind"], arm) == 1.0 and sim.hides.words(h["kind"]) == "", "before its minute there is none")
-	sim.clock.ticks = int((float(h["from"]) + 0.5) * 60.0 / sim.fixed_step)
+	check(sim.hides.through(h["kind"], arm) == 1.0 and sim.hides.words(h["kind"]) == "", "before its danger level there is none")
+	sim.raids.danger = float(h["from"]) - 1.0
 	check(is_equal_approx(sim.hides.through(h["kind"], arm), float(rule["below"])), "a plain one of the right weapon does less")
 	sim.gear.items[id]["mark"] = 2
 	check(sim.hides.through(h["kind"], arm) == 1.0, "the one of level 2 all of it")
-	check(is_equal_approx(sim.hides.through(h["kind"], {"kind": "machete", "item": 0}), float(rule["wrong"])) and is_equal_approx(sim.hides.through(h["kind"], {}), float(rule["others"])), "the wrong one a third, a tower more than half")
-	check(sim.hides.words(h["kind"]) == "Thick hide: Long rifle II works best", "and it says so (%s)" % sim.hides.words(h["kind"]))
+	check(is_equal_approx(sim.hides.through(h["kind"], {"kind": "machete", "item": 0}), float(rule["wrong"])) and is_equal_approx(sim.hides.through(h["kind"], {}), float(rule["others"])), "the wrong one a third, a tower not quite half")
+	check(sim.hides.words(h["kind"]) == "Thick hide: Long rifle II does all its harm, other weapons 35%, towers 45%", "and it says so (%s)" % sim.hides.words(h["kind"]))
 	sim.hides.step()
 	check(sim.drain_events().filter(func(e): return e["type"] == "hide_grown").is_empty(), "after a load old hides are no news")
-	sim.clock.ticks = 0
+	sim.raids.danger = 0.0
 	sim.hides.forget()
 	sim.step()
 	check(sim.hides.looked(), "it looks at once, so nothing that grows right after a load is missed")
-	sim.clock.ticks = 0
-	sim.clock.ticks = int((float(sim.hides.all()[0]["from"]) + 0.5) * 60.0 / sim.fixed_step)
+	sim.raids.danger = float(sim.hides.all()[0]["from"]) - 1.0
 	sim.hides.step()
 	check(sim.drain_events().filter(func(e): return e["type"] == "hide_grown").size() == 1, "a new one is told once")
 	var foe = sim.nests.nests[0]["enemies"][0]
@@ -211,7 +210,7 @@ func _hides() -> void:
 	sim.gear.items[id] = {"kind": "sniper", "wear": 0, "mark": 2} # made up, so the step above threw it away
 	foe.max_hp = 1000
 	foe.hp = 1000
-	sim.clock.ticks = int((float(h["from"]) + 0.5) * 60.0 / sim.fixed_step)
+	sim.raids.danger = float(h["from"]) - 1.0
 	sim.combat.hit_enemy(foe, 100, foe.position - foe.facing * 2.0, 1.0, true, {}, {"kind": "machete", "item": 0})
 	var wrong: int = 1000 - foe.hp
 	foe.hp = 1000
@@ -268,7 +267,7 @@ func _saved() -> void:
 		bound[0].grow_hide("nobody")
 		var before: bool = bound[0].thick
 		var kind: String = bound[0].unit.kind
-		world.sim.emit_event({"type": "hide_grown", "kind": kind, "name": "Brute", "weapon": "Shotgun"})
+		world.sim.emit_event({"type": "hide_grown", "kind": kind, "name": "Brute", "text": "Brutes grow a thick hide"})
 		world._apply_sim_events()
 		check(not before and bound[0].thick, "the news reaches the ones already standing there: they grow their rock too")
 	var nest: Dictionary = world.sim.nests.nests[0]

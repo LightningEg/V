@@ -42,6 +42,7 @@ const Skills=preload("res://scripts/sim/sim_skills.gd")
 const Trips=preload("res://scripts/sim/sim_trips.gd")
 const Squads=preload("res://scripts/sim/sim_squads.gd")
 const Masters=preload("res://scripts/sim/sim_masters.gd")
+const Steps=preload("res://scripts/sim/sim_steps.gd")
 const Warden=preload("res://scripts/sim/sim_warden.gd")
 const Cities=preload("res://scripts/sim/sim_cities.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
@@ -155,6 +156,9 @@ static func _town(sim,people: Array) -> Dictionary:
 	var masters: Dictionary=sim.masters.snapshot()
 	if not masters.is_empty():
 		data["masters"]=masters
+	var steps: Dictionary=sim.steps.snapshot()
+	if not steps.is_empty():
+		data["steps"]=steps
 	var warden: Dictionary=sim.warden.snapshot()
 	if not warden.is_empty():
 		data["warden"]=warden
@@ -1485,6 +1489,8 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"]):
 		return {}
 	if not Masters.valid_data(data.get("masters",{}),cfg["content"],data["workers"].size()):
+		return {}
+	if not Steps.valid_data(data.get("steps",{}),cfg["content"]):
 		return {}
 	if not Warden.valid_data(data.get("warden",{})):
 		return {}

@@ -9,7 +9,7 @@ const MAX_ALONE := 20.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land", "squads", "masters", "warden", "cities"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land", "squads", "masters", "warden", "cities", "steps"]
 ## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
 const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "defence"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
@@ -235,6 +235,9 @@ static func validate(content: Dictionary) -> String:
 	var squads_problem: String = load("res://scripts/sim/sim_squads.gd").problem_in(content)
 	if squads_problem != "":
 		return squads_problem
+	var steps_problem: String = load("res://scripts/sim/sim_steps.gd").problem_in(content)
+	if steps_problem != "":
+		return steps_problem
 	var masters_problem: String = load("res://scripts/sim/sim_masters.gd").problem_in(content)
 	if masters_problem != "":
 		return masters_problem
@@ -287,6 +290,16 @@ static func _validate_trade(data: Dictionary, goods: Dictionary, buildings: Dict
 		var rule: Variant = eager["goods"][good]
 		if not goods.has(good) or not goods[good]["ledger"] or not rule is Dictionary or not _pos_int(rule.get("target")) or not _pos_int(rule.get("per_day")):
 			return "trade.eager.goods.%s: target and per_day" % str(good)
+	var swaps: Variant = data.get("swaps")
+	if not swaps is Dictionary or not _num(swaps.get("chance")) or float(swaps["chance"]) < 0.0 or float(swaps["chance"]) > 1.0 or not _num(swaps.get("price")) or float(swaps["price"]) <= 0.0 or float(swaps["price"]) > 1.0:
+		return "trade: swaps needs chance and price 0-1"
+	for side in ["takes", "gives"]:
+		if not swaps.get(side) is Dictionary or swaps[side].size() < 4:
+			return "trade.swaps.%s: four goods and more" % side
+		for good in swaps[side]:
+			var rule: Variant = swaps[side][good]
+			if not goods.has(good) or not goods[good]["ledger"] or not rule is Dictionary or not _pos_int(rule.get("target")) or not _pos_int(rule.get("per_day")) or (side == "gives" and not _pos_int(rule.get("often"))):
+				return "trade.swaps.%s.%s: target, per_day (and often)" % [side, good]
 	var tired: Variant = data.get("tired")
 	if not tired is Dictionary or not _num(tired.get("half_days")) or float(tired["half_days"]) <= 0.0 or not _num(tired.get("at")) or float(tired["at"]) <= 0.0 or not _num(tired.get("low")) or float(tired["low"]) <= 0.0 or float(tired["low"]) > 1.0:
 		return "trade: tired needs half_days and at above 0 and low in (0, 1]"

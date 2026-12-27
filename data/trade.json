@@ -76,6 +76,9 @@
       "components": {"target": 8, "per_day": 3}
     }
   },
+  "swaps": {"chance": 0.35, "price": 0.65,
+    "takes": {"planks": {"target": 120, "per_day": 60}, "wood": {"target": 160, "per_day": 80}, "scrap": {"target": 160, "per_day": 80}, "food": {"target": 140, "per_day": 70}, "fuel": {"target": 80, "per_day": 40}, "bricks": {"target": 70, "per_day": 35}, "bread": {"target": 80, "per_day": 40}, "cloth": {"target": 60, "per_day": 30}},
+    "gives": {"metal": {"target": 60, "per_day": 30, "often": 4}, "planks": {"target": 80, "per_day": 40, "often": 1}, "bricks": {"target": 60, "per_day": 30, "often": 1}, "cloth": {"target": 40, "per_day": 20, "often": 1}, "tools": {"target": 14, "per_day": 6, "often": 2}, "medicine": {"target": 24, "per_day": 10, "often": 1}}},
   "claims": {
     "valley_coins": 30,
     "valley_step": 20,

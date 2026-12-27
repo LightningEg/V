@@ -32,6 +32,7 @@ const Skills = preload("res://scripts/sim/sim_skills.gd")
 const Trips = preload("res://scripts/sim/sim_trips.gd")
 const Squads = preload("res://scripts/sim/sim_squads.gd")
 const Masters = preload("res://scripts/sim/sim_masters.gd")
+const Steps = preload("res://scripts/sim/sim_steps.gd")
 const Warden = preload("res://scripts/sim/sim_warden.gd")
 const Hides = preload("res://scripts/sim/sim_hides.gd")
 const Blasts = preload("res://scripts/sim/sim_blasts.gd")
@@ -125,6 +126,7 @@ var skills := Skills.new()
 var trips := Trips.new()
 var squads := Squads.new()
 var masters := Masters.new()
+var steps := Steps.new()
 ## The boss at the way out of the valley.
 var warden := Warden.new()
 var hides := Hides.new()
@@ -188,6 +190,7 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	shelf.configure(self)
 	roads.configure(self)
 	masters.configure(self)
+	steps.configure(self)
 	warden.configure(self)
 	hides.configure(self)
 	blasts.configure(self)
@@ -425,6 +428,7 @@ func in_safe_zone() -> bool:
 func emit_event(event: Dictionary) -> void:
 	ambitions.on_event(event)
 	dealer.on_event(event)
+	flow.on_event(event)
 	if events.size() < 256:
 		events.append(event)
 
@@ -1301,6 +1305,8 @@ func _fight_and_plans() -> void:
 	trips.step(fixed_step)
 	squads.step(fixed_step)
 	masters.step()
+	if clock.ticks % 10 == 5:
+		steps.step()
 	if clock.ticks % 20 == 0 or not hides.looked():
 		hides.step()
 	cities.step(fixed_step)
@@ -1384,7 +1390,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "combat": combat.snapshot(), "guards": guards.snapshot(), "items": gear.snapshot(), "raids": raids.snapshot(), "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "raises": settlement.raises_snapshot(), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "safe": job_board.safe, "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "shelf": shelf.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "steps": steps.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "safe": job_board.safe, "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "shelf": shelf.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
 	if cities.founded():
 		state["cities"] = cities.snapshot()
 	if land.number > 0:

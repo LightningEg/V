@@ -156,7 +156,12 @@ func _lands() -> void:
 	var ridge = all.filter(func(s): return land.region(s).get("trait") == "ridge")
 	check(ridge.is_empty() or is_equal_approx(land.reach_factor(ridge[0] * 8), 1.25), "a ridge: towers shoot further")
 	var old = all.filter(func(s): return land.region(s).get("trait") == "old_trees")
-	check(not old.is_empty() and land.units_factor(old[0]) == 2, "old trees hold twice the wood")
+	for number in range(1, 30): # not every run has some
+		if old.is_empty():
+			land.make(number)
+			old = all.filter(func(s): return land.region(s).get("trait") == "old_trees")
+	check(not old.is_empty() and land.units_factor(old[0]) == 2 * land.rich(old[0]), "old trees hold twice the wood")
+	land.make(5)
 	check(float(sim.config["workers"]["work_seconds"]) >= 6.0 * 0.65 * 2.0, "people take at least six times as long as the hero")
 
 func _guards_split() -> void:

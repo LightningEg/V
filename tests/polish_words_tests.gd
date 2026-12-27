@@ -210,12 +210,7 @@ func _full() -> void:
 	world.place_hero(Vector3(0, 0.8, 4))
 	world._refresh_gather_view()
 	world._update_hud()
-	check(world.mobile.return_button.visible and world.mobile.return_button.text.contains("Depot"), "with no room anywhere there is a button for a Depot")
-	if world.mobile.return_button.visible:
-		world.mobile.return_button.pressed.emit()
-	check(world.build_mode.active and world.build_mode.kind == "depot", "it opens placing one")
-	if world.build_mode.active:
-		world.cancel_build_mode()
+	check(not world.mobile.return_button.text.contains("Depot") or not world.mobile.return_button.visible, "with no room anywhere nobody says what to build (owner, 2026-12-27: no hints)")
 
 func _no_room() -> void:
 	var sim = world.sim
@@ -237,6 +232,7 @@ func _no_room() -> void:
 	check(world.world_map.map_open(world) and str(world.selection.get("type", "")) == "section", "Claim land opens the Map with a land picked, paused too")
 	var s: Vector2i = world.selection.get("id", Vector2i(-9, -9))
 	check(town.adjacent(s) and not town.nest_sections.has(s), "one that can be claimed (%s)" % s)
+	price = town.claim_cost(s) # with the square beside it, when one comes along
 	for good in price:
 		sim.inventory._take(good, 1000)
 		sim.inventory.receive_worker(good, int(price[good]) + int(sim.inventory.reserves.get(good, 0)))
@@ -371,17 +367,7 @@ func _hire() -> void:
 	sim.raids.units.clear()
 	tell({"type": "band_beaten", "coins": 2, "position": Vector3.ZERO})
 	world.news.tick(0.1)
-	check(world.hud.toast.action_button.text == "Hire" and shown().contains("Guards"), "the first group beaten alone: a line with a Hire button (%s)" % shown())
-	world.hud.toast.action_button.pressed.emit()
-	check(world.management_open and world.hud.management_tab == "gear", "it opens the Guards page")
-	world.set_management(false)
-	world.hud.toast.clear()
-	check(world.save_checkpoint(world.save_path) and world.load_checkpoint(world.save_path), "the game saves and loads")
-	if world.paused_game:
-		world.toggle_pause()
-	tell({"type": "band_beaten", "coins": 2, "position": Vector3.ZERO})
-	world.news.tick(0.1)
-	check(world.hud.toast.action_button.text != "Hire" or not world.hud.toast.action_button.visible, "once in a run, after a load too")
+	check(all_toasts().filter(func(l): return str(l).contains("Guards")).is_empty(), "nobody says who should fight instead (owner, 2026-12-27: no hints)")
 
 func _cards() -> void:
 	var sim = world.sim

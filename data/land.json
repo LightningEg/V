@@ -38,7 +38,14 @@
  "places_outer": [2, 6],
  "seen_at": 12.0,
  "found_at": 2.6,
- "traits": {
+ "with_it": {"price": 1.25, "danger": 0.5},
+  "jobs": {
+    "work": {"icon": "cog", "name": "Work", "short": "machines +30%", "text": "Machines 30% faster, trees and piles return sooner", "faster": 1.3, "regrow": 1.5, "brings": {"forest": ["lumber_yard"], "scrap": ["scrap_yard"], "farm": ["farm", "well"], "open": ["workshop", "well"]}},
+    "homes": {"icon": "house", "name": "Homes", "short": "1 bed more", "text": "Houses cost 25% less and have 1 more bed", "price": 0.75, "beds": 1, "brings": {"any": ["house", "shelter"]}},
+    "stores": {"icon": "package", "name": "Stores", "short": "room +50%", "text": "Stores hold half as much again", "store": 0.5, "brings": {"any": ["warehouse", "depot"]}},
+    "guard": {"icon": "tower", "name": "Guard", "short": "reach +20%", "text": "Towers cost 25% less and reach 20% further", "price": 0.75, "reach": 1.2, "brings": {"any": ["guard_tower"]}}
+  },
+  "traits": {
     "old_trees": {"icon": "axe", "types": ["forest"], "text": "Each tree holds twice the wood", "units": 2},
     "young": {"icon": "sprout", "types": ["forest"], "text": "Trees grow back twice as fast", "regrow": 2},
     "heaps": {"icon": "wrench", "types": ["scrap"], "text": "Each pile holds twice the scrap", "units": 2},

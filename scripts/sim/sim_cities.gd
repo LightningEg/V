@@ -224,6 +224,8 @@ func cross_problem() -> String:
 static func carry(from: Dictionary, to: Dictionary) -> void:
 	to["sim"] = from["sim"].duplicate(true)
 	to["skills"] = from["skills"].duplicate(true)
+	if from.has("steps"): # their gifts go with the hero too
+		to["steps"] = from["steps"].duplicate(true)
 	to["sound"] = from["sound"]
 	if from.has("ui"):
 		to["ui"] = from["ui"].duplicate(true)

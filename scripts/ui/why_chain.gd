@@ -352,7 +352,5 @@ static func decorate(world, selection: Dictionary, model: Dictionary, open: bool
 				model["lines"][i] = model["lines"][i]["text"]
 		return
 	if open:
-		model["lines"].append("Why: " + chain_text(chain))
-		if not chain["levers"].is_empty():
-			model["lines"].append("You could: " + " · ".join(PackedStringArray(chain["levers"])))
+		model["lines"].append("Why: " + chain_text(chain)) # the cause, not what to do (owner, 2026-12-27)
 	model["buttons"].insert(0, {"id": "why", "caption": "Hide why" if open else "Why?", "primary": false, "more": not open})

@@ -555,6 +555,9 @@ func _build_card() -> void:
 	Kit.label(words, p["text"], 16, Kit.TEXT, true).name = "PerkText"
 	if not p["gains"].is_empty():
 		_gains(p, color)
+	var opens: Array = _view["perks"].filter(func(q): return p["id"] in q["needs"] and not q["learned"]).map(func(q): return str(q["name"]))
+	if not owned and not opens.is_empty():
+		Kit.label(card, "Leads to: " + ", ".join(PackedStringArray(opens)), 15, Kit.QUIET, true).name = "LeadsTo"
 	if not p["recipes"].is_empty():
 		var line := Kit.flow(card, 18)
 		line.name = "Recipes"

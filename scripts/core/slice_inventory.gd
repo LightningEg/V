@@ -551,6 +551,11 @@ func receive_worker(kind: String, amount: int, holder_id: String = "") -> int:
 		return 0
 	return _put(kind, amount, holder_id)
 
+## Units that left and came by `transact` since the game was opened (land, skills, gear, refunds): only for the figures of
+## the In / Out page, so they are not saved.
+var spent := {}
+var given := {}
+
 func transact(costs: Dictionary, rewards: Dictionary) -> bool:
 	# Validate the complete net result before mutating. A spend cannot exceed the
 	# protected reserve (or goods promised to construction sites), and rewards must fit.
@@ -582,6 +587,10 @@ func transact(costs: Dictionary, rewards: Dictionary) -> bool:
 			for id in backup:
 				_replace_holder_stock(id, backup[id])
 			return false
+	for kind in costs:
+		spent[kind] = int(spent.get(kind, 0)) + int(costs[kind])
+	for kind in rewards:
+		given[kind] = int(given.get(kind, 0)) + int(rewards[kind])
 	return true
 
 func accept_cargo(reward: Dictionary) -> bool:

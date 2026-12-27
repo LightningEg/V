@@ -437,11 +437,11 @@ func _guards_hint() -> void:
 		if struck < 0 and sim.raids.units.is_empty():
 			struck = i
 			check(sim.combat.fighting(), "fixture: he still counts as fighting when the last one falls")
-		if said < 0 and world.hud.toast.active.get("caption", "") == "Hire":
+		if said < 0 and str(world.hud.toast.active.get("text", "")).contains("Guards can"):
 			said = i
-		if struck >= 0 and world.hud.toast.active.get("caption", "") != "Hire":
+		if struck >= 0:
 			world.hud.toast.clear() # what was said has been read
-	check(struck >= 0 and said > struck and said - struck < 150, "the first group beaten by hand: the toast offers a Guard in the first calm moment (%d, %d)" % [struck, said])
+	check(struck >= 0 and said < 0, "the first group beaten by hand: nobody says what to do next (owner, 2026-12-27: no hints) (%d, %d)" % [struck, said])
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame

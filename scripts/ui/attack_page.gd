@@ -5,8 +5,11 @@ extends VBoxContainer
 ## Everything here is made once and only its numbers change: the page may stay open during a fight.
 signal asked(action: String)
 signal closed
+## The page that says what sets attacks off (Town -> Plan).
+signal plan
 
 const Kit = preload("res://scripts/ui/kit.gd")
+const PlanPage = preload("res://scripts/ui/plan_page.gd")
 const BOSS := Kit.BAD
 var title: Label
 var purse: Label
@@ -19,6 +22,8 @@ var bring: Button
 var _parts: Dictionary = {}
 var _party: HFlowContainer
 var _about: VBoxContainer
+var _danger: VBoxContainer
+var _bar: ProgressBar
 ## The kind whose line is open; "" = none.
 var _picked := ""
 ## The price that was asked about once: a second tap pays it, any other price asks again.
@@ -41,6 +46,23 @@ func _init() -> void:
 	_parts["hp"] = Kit.amount(line, Kit.texture("heart"), "", Kit.TEXT, 16, 24).get_child(1)
 	_parts["damage"] = Kit.amount(line, Kit.texture("swords"), "", Kit.TEXT, 16, 24).get_child(1)
 	_parts["text"] = Kit.label(_about, "", 15, Kit.QUIET, true)
+	# How dangerous it is by now, and what the next level brings: known ahead, so that a weapon can be ready.
+	_danger = Kit.card(self, 4)
+	_danger.get_parent().name = "Danger"
+	var top := Kit.row(_danger, 8)
+	_parts["level"] = Kit.title(top, "", 20)
+	Kit.space(top)
+	_parts["in"] = Kit.amount(top, Kit.texture("clock"), "", Kit.QUIET, 16, 22).get_child(1)
+	_bar = ProgressBar.new()
+	_bar.show_percentage = false
+	_bar.max_value = 1.0
+	_bar.step = 0.01
+	_bar.custom_minimum_size.y = 12
+	Kit.bar_look(_bar, Kit.BAD_FILL)
+	_danger.add_child(_bar)
+	_parts["next"] = Kit.label(_danger, "", 16, Kit.TEXT, true)
+	_parts["now"] = Kit.label(_danger, "", 15, Kit.QUIET, true)
+	Kit.button(_danger, "What sets attacks off", func(): closed.emit(); plan.emit()).name = "Plan"
 	_offer("pay", "coins", Kit.COIN, "Pay them off")
 	_offer("help", "users", Kit.TEXT, "Hire fighters")
 	_offer("ammo", "", Color.WHITE, "Ammo")
@@ -102,6 +124,17 @@ func _fill() -> void:
 	_put(title, ("%d left" % int(_view["left"])) if here else ("No attack now"))
 	title.add_theme_color_override("font_color", BOSS if boss != "" or here else Kit.TITLE)
 	_put(purse, str(_view["purse"]))
+	var level: Dictionary = _view.get("danger", {})
+	_danger.get_parent().visible = not here and not level.is_empty()
+	if not here and not level.is_empty():
+		var left: float = level["seconds"]
+		_put(_parts["level"], "Danger %d" % int(level["level"]))
+		_parts["in"].get_parent().visible = is_finite(left)
+		_put(_parts["in"], PlanPage._span(left) if is_finite(left) else "")
+		_bar.value = float(level["part"]) if is_finite(left) else 1.0
+		var news: Array = PlanPage.news_of(level["next"])
+		_put(_parts["next"], "The highest level" if not is_finite(left) else "Next: " + (". ".join(PackedStringArray(news)) if not news.is_empty() else "everybody gets tougher"))
+		_put(_parts["now"], "Strength of a big attack now: %d" % int(level["strength"]))
 	if _picked != "" and not party.has(_picked):
 		_picked = ""
 	for kind in party:

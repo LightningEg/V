@@ -233,7 +233,22 @@ func card_action(world, id: String) -> bool:
 		NoRoom.press(world, id)
 		return true
 	if str(sel["type"]) == "section" and id == "claim":
-		world.strategy_command("claim", "claim", sel["id"])
+		world.strategy_command("claim", str(sel.get("job", "claim")), sel["id"])
+		world._refresh_selection()
+	if str(sel["type"]) == "section" and id.begins_with("job:"):
+		if world.settlement.owned.has(sel["id"]):
+			var given: Dictionary = world._run_command({"cmd": "land_job", "cell": sel["id"], "job": id.trim_prefix("job:")})
+			world.hud.toast.push(str(given["reason"]))
+			if given["ok"]:
+				world._save_if_enabled()
+		else: # nothing is bought yet: the choice waits for the claim
+			sel["job"] = id.trim_prefix("job:")
+		world._refresh_selection()
+	if str(sel["type"]) == "village" and id == "swap":
+		var made: Dictionary = world._run_command({"cmd": "deal", "action": "swap", "id": str(sel["id"])})
+		world.hud.toast.push(str(made["reason"]) if not made["ok"] else "Your traders swap here now")
+		if made["ok"]:
+			world._save_if_enabled()
 		world._refresh_selection()
 	if id in ["road_up", "road_down"]:
 		var now: int = world.sim.roads.on_road(str(sel["id"])).size()

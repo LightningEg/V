@@ -9,6 +9,7 @@ const ProductionMap = preload("res://scripts/core/production_map.gd")
 const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const InOut = preload("res://scripts/ui/in_out.gd")
 const NeighborPanel = preload("res://scripts/ui/neighbor_panel.gd")
 const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 const WAIT_WORDS := {"working": "Working", "walking_loaded": "Carrying", "walking_empty": "Walking", "waiting": "Waiting", "idle": "Resting"}
@@ -80,6 +81,9 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		# A machine's next level is about running by itself; the rest of its gains are on the Build card.
 		var note := "Level %d: %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
 		model["more_lines"].append(note)
+		if sim.stations.has(sid):
+			model["minute_next"] = InOut.at_level(sim, sid, next_level)
+			model["minute_next"]["level"] = next_level
 		model["buttons"].append({"id": "upgrade", "caption": "Upgrade all" if together and town.building_count(kind) > 1 else "Upgrade", "primary": true})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish", "more": true})
 	if armed:
@@ -107,6 +111,8 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var content: Dictionary = world.config["content"]
 	_lines(model, sim, st)
 	_parts(model, sim, sid)
+	var figures := InOut.machine(sim, sid)
+	model["minute"] = {"in": figures["in"], "out": figures["out"]}
 	model["more_facts"] = []
 	var names: PackedStringArray = []
 	for w in sim.workers:
@@ -423,6 +429,13 @@ static func village(world, id: String) -> Dictionary:
 	var love: String = NeighborPanel.loves(world.sim, id)
 	if love != "":
 		model["lines"].append(love)
+	var deal: String = NeighborPanel.swaps(world.sim, id)
+	if deal != "":
+		model["lines"].append(deal)
+		if opened and world.sim.dealer.swapping(id):
+			model["lines"].append("✓ Your traders swap here")
+		elif opened:
+			model["buttons"].append({"id": "swap", "caption": "Swap %s for %s" % [Kit.words(nb.swap_of(id)["takes"]).to_lower(), Kit.words(nb.swap_of(id)["gives"]).to_lower()]})
 	var order: Dictionary = world.sim.village_orders.view(id)
 	if not order.is_empty():
 		model["order"] = {"lines": order["lines"].map(func(l): return {"good": str(l["good"]), "text": "%d/%d" % [int(l["done"]), int(l["need"])]}), "coins": int(order["coins"])}

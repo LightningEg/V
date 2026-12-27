@@ -127,7 +127,7 @@ func _why_card(world: World, sid: String) -> void:
 		if str(line).begins_with("You could: "):
 			lever_line = str(line)
 	check(why_line.begins_with("Why: Sawmill waiting → no wood"), "the card shows the chain inside it (%s)" % why_line)
-	check(lever_line != "", "the card lists the levers (%s)" % lever_line)
+	check(lever_line == "", "and never says what to do about it (owner, 2026-12-27)")
 	world._card_action("why")
 	check(not world.why_open(), "a second tap hides the chain")
 	world.selection = {"type": "building", "id": index + 1000}

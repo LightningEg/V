@@ -86,6 +86,18 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	var count: Variant = data.get("places_outer")
 	if not count is Array or count.size() != 2 or not Combat._num(count[0], 2, 20) or not Combat._num(count[1], count[0], 20) or not data.get("places_home") is Array or data["places_home"].is_empty() or not data["places_home"].all(func(n): return Combat._num(n, 1, 8)) or not Combat._num(data.get("seen_at"), 3, 40) or not Combat._num(data.get("found_at"), 1, 6):
 		return "land: places_home, places_outer, seen_at and found_at"
+	var with_it: Variant = data.get("with_it")
+	if not with_it is Dictionary or not (with_it.get("price") is float and with_it["price"] >= 1.0) or not (with_it.get("danger") is float and with_it["danger"] > 0.0 and with_it["danger"] <= 1.0):
+		return "land.with_it: price from 1, danger 0-1"
+	if not data.get("jobs") is Dictionary or data["jobs"].size() < 2:
+		return "land.jobs"
+	for id in data["jobs"]:
+		var job: Variant = data["jobs"][id]
+		if not job is Dictionary or not ["icon", "name", "short", "text"].all(func(k): return job.get(k) is String) or not ["faster", "regrow", "price", "beds", "store", "reach"].all(func(k): return not job.has(k) or (job[k] is float and job[k] > 0.0)) or not job.get("brings") is Dictionary:
+			return "land.jobs.%s: icon, name, text, figures and brings" % id
+		for kinds in job["brings"].values():
+			if not kinds is Array or not kinds.all(func(k): return content["buildings"]["buildings"].any(func(b): return b["id"] == k)):
+				return "land.jobs.%s: brings unknown buildings" % id
 	for a in data["arrivals"]:
 		if not a is Dictionary or not _words(a, ["id", "text"]) or not _gift(a, content, goods) or not Combat._num(a.get("coins", 0), 0, 1000) or not Combat._num(a.get("ammo", 0), 0, 30):
 			return "land.arrivals: id, text and what it gives"

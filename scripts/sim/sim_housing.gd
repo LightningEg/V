@@ -84,7 +84,7 @@ func level_of(building: Dictionary) -> int:
 
 func beds_of(building: Dictionary) -> int:
 	var beds := int(sim.settlement.level_spec(building["kind"], level_of(building)).get("beds", 0))
-	return beds + int(sim.skills.power("w_beds")) if beds > 0 else 0
+	return beds + int(sim.skills.power("w_beds")) + sim.land.more_beds(sim.settlement.section_of(building["anchor"])) if beds > 0 else 0
 
 func total_beds() -> int:
 	var total := 0

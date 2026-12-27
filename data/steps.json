@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "steps": [
+    {"id": "first", "name": "Beat a big attack", "how": "Small groups do not count"},
+    {"id": "weapon", "name": "Get a weapon that breaks the Warden's shell", "how": "Hammer, Shotgun and Rifle break it. Workshop and Gunsmith make them"},
+    {"id": "big", "name": "Grow big", "how": "3 nests cleared, a machine on level 4, or a Trusted village. One is enough", "nests": 3, "machine": 4, "friend": 2},
+    {"id": "team", "name": "Have 6 Guards", "how": "Counts everybody on the Guards page", "guards": 6},
+    {"id": "warden", "name": "Beat the Warden", "how": "He stands in the pass. 6000 health, a shell, 40 harm a blow"}
+  ],
+  "gifts": {
+    "crew": {"group": "work", "icon": "users", "name": "Quick crew", "text": "People gather 15% faster", "gives": {"g_quick": [0.15]}},
+    "yards": {"group": "work", "icon": "sprout", "name": "Rich yards", "text": "People and yards bring in 12% more", "gives": {"g_more": [0.12]}},
+    "machines": {"group": "work", "icon": "cog", "name": "Oiled machines", "text": "All machines work 12% faster", "gives": {"m_pace": [0.12]}},
+    "builders": {"group": "help", "icon": "hammer", "name": "Good builders", "text": "Building is 30% faster, upgrades 60%", "gives": {"w_build": [0.3], "w_raise": [0.3]}},
+    "land": {"group": "help", "icon": "flag", "name": "Friendly deeds", "text": "New land costs 25% less", "gives": {"w_land": [0.25]}},
+    "packs": {"group": "help", "icon": "handshake", "name": "Pack mules", "text": "Traders carry 12 more", "gives": {"t_pack": [12]}},
+    "swap": {"group": "help", "icon": "handshake", "name": "A new deal", "text": "A village swaps your goods for metal", "swap": true},
+    "towers": {"group": "fight", "icon": "crosshair", "name": "Sharp towers", "text": "Towers hit 25% harder and save ammo", "gives": {"f_tower": [0.25, 0.2]}},
+    "drill": {"group": "fight", "icon": "swords", "name": "Drilled Guards", "text": "Guards hit 20% harder", "gives": {"f_drill": [0.2, 1]}},
+    "arm": {"group": "fight", "icon": "sword", "name": "Strong arm", "text": "You hit 25% harder and faster", "gives": {"f_arm": [0.25, 0.2]}},
+    "health": {"group": "fight", "icon": "heart", "name": "Tough Guards", "text": "Guards have 30% more health", "gives": {"f_fit": [0.3]}}
+  }
+}

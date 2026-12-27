@@ -18,6 +18,10 @@ extends RefCounted
 ## side of the player's land, go for the nearest building and break what is in their way (sim_combat). "Bring them
 ## now" calls it early for coins. Owner, 2026-12-23 ("Do all"): it comes in two or three pushes with a short breath
 ## between them, the quick ones first, a boss in the last.
+## DANGER LEVELS (owner, 2026-12-27: "as time goes stronger stuff should happen", "fix all"): 1 to 10, one more every
+## few minutes, in every run but land 0. Each makes everybody tougher, the waves larger and brings one new thing: new
+## kinds, a thick hide (sim_hides.gd), a second side, a second boss. What the next level brings is told one level ahead;
+## when a wave comes and from where stays a surprise. When the Warden falls it drops and climbs half as fast.
 ## A bare SimWorld has attacks off; the game turns them on. Nothing happens while the game is closed.
 const Unit = preload("res://scripts/sim/sim_unit.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
@@ -51,6 +55,8 @@ var bands := 0
 var paid := 0
 ## Hired help called for the next (or this) attack.
 var helped := 0
+## Danger levels climbed so far (0 = level 1).
+var danger := 0.0
 var _seen_key := []
 var _seen: Array = []
 
@@ -69,6 +75,56 @@ func enable() -> void:
 	band_wait = float(rules()["bands"]["first"])
 	side = _pick_side()
 	sim.strategy.ammo_locker = maxi(sim.strategy.ammo_locker, mini(int(rules()["start_ammo"]), sim.strategy.locker_capacity()))
+
+# --- danger levels --------------------------------------------------------------------------------------
+func grows() -> bool:
+	return sim.settlement.land.number != 0
+
+func _climb(seconds: float) -> float:
+	var rule: Dictionary = rules()["danger"]
+	return seconds / float(rule["every"]) * (float(rule["slower"]) if sim.warden.beaten else 1.0)
+
+## The level in so many seconds from now, 1 and more.
+func level_in(seconds: float) -> int:
+	return 1 + int(clampf(danger + _climb(seconds), 0.0, float(rules()["danger"]["top"]) - 1.0)) if grows() else 1
+
+## Seconds until the next one, INF at the top.
+func next_level_in() -> float:
+	return (floorf(danger) + 1.0 - danger) / _climb(1.0) if grows() and level_in(0.0) < int(rules()["danger"]["top"]) else INF
+
+## The level that brings a kind for the first time.
+func comes_at(kind: String) -> int:
+	return int(rules()["danger"]["kinds"].get(kind, 1))
+
+func _known(kind: String, seconds: float) -> bool:
+	return level_in(seconds - clock) >= comes_at(kind) if grows() else _minutes_at(seconds) >= float(cfg["enemies"][kind]["from"])
+
+## What a level brings: {level, kinds: [names], hides: [{name, weapon}], more: ""}.
+func brings(level: int) -> Dictionary:
+	var rule: Dictionary = rules()["danger"]
+	var out := {"level": level, "kinds": rule["kinds"].keys().filter(func(k): return int(rule["kinds"][k]) == level).map(func(k): return str(cfg["enemies"][k]["name"])), "hides": [], "more": ""}
+	for h in sim.hides.all():
+		if int(h["from"]) == level:
+			out["hides"].append({"kind": h["kind"], "name": str(cfg["enemies"][h["kind"]]["name"]), "figures": sim.hides.figures(h)})
+	if level == int(rule["two_sides"]):
+		out["more"] = "Waves come from two sides"
+	elif level == int(rule["two_bosses"]):
+		out["more"] = "Two bosses in one wave"
+	elif level == int(rule["always_boss"]):
+		out["more"] = "A boss in every wave"
+	return out
+
+func _step_danger(delta: float) -> void:
+	if not grows():
+		return
+	var before := level_in(0.0)
+	danger = minf(danger + _climb(delta), float(rules()["danger"]["top"]) - 1.0)
+	if level_in(0.0) > before:
+		sim.emit_event({"type": "danger_rose", "level": level_in(0.0), "now": brings(level_in(0.0)), "next": brings(level_in(0.0) + 1)})
+
+## The Warden fell: they lose heart.
+func relief() -> void:
+	danger = maxf(0.0, danger - float(rules()["danger"]["relief"]))
 
 func here() -> bool:
 	return not raid.is_empty()
@@ -102,7 +158,8 @@ var band_side := ""
 ## How many ordinary lands one counts for, and how many fresh ones in its first minutes.
 func _weight(section: Vector2i) -> float:
 	var deep := Valley.depth(section)
-	return float(rules()["rim_land"][deep - 2]) if deep >= 2 else 1.0
+	# A claim takes two squares now (settlement.with_it): one square counts less.
+	return (float(rules()["rim_land"][deep - 2]) if deep >= 2 else 1.0) * (float(sim.settlement.land.data["with_it"]["danger"]) if grows() else 1.0)
 
 func _fresh(section: Vector2i) -> int:
 	var deep := Valley.depth(section)
@@ -117,14 +174,28 @@ func drawn_at(seconds: float, more: Array = []) -> float:
 	var fresh := 0.0
 	for s in more:
 		lands += _weight(s)
-		fresh += _fresh(s)
+		fresh += _fresh(s) if s == more[0] or not grows() else 0
 	for at in claims:
 		fresh += clampf(1.0 - (seconds - float(at)) / float(rules()["fresh_seconds"]), 0.0, 1.0)
-	return float(rules()["base"]) + float(rules()["per_minute"]) * m + float(rules()["per_land"]) * lands + float(rules()["per_land_2"]) * lands * lands + float(rules()["fresh_land"]) * fresh
+	return (float(rules()["base"]) + float(rules()["per_minute"]) * m + float(rules()["per_land"]) * lands + float(rules()["per_land_2"]) * lands * lands + float(rules()["fresh_land"]) * fresh) * (1.0 + float(rules()["danger"]["more"]) * float(level_in(seconds - clock) - 1))
+
+## The same number taken apart, for Town -> Plan: {time, land, fresh} in attackers, and danger as a factor.
+func parts_of_strength() -> Dictionary:
+	var up := 1.0 + float(rules()["danger"]["more"]) * float(level_in(0.0) - 1)
+	var fresh := 0.0
+	for at in claims:
+		fresh += clampf(1.0 - (clock - float(at)) / float(rules()["fresh_seconds"]), 0.0, 1.0)
+	fresh *= float(rules()["fresh_land"])
+	var time := float(rules()["base"]) + float(rules()["per_minute"]) * maxf(0.0, clock - float(rules()["first"])) / 60.0
+	return {"time": time, "fresh": fresh, "land": drawn_at(clock) / up - time - fresh, "danger": up}
 
 ## So much stronger they get for one land more, in ordinary attackers.
 func price_of_land(section: Vector2i) -> int:
-	return maxi(1, roundi(drawn_at(clock, [section]) - drawn_at(clock)))
+	var more := [section]
+	var second: Vector2i = sim.settlement.with_it(section)
+	if second != sim.settlement.NO_SQUARE:
+		more.append(second)
+	return maxi(1, roundi(drawn_at(clock, more) - drawn_at(clock)))
 
 ## Strength of an attack that comes when the clock stands at `seconds`.
 func points_at(seconds: float) -> int:
@@ -190,8 +261,10 @@ func party(points: int, minutes: float) -> Array:
 	rng.seed = hash([sim.seed_value, count, "party"])
 	var packs: Array = []
 	for pack in rules()["packs"]:
-		if pack["kinds"].all(func(k): return minutes >= float(cfg["enemies"][k]["from"])):
-			packs.append([pack["kinds"], float(pack["weight"]), pack["kinds"].reduce(func(sum, k): return sum + int(cfg["enemies"][k]["points"]), 0)])
+		if pack["kinds"].all(func(k): return _known(k, minutes * 60.0)):
+			# Those with a thick hide come in numbers: the right weapon has something to do.
+			var thick: bool = pack["kinds"].any(func(k): return not sim.hides.of(k, level_in(minutes * 60.0 - clock)).is_empty())
+			packs.append([pack["kinds"], float(pack["weight"]) * (float(cfg["hides"]["many"]) if thick else 1.0), pack["kinds"].reduce(func(sum, k): return sum + int(cfg["enemies"][k]["points"]), 0)])
 	var out: Array = []
 	var boss := boss_of(count)
 	var left := points if boss == "" else int(float(points) * float(rules()["boss_escort"]))
@@ -207,13 +280,19 @@ func party(points: int, minutes: float) -> Array:
 	out = out.slice(0, int(rules()["most_units"]))
 	if boss != "":
 		out.insert(out.size() / 2, boss)
+		if level_in(minutes * 60.0 - clock) >= int(rules()["danger"]["two_bosses"]):
+			var all := _bosses()
+			out.insert(out.size() / 2, all[(all.find(boss) + 1) % all.size()])
 	return out
+
+func _bosses() -> Array:
+	return cfg["enemies"].keys().filter(func(k): return bool(cfg["enemies"][k].get("boss", false)) and not cfg["enemies"][k].has("only"))
 
 ## The boss that leads attack number `index` (0 = the first), "" for most of them.
 func boss_of(index: int) -> String:
-	if (index + 1) % int(rules()["boss_every"]) != 0:
+	if (index + 1) % int(rules()["boss_every"]) != 0 and level_in(0.0 if here() else wait) < int(rules()["danger"]["always_boss"]):
 		return ""
-	var all: Array = cfg["enemies"].keys().filter(func(k): return bool(cfg["enemies"][k].get("boss", false)) and not cfg["enemies"][k].has("only"))
+	var all := _bosses()
 	return all[(int(sim.seed_value) + (index + 1) / int(rules()["boss_every"])) % all.size()]
 
 func _minutes_at(seconds: float) -> float:
@@ -240,6 +319,7 @@ func step(delta: float) -> void:
 	if not enabled:
 		return
 	clock += delta
+	_step_danger(delta)
 	_step_bands(delta)
 	_step_strays(delta)
 	if not here():
@@ -309,6 +389,8 @@ func in_pushes(kinds: Array) -> Dictionary:
 func _arrive() -> void:
 	var points := points_at(clock)
 	raid = {"points": points, "time": 0.0, "lost": 0, "scale": _scale(points), "boss": boss_of(count), "rest": 0.0, "calm": 0.0}
+	if level_in(0.0) >= int(rules()["danger"]["two_sides"]):
+		raid["side2"] = _other_side()
 	var order := in_pushes(party(points, _minutes_at(clock)))
 	queue = order["queue"]
 	raid["pushes"] = order["pushes"]
@@ -320,10 +402,18 @@ func _arrive() -> void:
 				sim.guards.lend(str(rules()["friends"][village]), "friend")
 	sim.emit_event({"type": "raid_started", "side": side, "points": points, "count": queue.size(), "position": spawn_point()})
 
+## A second way in, "" when there is none.
+func _other_side() -> String:
+	var open: Array = SIDES.keys().filter(func(s): return s != side and _spawn_point(s).is_finite())
+	return open[int(_roll("side2") * open.size()) % open.size()] if not open.is_empty() else ""
+
 func _enter(kind: String) -> void:
 	var k := queue.size() + count % 7 # by its place in the party, so a loaded game goes on the same
-	var at := spawn_point() + Vector3(float((k * 5) % 7) - 3.0, 0, float((k * 3) % 5) - 2.0) * 0.8
-	var u = _make(ID_BASE + queue.size(), kind, at if not sim.combat.blocked(at) else spawn_point())
+	var from := spawn_point()
+	if str(raid.get("side2", "")) != "" and queue.size() % 2 == 1 and _spawn_point(raid["side2"]).is_finite():
+		from = _spawn_point(raid["side2"])
+	var at := from + Vector3(float((k * 5) % 7) - 3.0, 0, float((k * 3) % 5) - 2.0) * 0.8
+	var u = _make(ID_BASE + queue.size(), kind, at if not sim.combat.blocked(at) else from)
 	var made := figures(kind, float(raid["scale"]), _minutes_at(clock))
 	u.max_hp = made[0]
 	u.hp = u.max_hp
@@ -334,7 +424,15 @@ func figures(kind: String, scale: float, minutes: float) -> Array:
 	var tough := scale
 	if bool(cfg["enemies"][kind].get("boss", false)):
 		tough = 1.0 + float(rules()["boss_growth"]) * minutes
-	return [int(float(cfg["enemies"][kind]["hp"]) * tough), int(float(cfg["enemies"][kind]["damage"]) * sqrt(scale))]
+	var up := float(level_in(minutes * 60.0 - clock) - 1)
+	if up > 0.0:
+		tough = (1.0 if bool(cfg["enemies"][kind].get("boss", false)) else tough) * (1.0 + float(rules()["danger"]["tougher"]) * up)
+	return [int(float(cfg["enemies"][kind]["hp"]) * tough), int(float(cfg["enemies"][kind]["damage"]) * sqrt(scale) * (1.0 + float(rules()["danger"]["hurts"]) * up))]
+
+## The small groups grow too, but slowly: a tower and two Guards stay enough for long.
+func _harden(u) -> void:
+	u.max_hp = roundi(float(u.max_hp) * (1.0 + float(rules()["danger"]["bands"]) * float(level_in(0.0) - 1)))
+	u.hp = u.max_hp
 
 ## Some more beside one who is here (a Brood mother). They belong to the same wave.
 func hatch(from, kind: String, many: int) -> void:
@@ -433,7 +531,7 @@ func _band_party() -> Array:
 		open.erase(from)
 		var kinds: Array = []
 		for i in int(size):
-			var known: Array = rules()["bands"]["kinds"].filter(func(k): return _minutes_at(clock) >= float(cfg["enemies"][k]["from"]))
+			var known: Array = rules()["bands"]["kinds"].filter(func(k): return _known(k, clock))
 			kinds.append(known[rng.randi() % known.size()])
 		out.append([from, kinds])
 	return out
@@ -450,6 +548,7 @@ func _send_band() -> void:
 			var at := from + Vector3(float((k * 5) % 7) - 3.0, 0, float((k * 3) % 5) - 2.0) * 0.5
 			var u = _make(ID_BASE + 100 + (bands % 12) * 8 + k, kind, at if not sim.combat.blocked(at) else from)
 			u.band = true
+			_harden(u)
 			u.left = float(rules()["bands"]["stay"])
 			k += 1
 		sent[group[0]] = group[1].size()
@@ -497,7 +596,7 @@ func _step_strays(delta: float) -> void:
 			break
 	if not from.is_finite():
 		return
-	var known: Array = rule["kinds"].filter(func(k): return deep == 3 or _minutes_at(clock) >= float(cfg["enemies"][k]["from"]))
+	var known: Array = rule["kinds"].filter(func(k): return deep == 3 or _known(k, clock))
 	var level: Dictionary = sim.nests.level_rule(sim.nests.data, deep)
 	var size: Array = rule["sizes"][deep - 2]
 	for k in rng.randi_range(int(size[0]), int(size[1])):
@@ -522,7 +621,7 @@ func leave() -> void:
 ## Coins to make them turn round: before they come, or (dearer) while they are here.
 func pay_coins() -> int:
 	var points := int(raid["points"]) if here() else next_points()
-	var each := float(rules()["pay_per_point"]) * (1.0 + float(rules()["pay_again"]) * float(paid))
+	var each := float(rules()["pay_per_point"]) * (1.0 + float(rules()["danger"]["more"]) * float(level_in(0.0 if here() else wait) - 1)) * (1.0 + float(rules()["pay_again"]) * float(paid))
 	if boss_of(count) != "":
 		each *= float(rules()["pay_boss"])
 	if here():
@@ -597,6 +696,7 @@ func bring() -> Dictionary:
 	sim.neighbors.coins += coins
 	# The clock moves with them: calling early never makes an attack weaker than waiting would.
 	clock += maxf(0.0, wait)
+	_step_danger(maxf(0.0, wait))
 	wait = 0.0
 	_arrive()
 	return {"ok": true, "reason": "Here they come · +%d coins." % coins}
@@ -608,7 +708,7 @@ func faces(party_now: Dictionary) -> Dictionary:
 	for kind in party_now:
 		var e: Dictionary = cfg["enemies"][kind]
 		var made := figures(kind, scale, _minutes_at(clock if here() else clock + wait))
-		var hide: String = sim.hides.words(kind, _minutes_at(clock if here() else clock + wait))
+		var hide: String = sim.hides.words(kind, level_in(0.0 if here() else wait))
 		out[kind] = {"name": str(e["name"]), "text": (hide + ". " if hide != "" else "") + str(e.get("text", "")), "hp": made[0], "damage": made[1], "boss": bool(e.get("boss", false))}
 	return out
 
@@ -617,11 +717,12 @@ func view() -> Dictionary:
 	var party_now := coming() if enabled else {}
 	return {"on": enabled, "here": here(), "wait": maxf(0.0, wait), "side": side, "points": int(raid["points"]) if here() else next_points(), "left": alive(), "coins": early_coins(), "count": count, "beaten": beaten,
 		"party": party_now, "faces": faces(party_now), "boss": boss_of(count) if enabled else "", "pay": pay_coins() if enabled else 0, "help": help_coins() if enabled else 0, "helped": helped, "help_left": int(rules()["help_most"]) - helped, "purse": int(sim.neighbors.coins), "ammo": sim.strategy.ammo_total(), "ammo_room": ammo_room(),
+		"danger": {"level": level_in(0.0), "part": danger - floorf(danger), "seconds": next_level_in(), "next": brings(level_in(0.0) + 1), "strength": roundi(drawn_at(clock))} if enabled and grows() else {},
 		"help_size": rules()["help"].size(), "ammo_lot": ammo_lot(), "ammo_price": ammo_price()}
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "band_side": band_side, "claims": claims.duplicate(), "stray_wait": stray_wait, "strays": strays, "raid": raid.duplicate(true), "queue": queue.duplicate(),
+	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "band_side": band_side, "claims": claims.duplicate(), "danger": danger, "stray_wait": stray_wait, "strays": strays, "raid": raid.duplicate(true), "queue": queue.duplicate(),
 		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left, "broods": u.broods})}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
@@ -637,6 +738,8 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 		return false
 	if not record.get("stray_wait", 0.0) is float or not is_finite(record.get("stray_wait", 0.0)) or absf(record.get("stray_wait", 0.0)) > 1.0e6:
 		return false
+	if not record.get("danger", 0.0) is float or not is_finite(record.get("danger", 0.0)) or record.get("danger", 0.0) < 0.0 or record.get("danger", 0.0) > float(content["raids"]["danger"]["top"]):
+		return false
 	for key in ["paid", "helped", "bands", "strays"]:
 		if not record.get(key, 0) is int or record.get(key, 0) < 0 or record.get(key, 0) > 100000:
 			return false
@@ -646,6 +749,8 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 		return false
 	var r: Dictionary = record["raid"]
 	if not r.is_empty() and (not r.get("points") is int or not r.get("time") is float or not is_finite(r["time"]) or not r.get("lost") is int or not r.get("scale") is float or not is_finite(r["scale"]) or not (r.get("boss", "") == "" or content["enemies"].has(r.get("boss", "")))):
+		return false
+	if not (r.get("side2", "") is String and (r.get("side2", "") == "" or SIDES.has(r["side2"]))):
 		return false
 	if r.is_empty() and (record["queue"].size() > 0 or record["units"].any(func(u): return not u is Dictionary or not u.get("band", false))):
 		return false
@@ -678,6 +783,8 @@ func restore(record: Dictionary) -> void:
 	stray_wait = record.get("stray_wait", 20.0)
 	strays = record.get("strays", 0)
 	claims = record.get("claims", []).duplicate()
+	# A game from before begins low and climbs from there: nobody loads into a disaster.
+	danger = record.get("danger", minf(clock / float(rules()["danger"]["every"]), float(rules()["danger"]["old_save"]) - 1.0))
 	band_wait = record.get("band_wait", float(rules()["bands"]["least"]))
 	raid = record["raid"].duplicate(true)
 	queue = record["queue"].duplicate()

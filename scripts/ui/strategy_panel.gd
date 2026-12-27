@@ -361,6 +361,8 @@ func _fill_card_facts(kind: String) -> void:
 			_good_chip(parts.recipe,str(good),int(record["outputs"][good]) if not record.has("alone") else roundi(Info.alone_per_minute(record,1,float(Info.pace["alone"]))))
 		if record.has("alone"): # it needs nobody, so what it brings can be told outright
 			_word(parts.recipe,"a minute, on its own",Kit.TEXT)
+		else:
+			_word(parts.recipe,"· %s a minute for each Maker" % Info._number(Info.per_minute(record)*float(Info.pace["machines"])),Kit.TEXT)
 		for id in Info.spec(content,kind).get("recipes",[]):
 			var further: Dictionary=Content.recipe(content,str(id))
 			if further.has("line"): # what a bigger one also makes

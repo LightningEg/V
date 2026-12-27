@@ -550,7 +550,7 @@ func _guard(sim, g) -> void:
 		_bar(spare, gear.left(id))
 		Kit.button(spare, "Give", func(): command.emit({"cmd": "gear", "action": "wear", "id": id, "guard": g.id}), false, null, 90).name = "Give_%d" % id
 	var foot := Kit.row(c)
-	Kit.label(foot, "Make more guns on the page You", 15, Kit.QUIET, true)
+	Kit.space(foot)
 	var sure: bool = _sure == g.id
 	var go := Kit.button(foot, "Really let go?" if sure else "Let go", func():
 		if _sure == g.id:

@@ -74,6 +74,11 @@ static func loves(sim, id: String) -> String:
 	var good: String = sim.neighbors.eager_for(id) if sim != null else ""
 	return "Loves %s: pays %d%% more" % [Kit.words(good).to_lower(), roundi((sim.neighbors.eager_pay(id, good) - 1.0) * 100.0)] if good != "" else ""
 
+## "Takes planks, gives metal cheap" ("" = no such deal).
+static func swaps(sim, id: String) -> String:
+	var deal: Dictionary = sim.neighbors.swap_of(id) if sim != null else {}
+	return "Takes much %s, gives cheap %s" % [Kit.words(deal["takes"]).to_lower(), Kit.words(deal["gives"]).to_lower()] if not deal.is_empty() else ""
+
 ## One good: [picture] Food  4 [coin]  [Buy 1] [Buy 5]. The price is green when it is a good deal for you.
 func _line(parent: Control, art: Texture2D, caption: String, price: int, color: Color) -> HBoxContainer:
 	var card := Kit.card(parent, 0)
@@ -125,6 +130,10 @@ func refresh(snapshot: Dictionary, sim = null) -> void:
 	likes.visible = love != ""
 	if love != "":
 		Kit.amount(likes, Kit.good_texture(_sim.neighbors.eager_for(id)), love, Kit.GOOD, 15, 22)
+	var deal := swaps(_sim, id)
+	if deal != "":
+		likes.visible = true
+		Kit.amount(likes, Kit.good_texture(_sim.neighbors.swap_of(id)["gives"]), deal, Kit.GOOD, 15, 22).name = "Swap"
 	bag.text = "%d/%d" % [snapshot["pack"], snapshot["capacity"]]
 	for box in [sells, buys, blueprints, order_box]:
 		Kit.clear(box)

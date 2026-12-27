@@ -54,7 +54,7 @@ func def(id: String) -> Dictionary:
 		return sim.frontier.holding_def(id)
 	if _defs.has(id):
 		return _defs[id]
-	var d := effective_def(with_eager(base_def(data, trade, id, frontier.get(id, {})), eager.get(id, {}), trade), trade, level_of(id))
+	var d := effective_def(with_swap(with_eager(base_def(data, trade, id, frontier.get(id, {})), eager.get(id, {}), trade), swaps.get(id, {}), trade), trade, level_of(id))
 	if not d.is_empty():
 		_defs[id] = d
 	return d
@@ -92,6 +92,109 @@ static func with_eager(base: Dictionary, love: Dictionary, trade_data: Dictionar
 	base["wants"][love["good"]] = {"target": maxi(int(rule["target"]), int(usual.get("target", 0))), "per_day": maxi(int(rule["per_day"]), int(usual.get("per_day", 0)))}
 	return base
 
+## SWAPS (owner, 2026-12-27: "so I can get planks sell it to get metal"): some villages take much of one good and give
+## much of another for it, cheaper than anybody else. One trader brings the one and comes home with the other. Drawn by
+## lot like the loves above; at least one village of a valley has such a deal. Village -> {takes, gives}. Nobody in land
+## 0. Figures: data/trade.json "swaps". Optional in saves.
+var swaps: Dictionary = {}
+
+static func _draw_swap(trade_data: Dictionary, land, id: String, row: Dictionary, love: Dictionary, metal: bool = false) -> Dictionary:
+	var rule: Dictionary = trade_data["swaps"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([land.number, "swap", id])
+	rng.randf()
+	var gives: Array = []
+	for good in rule["gives"]:
+		if not row["wants"].has(good) and good != love.get("good", "") and (not metal or good == "metal"):
+			for i in int(rule["gives"][good]["often"]):
+				gives.append(good)
+	var takes: Array = rule["takes"].keys().filter(func(good): return not row["sells"].has(good))
+	if gives.is_empty():
+		return {}
+	var give := str(gives[rng.randi() % gives.size()])
+	takes.erase(give)
+	return {"takes": str(takes[rng.randi() % takes.size()]), "gives": give}
+
+static func choose_swaps(trade_data: Dictionary, land, villages: Dictionary, loves: Dictionary) -> Dictionary:
+	var out := {}
+	if land == null or land.number == 0 or land.city != "" or not trade_data.has("swaps"):
+		return out
+	var luck := {}
+	for id in villages:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([land.number, "swap", id])
+		luck[id] = rng.randf()
+	var first: Array = villages.keys()
+	first.sort_custom(func(a, b): return luck[a] < luck[b])
+	for id in first:
+		if luck[id] < float(trade_data["swaps"]["chance"]) or out.is_empty():
+			var made := _draw_swap(trade_data, land, id, villages[id], loves.get(id, {}))
+			if not made.is_empty():
+				out[id] = made
+	return out
+
+static func with_swap(base: Dictionary, deal: Dictionary, trade_data: Dictionary) -> Dictionary:
+	if base.is_empty() or deal.is_empty():
+		return base
+	for side in [["wants", "takes"], ["sells", "gives"]]:
+		var good: String = deal[side[1]]
+		var usual: Dictionary = base[side[0]].get(good, {})
+		var rule: Dictionary = trade_data["swaps"][side[1]][good]
+		base[side[0]][good] = {"target": maxi(int(rule["target"]), int(usual.get("target", 0))), "per_day": maxi(int(rule["per_day"]), int(usual.get("per_day", 0)))}
+	return base
+
+static func _valid_swaps(deals: Variant, trade_data: Dictionary, villages: Dictionary, loves: Dictionary, frontier_rows: Dictionary, neighbor_data: Dictionary) -> bool:
+	if not deals is Dictionary:
+		return false
+	for id in deals:
+		var deal: Variant = deals[id]
+		if not villages.has(id) or not deal is Dictionary or not trade_data.get("swaps", {}).get("takes", {}).has(deal.get("takes")) or not trade_data["swaps"]["gives"].has(deal.get("gives")) or deal["takes"] == deal["gives"]:
+			return false
+		var row := base_def(neighbor_data, trade_data, id, frontier_rows.get(id, {}))
+		if row.is_empty() or row["sells"].has(deal["takes"]) or row["wants"].has(deal["gives"]) or loves.get(id, {}).get("good", "") == deal["gives"]:
+			return false
+	return true
+
+func swap_of(id: String) -> Dictionary:
+	return swaps.get(id, {})
+
+func _choose_swaps(ids: Array) -> Dictionary:
+	return choose_swaps(trade, sim.settlement.land if sim != null else null, _base_rows(ids), eager)
+
+func _base_rows(ids: Array) -> Dictionary:
+	var villages := {}
+	for id in ids:
+		villages[id] = base_def(data, trade, id, frontier.get(id, {})).merged({"depth": 0})
+	return villages
+
+## The village that would make a new deal for metal (a gift, sim_steps.gd): one you know before one you do not. "" = none.
+func swap_to_come() -> String:
+	if not trade.has("swaps"):
+		return ""
+	var able: Array = order.filter(func(id): return is_valley(id) and not swaps.has(id) and not _defs_of_base(id)["wants"].has("metal") and eager_for(id) != "metal")
+	for id in able:
+		if found(id):
+			return id
+	return able[0] if not able.is_empty() else ""
+
+func _defs_of_base(id: String) -> Dictionary:
+	return base_def(data, trade, id, frontier.get(id, {}))
+
+func add_swap() -> void:
+	var id := swap_to_come()
+	if id == "":
+		return
+	swaps[id] = _draw_swap(trade, sim.settlement.land, id, _defs_of_base(id), eager.get(id, {}), true)
+	_defs.erase(id)
+	_fill_stock(id)
+
+## A good the village did not have before begins with a full shelf.
+func _fill_stock(id: String) -> void:
+	var usual := start_stock(def(id))
+	for good in usual:
+		if not places[id]["stock"].has(good):
+			places[id]["stock"][good] = usual[good]
+
 static func _valid_eager(loves: Variant, trade_data: Dictionary, villages: Dictionary) -> bool:
 	if not loves is Dictionary:
 		return false
@@ -109,10 +212,7 @@ func eager_pay(id: String, good: String) -> float:
 	return float(eager[id]["pay"]) if eager_for(id) == good and good != "" else 1.0
 
 func _choose_eager(ids: Array) -> Dictionary:
-	var villages := {}
-	for id in ids:
-		villages[id] = base_def(data, trade, id, frontier.get(id, {})).merged({"depth": 0})
-	return choose_eager(trade, sim.settlement.land if sim != null else null, villages)
+	return choose_eager(trade, sim.settlement.land if sim != null else null, _base_rows(ids))
 
 ## Base row: a valley village from neighbors.json, or a frontier village built from its type.
 static func base_def(neighbor_data: Dictionary, trade_data: Dictionary, id: String, frontier_row: Dictionary) -> Dictionary:
@@ -288,6 +388,7 @@ func setup_places(sections: Dictionary) -> void:
 	frontier = {}
 	got = {}
 	eager = _choose_eager(sections.keys())
+	swaps = _choose_swaps(sections.keys())
 	_defs = {}
 	for n in data["neighbors"]:
 		var id := str(n["id"])
@@ -308,6 +409,7 @@ static func start_stock(d: Dictionary) -> Dictionary:
 static func block_ground(town, neighbor_data: Dictionary, sections: Dictionary) -> void:
 	for id in sections:
 		town.add_static_block(footprint(neighbor_data, sections[id]))
+		town.village_sections[sections[id]] = true
 	town.rebuild_navigation()
 
 func found(id: String) -> bool:
@@ -743,7 +845,7 @@ func _unlock(id: String, level: int) -> void:
 		sim.settlement.grant_blueprint("farm")
 
 func buy_mult(id: String, good: String) -> float:
-	var m := 1.0
+	var m := float(trade["swaps"]["price"]) if swap_of(id).get("gives", "") == good else 1.0
 	if friend_level(id) >= 1 and id == "ashforge" and good == "tools":
 		m *= float(friend_cfg().get("tools_sale", 0.8))
 	return m * _at_level("buy", id, 1.0)
@@ -1234,7 +1336,7 @@ func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true), "got": _got_now(), "eager": eager.duplicate(true)}
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true), "got": _got_now(), "eager": eager.duplicate(true), "swaps": swaps.duplicate(true)}
 
 ## Every village of a record as it is at its saved level (id -> def), or {} when the frontier or growth
 ## rows are malformed. Saves from before V2 have neither: every village is a level-1 valley village.
@@ -1266,8 +1368,11 @@ static func record_defs(record: Dictionary, neighbor_data: Dictionary, trade_dat
 	var loves: Variant = record.get("eager", {})
 	if not _valid_eager(loves, trade_data, out):
 		return {}
+	var deals: Variant = record.get("swaps", {})
+	if not _valid_swaps(deals, trade_data, out, loves, fr, neighbor_data):
+		return {}
 	for id in out.keys():
-		out[id] = effective_def(with_eager(base_def(neighbor_data, trade_data, id, fr.get(id, {})), loves.get(id, {}), trade_data), trade_data, int(gr.get(id, {}).get("level", 1)))
+		out[id] = effective_def(with_swap(with_eager(base_def(neighbor_data, trade_data, id, fr.get(id, {})), loves.get(id, {}), trade_data), deals.get(id, {}), trade_data), trade_data, int(gr.get(id, {}).get("level", 1)))
 		if out[id].is_empty():
 			return {}
 	return out
@@ -1401,6 +1506,7 @@ func restore(record: Dictionary) -> bool:
 	frontier = (record.get("frontier", {}) as Dictionary).duplicate(true)
 	# A game from before draws its luck now.
 	eager = record["eager"].duplicate(true) if record.has("eager") else _choose_eager(record["places"].keys())
+	swaps = record["swaps"].duplicate(true) if record.has("swaps") else _choose_swaps(record["places"].keys())
 	_defs = {}
 	_ebb_step = -1
 	var ids: Array = []

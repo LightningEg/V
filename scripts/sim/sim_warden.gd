@@ -88,6 +88,32 @@ func home() -> Dictionary:
 	return _place
 
 # --- its shell (asked by sim_combat.hit_enemy) ----------------------------------------------------------
+## HIS WEAK SPOT (owner, 2026-12-27: every run its own): one of four ways to fight hurts him more, another one each run.
+## It is known once somebody has seen him or a village trusts you. None in land 0.
+func weak() -> String:
+	var number: int = sim.settlement.land.number
+	return str(cfg["weak"]["spots"].keys()[absi(hash([number, "weak"])) % cfg["weak"]["spots"].size()]) if number != 0 and not _place.is_empty() else ""
+
+func weak_known() -> bool:
+	return weak() != "" and (sim.settlement.is_revealed(_place["section"]) or sim.neighbors.order.any(func(id): return sim.neighbors.friend_level(id) >= 2))
+
+func weak_words() -> String:
+	return str(cfg["weak"]["spots"][weak()]) if weak() != "" else ""
+
+## How much a hit counts for that. `with`: the weapon in hand, {} for a tower, fire or a blast.
+func weakness(by: Dictionary, with: Dictionary) -> float:
+	var hit := false
+	match weak():
+		"guards":
+			hit = str(by.get("type", "")) == "guard"
+		"guns":
+			hit = int(with.get("ammo", 0)) > 0
+		"blades":
+			hit = not with.is_empty() and int(with.get("ammo", 0)) == 0
+		"blasts":
+			hit = with.is_empty()
+	return float(cfg["weak"]["more"]) if hit else 1.0
+
 func whole() -> bool:
 	return open <= 0.0
 
@@ -209,6 +235,7 @@ func _falls(place: Dictionary) -> void:
 	place["cleared"] = true
 	place["engaged"] = false
 	sim.nests._sync_settlement()
+	sim.raids.relief()
 	sim.emit_event({"type": "pass_open", "position": boss.position})
 
 # --- squads (sim_squads) ----------------------------------------------------------------------------------
@@ -240,6 +267,9 @@ static func problem_in(content: Dictionary) -> String:
 	var guns: Variant = data.get("guns")
 	if not guns is Dictionary or not guns.keys().all(func(id): return content["combat"]["weapons"].has(id) and above.call(guns[id], ["shots", "hurt"])):
 		return "warden.guns: shots and hurt of a weapon"
+	var soft: Variant = data.get("weak")
+	if not soft is Dictionary or not above.call(soft, ["more"]) or float(soft["more"]) < 1.0 or not soft.get("spots") is Dictionary or soft["spots"].is_empty() or not soft["spots"].keys().all(func(k): return k in ["guards", "guns", "blades", "blasts"] and soft["spots"][k] is String):
+		return "warden.weak: more and spots"
 	var rule: Variant = data.get("holes")
 	if not above.call(rule, ["every", "most", "stand", "level"]) or not int(rule["level"]) in [2, 3] or not rule.get("at") is Array or rule["at"].size() > 4 or not rule["at"].all(func(p): return p is Array and p.size() == 2 and absf(float(p[0])) < 11.0 and absf(float(p[1])) < 8.0):
 		return "warden.holes: every, most, stand, level and at"

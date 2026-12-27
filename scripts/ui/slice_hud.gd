@@ -20,6 +20,7 @@ var dawn_card: DawnCard
 var dawn_button: Button
 ## A button of the attack page: "bring", "pay", "help" or "ammo".
 signal raid_requested(action: String)
+signal plan_requested
 ## The quick strip: take this weapon in hand, or open Gear on a slot.
 signal weapon_requested(item: int)
 signal gear_requested(slot: String)
@@ -434,6 +435,7 @@ func _build_menu() -> void:
 	attack_page = AttackPage.new()
 	_menu_pages.attack.add_child(attack_page)
 	attack_page.closed.connect(close_menu)
+	attack_page.plan.connect(func(): plan_requested.emit())
 	attack_page.asked.connect(func(action: String): raid_requested.emit(action))
 	attack_page.minimum_size_changed.connect(_fit_attack)
 	var settings: VBoxContainer = _menu_pages["settings"]

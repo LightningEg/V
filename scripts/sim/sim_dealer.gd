@@ -64,6 +64,22 @@ func villages() -> Array:
 	return sim.neighbors.order.filter(func(id): return sim.neighbors.is_valley(id) and sim.neighbors.opened(id))
 
 # --- what the player says ---------------------------------------------------------------------
+## One tap for a village's swap: sell what it takes, buy what it gives.
+func swap(id: String) -> Dictionary:
+	var deal: Dictionary = sim.neighbors.swap_of(id)
+	if deal.is_empty():
+		return _no("No swap here.")
+	if not sim.neighbors.opened(id):
+		return _no("Walk there or build a Trading post.")
+	var done := set_good(deal["takes"], "sell")
+	if done["ok"]:
+		done = set_good(deal["gives"], "buy")
+	return done
+
+func swapping(id: String) -> bool:
+	var deal: Dictionary = sim.neighbors.swap_of(id)
+	return not deal.is_empty() and goods.get(deal["takes"], {}).get("side", "") == "sell" and goods.get(deal["gives"], {}).get("side", "") == "buy"
+
 ## What is not said (at -1, wish "") stays as it was, or begins by itself: a fair price, the usual amounts.
 func set_good(good: String, side: String, at: int = -1, wish_now: String = "") -> Dictionary:
 	if not sim.inventory.KINDS.has(good) or side not in ["sell", "buy", ""] or wish_now not in WISHES + [""]:

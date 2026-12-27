@@ -85,6 +85,10 @@ func apply_event(event: Dictionary) -> bool:
 	match str(event["type"]):
 		"land_arrived":
 			world.hud.toast.push("You arrive with %s" % event["text"], "★")
+		"land_job":
+			world._sync_buildings()
+			var job: Dictionary = world.settlement.land.data["jobs"][event["job"]]
+			world.hud.toast.push("%s%s" % [job["name"], ". A %s stands there" % world.settlement.spec(event["building"])["name"] if event["building"] != "" else ""], "★")
 		"place_seen":
 			world.news.forget("land") # this line names the land too
 			world.news.tell("%s in the %s" % [event["name"], event["land"]], "★")

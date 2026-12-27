@@ -174,11 +174,11 @@ Attack strength then counts lands of double size: 3.5 for each plus 0.25 times l
 |---|---|---|
 | **1** | Frame rate (§2b) | **Built** |
 | **2** | Floor and ceiling by themselves; the faster wagon | **Built** |
-| **3** | Danger levels and the milestones to the Warden (§11) | Gives everything else a reason. Small: it uses the attacks and the Warden that are there |
+| **3** | Danger levels and the milestones to the Warden (§11, §15) | **Built** |
 | **3½** | Friends grow with how much you trade, luck: who loves what, how many and how tough the nests are, a home of its own, thick hides (§14f) | **Built** |
-| **4** | What this run is: the clues (uneven home, few or many nests, moods of the villages, his weak spot) and the three ways to grow (§12, §14) | Makes the first ten minutes a decision |
+| **4** | What this run is: the clues (uneven home, few or many nests, moods of the villages, his weak spot) and the three ways to grow (§12, §14, §15) | **Built** |
 | **5** | Families: chains, prices, one machine of a kind (§4) | Makes the four ways really different. **Tune the abundance after this** |
-| **6** | Land with a job and more space (§5) | Decides how much comes in |
+| **6** | Land with a job and more space (§5, §15) | **Built**, before step 5 |
 | **7** | Harbour, second boss, the end of a run (§6) | The biggest |
 
 **Risks:** steps 5 and 6 change nearly every price, so many tests must be written anew, and old saves need care. A run could be unwinnable with a poor family: each family has to be tried with a bot before it goes out. The frame rate can only be proven on the owner's phone.
@@ -213,6 +213,10 @@ Attack strength then counts lands of double size: 3.5 for each plus 0.25 times l
 > "Good frind early can be someone that wants what I can spare, maybe we add a modifier where If we trade a lot it gives more levels / So volume matters"
 > "Sometimes I dont have nests, or the map has tough nests make tough nests give me more and colour code them"
 > "No hearts and randomise the neighbour because not all runs should have that / Let the magic of randomness hit, like the concept of a god seed"
+> "Fjx all but it is fine that warden doesnot announce idc abour decorations or badge"
+> "I also open skill trees without know how / Most things in the game i have no idea whats happening"
+> "No nots whats happening, how things are triggered / So i can plan ahead"
+> "Donot tell me how to play the game remove the hints of what to / Focus on supplying me with information and I wll compile / Anno has input and output"
 > "U can even do enemeies that can only be damaged by certain type of weapkns effectively or a certain level like lvl 2 sniper or lvl 2 shotgun"
 > "How each run is unique in terms of decision making tied with information like land bonus or resources. So I can get planks sell it to fet metal"
 > "Enhance the milestones"
@@ -530,3 +534,48 @@ Said once when it happens; also on the attack page and on the card of a nest.
 
 **Chosen by the assistant, open for play:** all numbers; nests round home show through the fog; the seed on the "Start over?" card; an older game draws its lovers and hides when it is loaded.
 **Not built:** the friend asking for help, nests that send groups, empty nests filling again.
+
+## 15. Built 2026-12-27, second part: a run that goes somewhere, and a page that says why
+**Asked (owner):** "Fix all but it is fine that warden does not announce, idc about decorations or badge"; then "I also open skill trees without know how. Most things in the game I have no idea what's happening ... how things are triggered, so I can plan ahead". So: no win screen, no badges, no list of past runs. All of it only in real runs; land 0 (tests, tools, bot) is as it was.
+
+| Part | How it works now |
+|---|---|
+| **Danger levels** | 1 to 10, one more every 8 minutes. Each: everybody 18 % tougher, attacks 8 % larger, a little more harm. New kinds come with a level, not with a minute: 2 Burster, Shield bearer; 3 Stomper, Spitter; 4 Leaper, Howler; 5 Looter, Brute; 6 Dragger and a second side; 8 two bosses; 9 a boss every time. The Warden's fall takes 3 levels off and halves the pace. An older game begins at level 3 at the most |
+| **Thick hides** | Come with levels 3, 5 and 7, told one level ahead with the figures (that weapon all its harm, others 35 %); that kind comes 2.5 times as often. Towers, fire and blasts do 45 % (60 % before) |
+| **Steps to the Warden** | Beat a big attack; own a weapon that breaks his shell; grow big (3 nests, a machine on level 4 or a Trusted village); 6 Guards; the Warden. The first four each give one of three gifts for the whole run: one for work, one that helps, one for the fight, drawn by lot out of 11 |
+| **His weak spot** | Guns, blades, fire and blasts, or Guards: 35 % more harm. Known once you see the pass or a village trusts you |
+| **Swaps** | Some villages take much of one good and give much of another at 65 % of its price. One tap sets both. At least one of the six in every run, metal most often |
+| **Home** | Only one of the good forest and the good scrapyard is sure to lie beside HQ, the other anywhere at home |
+| **Fight skills** | Cost scrap, metal and steel, no longer medicine and clothes (Herb broth and Steel, shared with other branches, stay) |
+| **Land with a job** | Work (machines 30 % faster, things grow back sooner), homes (Houses 25 % cheaper, 1 bed more), stores (half as much again), guard (towers 25 % cheaper, 20 % further). Chosen on the card of the land, can be changed; the building that comes with it comes once |
+| **More space** | A claim takes the square beside it too, when one is explored and free, for a quarter more. Each square counts half for the attacks |
+| **Town, Plan** | What sets things off and what comes next, with the game's own figures: steps, danger, what the strength of an attack is made of, the next town level, skills, friends, land, winter. When the next attack comes and from where is still not told |
+| **Skills page** | Every skill says what it leads to |
+
+**The maths, 250 runs and one course of land (reckoned from the data, not played):**
+| Minute | Squares | Level | Attackers | Health all together |
+|---|---|---|---|---|
+| 12 | 3 | 2 | 7 | 600 |
+| 25 | 7 | 4 | 14 | 1,260 |
+| 40 | 13 | 6 | 18 | 3,290 |
+| 60 | 21 | 8 | 22 | 9,870 |
+| 80 | 25 | 10 | 22 | 14,530 |
+| 110 | 29 | 10 | 22 | 18,050 |
+
+- The first figures made minute 60 half as strong again (14,250 health); both the levels and the weight of a square were lowered.
+- 1 metal costs about 2.7 planks at a village that swaps, up to 30 a day. Before it was 3.4 planks and 3 a day. In 79 of 250 runs one of the three near villages gives metal; the others have to find a far one or take the gift.
+- Carrying swapped goods to another village brings 60 coins on a usual day, 661 in the luckiest of 250 runs.
+- A forest and a scrapyard both beside HQ: 178 of 250 runs (all before). No forest there: 38, no scrapyard: 34. The first trees and piles beside HQ are there in every run.
+
+### 15b. Information, no advice: in and out
+**Asked (owner), while §15 was being built:** "Do not tell me how to play the game, remove the hints of what to. Focus on supplying me with information and I will compile. Anno has input and output."
+
+| Now there | What it shows |
+|---|---|
+| **Town, In / Out** (was Goods) | Every good: stored, in, out and net a minute, measured over the last three minutes. A tap opens each maker and each user with what it does now and what it can do: machines, gatherers, you, nests, bought; machines, homes, building sites, lamps, sold, and what land, skills, gear and hiring cost |
+| **Card of a machine** | What it takes and gives a minute with the people there now, and the same one level higher |
+| **Build page** | What a machine makes a minute for each Maker |
+| **Town, Needs** | What is stuck, with stored, in and out of the good it lacks |
+| **Card of a land** | The figure of each job (+30 %, 1 bed, +50 %, +20 %) |
+
+Gone: "→ do this" under each need, "You could: ..." under Why, "Guards can do this for you", the "Build a Depot" button when all stores are full, "Walk to trees or scrap" at the start, "fits best" on land, and the two skills that "fit now", built the same day. Still there: Help and the pages about a building or a good, which are only seen when they are opened, reasons why something is refused ("Build a Trading post first"), and the guided start, which is off unless it is switched on in the settings.

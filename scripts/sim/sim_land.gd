@@ -43,6 +43,10 @@ var arrived := true
 ## Which city this land belongs to: "" the valley, else an id of data/cities.json. A new town beyond the pass has lands
 ## of its own, with their own names.
 var city := ""
+## LAND WITH A JOB (owner, 2026-12-27: "make the land I purchase make sense or else I sit on mostly empty land", "fix
+## all"): every land of yours is for work, homes, stores or guard. Section -> job of data/land.json "jobs". Chosen when
+## it is claimed, changed by a tap later; the building that comes with it comes once. Never in land 0.
+var jobs: Dictionary = {}
 var _cities: Dictionary = {}
 ## Building -> the one city it can stand in.
 var _only: Dictionary = {}
@@ -90,12 +94,13 @@ static func _shuffled(list: Array, rng: RandomNumberGenerator) -> Array:
 	return out
 
 # --- making a land --------------------------------------------------------------------------------------
-## The sections of a new run. Beside HQ there is always a forest and a scrap section, farmland is always at home.
+## The sections of a new run. Beside HQ there is always a good forest or a good scrapyard, the other one and farmland is always at home.
 func make(new_number: int, new_city: String = "") -> void:
 	number = new_number
 	city = new_city
 	regions = {}
 	places = []
+	jobs = {}
 	arrival = ""
 	arrived = number == 0 or city != ""
 	if number == 0:
@@ -130,9 +135,13 @@ func _make_home(rng: RandomNumberGenerator) -> void:
 		if not pools.has(key):
 			pools[key] = []
 		pools[key].append(r["id"])
-	regions[near[0]] = pools["forest+"][0]
-	regions[near[1]] = pools["scrap+"][0]
-	var rest := _shuffled([near[2], near[3]] + CORNERS, rng)
+	# One of the two good ones is sure to lie beside HQ, the other anywhere at home: some runs begin with wood, some with
+	# scrap, and some lucky ones with both (owner, 2026-12-27: "every run its own").
+	var first := ["forest+", "scrap+"] if rng.randf() < 0.5 else ["scrap+", "forest+"]
+	regions[near[0]] = pools[first[0]][0]
+	var other: Vector2i = _shuffled([near[1], near[2], near[3]] + CORNERS, rng)[0]
+	regions[other] = pools[first[1]][0]
+	var rest := _shuffled(([near[1], near[2], near[3]] + CORNERS).filter(func(s): return s != other), rng)
 	var fields := rest.filter(func(s): return not NO_FIELDS.has(s)).slice(0, int(mix["farm"]))
 	for s in fields:
 		regions[s] = pools["farm"].pop_back()
@@ -357,6 +366,45 @@ func tagged(tag: String) -> Array:
 			out.append(s)
 	return out
 
+# --- the job of a land ----------------------------------------------------------------------------------
+func has_jobs() -> bool:
+	return number != 0
+
+func job_of(s: Vector2i) -> String:
+	return str(jobs.get(s, ""))
+
+func _job(s: Vector2i) -> Dictionary:
+	return data["jobs"][jobs[s]] if jobs.has(s) else {}
+
+## What this land is best for: its good where there is one to bring in.
+func best_job(s: Vector2i) -> String:
+	var own := trait_of(s)
+	if own.has("reach"):
+		return "guard"
+	if own.has("store") or region(s).has("store"):
+		return "stores"
+	return "work" if type_of(s) != "open" or not region(s).get("tags", []).is_empty() else "homes"
+
+## What comes with the land for a job, the first of these that fits there.
+func brings(job: String, s: Vector2i) -> Array:
+	var lists: Dictionary = data["jobs"][job]["brings"]
+	return lists.get(type_of(s), lists.get("any", []))
+
+func store_share(s: Vector2i) -> float:
+	return 1.0 + float(_job(s).get("store", 0.0))
+
+func more_beds(s: Vector2i) -> int:
+	return int(_job(s).get("beds", 0))
+
+## The building of its job, once: called right after the claim. Returns its kind ("" = no room for any).
+func bring(sim, s: Vector2i) -> String:
+	if not jobs.has(s):
+		return ""
+	for kind in brings(jobs[s], s):
+		if sim.settlement.has_blueprint(kind) and _build_free(sim, kind, s * 8 + Vector2i(3, 3)).x != 9999:
+			return kind
+	return ""
+
 func extra_store(s: Vector2i) -> int:
 	return int(region(s).get("store", trait_of(s).get("store", 0))) if s != HQ else 0
 
@@ -433,11 +481,12 @@ static func rich(s: Vector2i) -> int:
 
 ## How much sooner things grow back here.
 func regrow_factor(s: Vector2i) -> float:
-	return float(trait_of(s).get("regrow", 1.0)) * (float(data["rim_regrow"]) if Valley.is_rim(s) else 1.0)
+	return float(trait_of(s).get("regrow", 1.0)) * float(_job(s).get("regrow", 1.0)) * (float(data["rim_regrow"]) if Valley.is_rim(s) else 1.0)
 
 ## How much further a tower shoots here.
 func reach_factor(anchor: Vector2i) -> float:
-	return float(trait_of(Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))).get("reach", 1.0))
+	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
+	return float(trait_of(s).get("reach", 1.0)) * float(_job(s).get("reach", 1.0))
 
 func at_home(kind: String, s: Vector2i) -> bool:
 	return s != HQ and HOME_OF.get(type_of(s), []).has(kind)
@@ -470,8 +519,8 @@ func _gather_bonus(role: String, owned: Dictionary) -> float:
 var _work := {}
 var _work_of := []
 func work_factor(kind: String, anchor: Vector2i) -> float:
-	if _work_of.is_empty() or not is_same(_work_of[0], places) or not is_same(_work_of[1], regions) or _work_of[2] != [places.size(), regions.size(), number]:
-		_work_of = [places, regions, [places.size(), regions.size(), number]]
+	if _work_of.is_empty() or not is_same(_work_of[0], places) or not is_same(_work_of[1], regions) or _work_of[2] != [places.size(), regions.size(), number, jobs.hash()]:
+		_work_of = [places, regions, [places.size(), regions.size(), number, jobs.hash()]]
 		_work = {}
 	var key := [kind, anchor]
 	if not _work.has(key):
@@ -480,7 +529,7 @@ func work_factor(kind: String, anchor: Vector2i) -> float:
 
 func _work_factor(kind: String, anchor: Vector2i) -> float:
 	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
-	var out := home_work(kind) if at_home(kind, s) else 1.0
+	var out := (home_work(kind) if at_home(kind, s) else 1.0) * float(_job(s).get("faster", 1.0))
 	if trait_of(s).get("kinds", []).has(kind):
 		out *= float(trait_of(s)["faster"])
 	for p in places:
@@ -489,9 +538,11 @@ func _work_factor(kind: String, anchor: Vector2i) -> float:
 	return out
 
 ## Wide ground and Old foundations: what a building in this section costs, as a share.
-func building_share(s: Vector2i) -> float:
+## `role`: the job of the land makes homes or towers cheaper.
+func building_share(s: Vector2i, role: String = "") -> float:
 	var p := place_at(s)
-	return float(trait_of(s).get("price", 1.0)) * (float(rule(p)["price"]) if not p.is_empty() and p["kind"] == "foundations" else 1.0)
+	var job := float(_job(s).get("price", 1.0)) if job_of(s) == {"house": "homes", "defence": "guard"}.get(role, "-") else 1.0
+	return job * float(trait_of(s).get("price", 1.0)) * (float(rule(p)["price"]) if not p.is_empty() and p["kind"] == "foundations" else 1.0)
 
 ## The soldiers' camp: goods and coins of a Guard, as a share.
 func guard_share(town) -> float:
@@ -679,6 +730,8 @@ func snapshot() -> Dictionary:
 	var out := {"number": number, "regions": regions.duplicate(), "places": places.duplicate(true), "arrival": arrival, "arrived": arrived}
 	if city != "":
 		out["city"] = city
+	if not jobs.is_empty():
+		out["jobs"] = jobs.duplicate()
 	return out
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
@@ -705,6 +758,9 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 			return false
 	if record["places"].size() > rules["places"].size():
 		return false
+	var work: Variant = record.get("jobs", {})
+	if not work is Dictionary or not work.keys().all(func(s): return s is Vector2i and s != HQ and Valley.valid_section(s) and rules["jobs"].has(work[s])):
+		return false
 	var used := {}
 	for p in record["places"]:
 		if not p is Dictionary or not rules["places"].has(p.get("kind")) or not p.get("cell") is Vector2i or not p.get("seen") is bool or not p.get("done") is bool or not p.get("count") is int or int(p["count"]) < 0 or int(p["count"]) > 1000:
@@ -721,6 +777,7 @@ func restore(record: Dictionary) -> void:
 	city = str(record.get("city", ""))
 	regions = record.get("regions", {}).duplicate()
 	places = record.get("places", []).duplicate(true)
+	jobs = record.get("jobs", {}).duplicate()
 	arrival = str(record.get("arrival", ""))
 	arrived = bool(record.get("arrived", true))
 	if number > 0 and city == "" and not regions.keys().any(func(s): return not Valley.is_old(s)):

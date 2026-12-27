@@ -378,6 +378,8 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 	if hide < 1.0:
 		amount = maxi(1, roundi(float(amount) * hide))
 		stopped = stopped or not with.is_empty()
+	if e == sim.warden.boss:
+		amount = roundi(float(amount) * sim.warden.weakness(by, with))
 	if e == sim.warden.boss and sim.warden.whole():
 		amount = sim.warden.through(amount, through or push >= 2.0)
 		stopped = sim.warden.whole()

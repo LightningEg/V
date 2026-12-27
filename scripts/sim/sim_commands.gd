@@ -38,6 +38,12 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 					called = sim.raids.buy_ammo()
 			result["ok"] = called["ok"]
 			result["reason"] = called["reason"]
+		"gift":
+			_done(result, sim.steps.take(str(command.get("id", ""))))
+		"land_job":
+			_done(result, sim.settlement.give_job(command.get("cell", Vector2i.MAX), str(command.get("job", ""))))
+			if result["ok"]:
+				sim.refresh_worker_intervals()
 		"gear":
 			_gear(sim, command, result)
 		"guards":
@@ -306,12 +312,24 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				settlement.last_result = "Needs %d coins to claim land outside the home valley (you have %d)." % [coin_cost, int(sim.neighbors.coins)]
 				result["reason"] = settlement.last_result
 				return
+			var second: Vector2i = settlement.with_it(cell)
 			success = settlement.claim(cell, faction.first_assigned)
 			if success:
 				sim.neighbors.coins -= coin_cost
 				_event(result, "section_claimed", {"cell": cell})
 				sim.raids.town_grew(cell)
 				var moves := Borders.push(sim, cell)
+				if second != settlement.NO_SQUARE: # the square beside it comes along
+					settlement.owned[second] = true
+					settlement.revision += 1
+					moves += Borders.push(sim, second)
+				if settlement.land.has_jobs():
+					var job: String = id if settlement.land.data["jobs"].has(id) else settlement.land.best_job(cell)
+					for s in [cell, second]:
+						if s != settlement.NO_SQUARE:
+							settlement.give_job(s, job)
+					var brought: String = settlement.land.bring(sim, cell)
+					_event(result, "land_job", {"cell": cell, "job": job, "building": brought})
 				if not moves.is_empty():
 					_event(result, "walls_moved", {"cell": cell, "moves": moves})
 	result["ok"] = success
@@ -353,6 +371,8 @@ static func _deal(sim, c: Dictionary, result: Dictionary) -> void:
 			done = sim.dealer.order(str(c.get("id", "")), bool(c.get("on", true)))
 		"crew":
 			done = sim.dealer.set_crew(int(c.get("value", 0)))
+		"swap":
+			done = sim.dealer.swap(str(c.get("id", "")))
 	result["ok"] = done["ok"]
 	result["reason"] = done["reason"]
 
@@ -1057,7 +1077,10 @@ static func claim_coins(sim, section: Vector2i) -> int:
 	for s in sim.settlement.owned:
 		if not Valley.is_home(s):
 			outer += 1
-	return int(claims["valley_coins"]) + int(claims["valley_step"]) * outer
+	var coins := int(claims["valley_coins"]) + int(claims["valley_step"]) * outer
+	if sim.settlement.with_it(section) != sim.settlement.NO_SQUARE:
+		coins = ceili(float(coins) * float(sim.land.data["with_it"]["price"]))
+	return coins
 
 static func _done(result: Dictionary, done: Dictionary) -> void:
 	result["ok"] = bool(done.get("ok", false))

@@ -128,7 +128,7 @@ func _build_cards() -> void:
 	var words := ""
 	for child in panel.card_parts["sawmill"]["recipe"].find_children("*", "Label", true, false):
 		words += child.text + " "
-	check(words == "3 wood → 2 planks · L3 ", "the Sawmill card shows what goes in and what comes out by name (%s)" % words)
+	check(words.begins_with("3 wood → 2 planks · ") and words.ends_with(" a minute for each Maker · L3 "), "the Sawmill card shows what goes in and what comes out by name (%s)" % words)
 	var sawmill: Dictionary = panel.card_parts["sawmill"]
 	sawmill["look"].pressed.emit()
 	var page := _words(world.guide.look)

@@ -178,6 +178,14 @@ static func checklist_lines(world, s: Vector2i) -> Array:
 		bad.append("✓ " + " · ".join(good))
 	return bad
 
+## The four jobs of a land, the chosen one lit.
+static func job_tiles(town, s: Vector2i, picked: String) -> Array:
+	var out: Array = []
+	for id in town.land.data["jobs"]:
+		var job: Dictionary = town.land.data["jobs"][id]
+		out.append({"id": "job:" + id, "icon": job["icon"], "title": str(job["name"]), "text": str(job["short"]), "picked": id == picked})
+	return out
+
 ## The section card model. `round_trip`: seconds to the nearest hub and back (< 0 = work it out here).
 static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 	var town = world.settlement
@@ -198,6 +206,10 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 	var model := {"title": str(info[0]).to_upper() if seen and not town.land.trait_of(s).is_empty() else "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "facts": facts(sim, s) if seen else danger(sim, s), "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
 	if town.owned.has(s):
 		model["badge"] = "Yours"
+		if town.land.has_jobs() and s != town.land.HQ:
+			model["tiles"] = job_tiles(town, s, town.land.job_of(s))
+			if town.land.job_of(s) != "":
+				lines.append(str(town.land.data["jobs"][town.land.job_of(s)]["text"]))
 		if far:
 			lines.append("Far from storage (%d s): a Warehouse here makes it a hub" % roundi(round_trip))
 		return model
@@ -231,6 +243,15 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 				more.append(saving)
 	if far:
 		lines.append("Far from storage (%d s): goods will be slow" % roundi(round_trip))
+	if seen and town.adjacent(s) and town.land.has_jobs():
+		var sel: Dictionary = world.selection
+		var job: String = sel["job"] if sel.get("id") is Vector2i and sel["id"] == s and sel.has("job") else town.land.best_job(s)
+		model["tiles"] = job_tiles(town, s, job)
+		var comes: Array = town.land.brings(job, s).filter(town.has_blueprint)
+		lines.append(str(town.land.data["jobs"][job]["text"]) + (". Comes with a %s" % str(town.spec(comes[0])["name"]) if not comes.is_empty() else ""))
+		var second: Vector2i = town.with_it(s)
+		if second != town.NO_SQUARE:
+			lines.append("With it: %s" % str(town.region_info(second)[0]))
 	if seen and town.adjacent(s):
 		var caption := "Claim this land · " + cost_words(town.claim_cost(s))
 		var coins: int = Commands.claim_coins(sim, s)

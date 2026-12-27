@@ -961,11 +961,20 @@ func apply_event(event: Dictionary) -> bool:
 						fx.chips(Vector3(at.x + sin(i * 1.26) * 0.8, 0.9, at.z + cos(i * 1.26) * 0.8), SPLASH if i % 2 == 0 else DUST, 12, 0.18, 3.0, 0.9)
 					world.camera_kick(0.14)
 					world.sound.feedback("boom")
+		"danger_rose":
+			var PlanPage := preload("res://scripts/ui/plan_page.gd")
+			var now: Array = PlanPage.news_of(event["now"])
+			world.hud.toast.push_urgent("Danger %d. %s" % [event["level"], ". ".join(PackedStringArray(now)) if not now.is_empty() else "Everybody is tougher"], "⚔", "danger")
+			world.sound.feedback("call")
+			world._save_soon()
+		"step_reached":
+			world.hud.toast.push("Done: %s%s" % [event["name"], ". Gift: Town, Plan" if event["gift"] else ""], "✓", "step")
+			world._save_soon()
 		"hide_grown": # said once, in time to get the weapon; those already standing about get their rock too
 			for seen in _views.values() + _nest_views:
 				if is_instance_valid(seen):
 					seen.grow_hide(str(event["kind"]))
-			world.hud.toast.push_urgent("%ss grow a thick hide: %s works best" % [event["name"], event["weapon"]], "✦", "hide")
+			world.hud.toast.push_urgent(event["text"], "✦", "hide")
 		"burst":
 			_burst(event)
 		"looted":
@@ -1045,7 +1054,7 @@ func apply_event(event: Dictionary) -> bool:
 			world.world_hq.fell(event)
 		"item_broken":
 			world.sound.feedback("worn")
-			world.hud.toast.push("%s is worn out: repair it" % str(event["name"]), "✕", "worn:%s" % event["name"])
+			world.hud.toast.push("%s is worn out" % str(event["name"]), "✕", "worn:%s" % event["name"])
 		"band_came":
 			world.sound.feedback("call")
 			var parts: PackedStringArray = []
@@ -1072,7 +1081,6 @@ func apply_event(event: Dictionary) -> bool:
 		"band_beaten":
 			if int(event["coins"]) > 0:
 				world.field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), event["position"], Kit.GOLD)
-			world.news.after_group()
 		"walls_moved":
 			world._sync_buildings()
 			for m in event["moves"]:

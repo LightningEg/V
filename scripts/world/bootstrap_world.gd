@@ -439,6 +439,7 @@ func _ready() -> void:
 	hud.build_requested.connect(func(kind: String):
 		set_management(true, "build")
 		strategy_panel.focus_building(kind))
+	hud.plan_requested.connect(open_plan)
 	hud.needs_requested.connect(func(): set_management(true, "facts"); facts_panel.focus_needs(); _update_hud())
 	hud.map_requested.connect(func():
 		hud.close_menu()
@@ -1097,12 +1098,6 @@ func _full_store() -> String:
 	var here := HeroWork.storage_in_reach(sim)
 	return here if not here.is_empty() and inventory.holder_free(here) == 0 and HeroWork.depositable(sim) > 0 else ""
 
-## Goods to put down and not one store with room: a new Depot helps, unless a store is being built already.
-func _depot_offered() -> bool:
-	if _full_store().is_empty() or not settlement.has_blueprint("depot"):
-		return false
-	return not sim.site_ids().any(func(id): return settlement.HOLDER_KINDS.has(sim.sites[id].kind))
-
 ## The nearest door to storage: {id, point, metres}, {} when storage is full.
 func nearest_dropoff() -> Dictionary:
 	var best := {}
@@ -1675,8 +1670,6 @@ func _hud_buttons() -> void:
 	if manage_available() and not paused_game and not management_open and not build_mode.active:
 		if world_trade.stall_available(sim.context_snapshot()):
 			mobile.show_context("stall", "Trade")
-		elif not guided_return and _depot_offered():
-			mobile.show_context("depot", "Build a\nDepot", "hammer")
 	if hud.side_buttons != mobile.any_button():
 		hud.side_buttons = mobile.any_button()
 		hud.position_tabs()
@@ -1690,9 +1683,6 @@ func _hud_maps() -> void:
 func _pill_text() -> String:
 	if build_mode != null and build_mode.active:
 		return ""
-	# A new free-play town: one line that says how it starts, until something was carried or stored.
-	if free_play and interaction.begins_with("SAFE HQ") and inventory.cargo_total() == 0 and inventory.deposited_snapshot().values().all(func(n): return int(n) == 0):
-		return "Walk to trees or scrap: you gather by yourself"
 	if interaction.begins_with("AUTO-GATHER") or interaction.begins_with("Trade at ") or interaction.begins_with("Return supplies") or interaction == "Storage · nothing to deposit":
 		return ""
 	if free_play and (interaction.begins_with("SAFE HQ") or interaction.begins_with("Storage · tap")):
@@ -2478,6 +2468,12 @@ func goal_card_text() -> String:
 func _show_goal_card() -> void:
 	world_screens.show_goal_card(self)
 
+## Town -> Plan: what sets things off and what comes next.
+func open_plan() -> void:
+	set_management(true, "facts")
+	facts_panel.focus_plan()
+	_update_hud()
+
 func _open_management_tab(key: String) -> void:
 	world_screens.open_tab(self, key)
 
@@ -2918,8 +2914,6 @@ func _mobile_command(action: String) -> void:
 	match action:
 		"stall":
 			world_trade.open_stall()
-		"depot":
-			begin_build_mode("depot")
 		"deposit":
 			deposit()
 		"fetch":
@@ -3570,6 +3564,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	_took(sim.fields.restore(data["fields"]),"fields")
 	_took(sim.facts.restore(data["facts"]),"facts")
 	# Before the people: what they carry depends on skills.
+	sim.steps.restore(data.get("steps",{})) # before the skills: its gifts add to them
 	sim.skills.restore(data["skills"])
 	settlement.level_out()
 	sim.sync_stations()

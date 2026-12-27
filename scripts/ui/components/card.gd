@@ -12,6 +12,7 @@ const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StateBar = preload("res://scripts/ui/components/state_bar.gd")
 const GoodsChip = preload("res://scripts/ui/components/goods_chip.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const InOut = preload("res://scripts/ui/in_out.gd")
 const TouchScroll = preload("res://scripts/ui/touch_scroll.gd")
 signal action(id: String)
 var model: Dictionary = {}
@@ -221,6 +222,19 @@ func _products(items: Array) -> void:
 		said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_fit(b, row, Vector2(0, 46))
 
+## What goes in and out a minute with the people there now, and one level higher.
+func _minute(figures: Dictionary, title: String) -> void:
+	if figures.is_empty():
+		return
+	var r := _flow(title.replace(" ", ""), 6)
+	Kit.label(r, title, 15, Kit.QUIET).custom_minimum_size.x = 66
+	for good in figures["in"]:
+		Kit.amount(r, Kit.good_texture(str(good)), "−" + InOut.number(float(figures["in"][good])), Kit.WARN, 16, 24)
+	if not figures["in"].is_empty():
+		Kit.label(r, "→", 16, Kit.QUIET)
+	for good in figures["out"]:
+		Kit.amount(r, Kit.good_texture(str(good)), "+" + InOut.number(float(figures["out"][good])), Kit.GOOD, 16, 24)
+
 ## The next bigger bag, one tap.
 func _bag(bag: Dictionary) -> void:
 	if bag.is_empty():
@@ -334,6 +348,8 @@ func _build() -> void:
 	if not second:
 		_order(model.get("order", {}))
 		_products(model.get("products", []))
+		_minute(model.get("minute", {}), "A minute")
+		_minute(model.get("minute_next", {}), "Level %d" % int(model.get("minute_next", {}).get("level", 0)))
 		_bag(model.get("bag", {}))
 	var recipe: Dictionary = model.get("recipe", {}) if not second else {}
 	if not recipe.is_empty():

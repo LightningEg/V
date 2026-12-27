@@ -10,10 +10,15 @@ const Kit=preload("res://scripts/ui/kit.gd")
 const JOB_ICONS=preload("res://scripts/ui/faction_panel.gd").JOB_ICONS
 const StockPage=preload("res://scripts/ui/stock_page.gd")
 const TownNeeds=preload("res://scripts/ui/town_needs.gd")
-const MODES := ["Needs","Goods","Storage"]
+const PlanPage=preload("res://scripts/ui/plan_page.gd")
+const InOut=preload("res://scripts/ui/in_out.gd")
+const LookUp=preload("res://scripts/ui/look_up.gd")
+const TouchScroll=preload("res://scripts/ui/touch_scroll.gd")
+const MODES := ["Needs","In / Out","Storage","Plan"]
 const NEEDS_MODE := 0
 const GOODS_MODE := 1
 const STORAGE_MODE := 2
+const PLAN_MODE := 3
 signal focus(point: Vector3)
 signal open_tab(tab: String)
 signal mode_changed(index: int)
@@ -31,11 +36,15 @@ var mode := 0
 var numbers_box: VBoxContainer
 var storage_box: StockPage
 var needs_box: VBoxContainer
+var plan_box: PlanPage
 var forecast_label: Label
 var _key := ""
 var _was_shown := false
-## The "+ made − used" line is read once; later openings leave it out.
-var _goods_seen := 0
+## The good whose makers and users are shown.
+var open_good := ""
+## The figures of the town and the step they are of.
+var _rates: Array=[]
+var _rates_at := -1
 
 ## Mode -> what its page was last made of: it is only made anew when that changed.
 var _made:={}
@@ -60,6 +69,11 @@ func _ready() -> void:
 	storage_box.build_store.connect(func(): build_store.emit())
 	storage_box.look.connect(func(good: String): look.emit(good))
 	needs_box=Kit.column(col)
+	plan_box=PlanPage.new()
+	plan_box.name="Plan"
+	col.add_child(plan_box)
+	plan_box.command.connect(func(cmd: Dictionary): command.emit(cmd))
+	plan_box.open_tab.connect(func(tab: String): open_tab.emit(tab))
 	panel.hide()
 	set_mode(GOODS_MODE)
 
@@ -68,6 +82,7 @@ func set_mode(index: int) -> void:
 	numbers_box.visible=mode==GOODS_MODE
 	storage_box.visible=mode==STORAGE_MODE
 	needs_box.visible=mode==NEEDS_MODE
+	plan_box.visible=mode==PLAN_MODE
 	_key=""
 	_opened=true
 	mode_changed.emit(mode)
@@ -80,6 +95,9 @@ func focus_storage(good: String="") -> void:
 ## The needs chip on the HUD opens this sheet on its Needs view.
 func focus_needs() -> void:
 	_focus_mode(NEEDS_MODE)
+
+func focus_plan() -> void:
+	_focus_mode(PLAN_MODE)
 
 func _focus_mode(index: int) -> void:
 	# Asked for by name: the opening rule below must not change it.
@@ -128,6 +146,9 @@ func _tapped(source: Dictionary) -> void:
 		open_goals.emit()
 	elif str(source.get("open","")) != "":
 		open_tab.emit(str(source["open"]))
+	elif source.has("good") and source.has("made"):
+		open_good="" if open_good==str(source["good"]) else str(source["good"])
+		_key=""
 	elif source.has("point"):
 		focus.emit(source["point"])
 
@@ -135,17 +156,7 @@ func _build_numbers(world) -> void:
 	Kit.clear(numbers_box)
 	var data:=FactsData.numbers(world.sim)
 	forecast_label=Kit.label(numbers_box,forecast_text(world.sim.facts.forecast()),16,Kit.QUIET)
-	for g in data["goods"]:
-		var line:=_row(numbers_box,Kit.good_texture(str(g["good"])),Kit.words(str(g["good"])),str(int(g["stock"])),g)
-		var low:=FactsData.short_line(g)
-		if low!="":
-			Kit.label(line,low,15,Kit.WARN).name="Low"
-		if float(g["made"])>=0.5:
-			Kit.label(line,"+%.0f" % float(g["made"]),16,Kit.GOOD).name="Made"
-		if float(g["used"])>=0.5:
-			Kit.label(line,"−%.0f" % float(g["used"]),16,Kit.WARN).name="Used"
-	if not data["goods"].is_empty() and _goods_seen<=1:
-		Kit.label(numbers_box,"+ made  − used, each day",15,Kit.QUIET)
+	_build_in_out(world.sim,data["goods"])
 	for j in data["jobs"]:
 		var text:=FactsData.job_line(j)
 		var line:=_row(numbers_box,Art.of(str(JOB_ICONS[str(j["job"])])),str(j["job"]).capitalize(),str(int(j["people"])),j)
@@ -156,7 +167,76 @@ func _build_numbers(world) -> void:
 		words.size_flags_stretch_ratio=6.0
 		words.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 
-## Needs (owner, 2026-12-22): what is stuck and one way out of each. Tapping goes to where it can be fixed.
+## Every good: what lies there, what comes in and what goes out a minute. A tap opens who makes it and who uses it.
+func _build_in_out(sim,facts: Array) -> void:
+	var head:=Kit.row(numbers_box,8)
+	head.name="Head"
+	Kit.label(head,"A minute, measured" if sim.flow.ready() else "A minute, as it could be",15,Kit.QUIET).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	for word in ["In","Out","Net"]:
+		_figure(head,word,Kit.QUIET,15)
+	var known:={}
+	for g in facts:
+		known[g["good"]]=g
+	for r in rates(sim):
+		if not known.has(r["good"]) and int(r["stock"])<=0 and r["from"].is_empty():
+			continue
+		_in_out_row(sim,r,known.get(r["good"],{}))
+
+## All goods, worked out twice in a second of play at the most.
+func rates(sim) -> Array:
+	if _rates_at!=int(sim.clock.ticks)/5:
+		_rates_at=int(sim.clock.ticks)/5
+		_rates=InOut.town(sim,sim.inventory.KINDS.filter(func(good): return FactsData.ReleaseGate.good_shown(sim,good)))
+	return _rates
+
+func _figure(parent: Control,text: String,color: Color,size: int=17) -> Label:
+	var l:=Kit.label(parent,text,size,color)
+	l.custom_minimum_size.x=54
+	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	return l
+
+func _in_out_row(sim,r: Dictionary,fact: Dictionary) -> void:
+	var good:=str(r["good"])
+	var source: Dictionary=fact.duplicate()
+	source.merge({"good":good,"stock":r["stock"],"made":r["in"],"used":r["out"]},true)
+	var line:=_row(numbers_box,Kit.good_texture(good),Kit.words(good),str(int(r["stock"])),source)
+	line.get_parent().name="Good_"+good
+	var measured: bool=r["ready"]
+	var came: float=r["in"] if measured else r["can_in"]
+	var went: float=r["out"] if measured else r["can_out"]
+	_figure(line,InOut.number(came) if came>=0.05 else "–",Kit.GOOD if came>=0.05 else Kit.QUIET).name="In"
+	_figure(line,InOut.number(went) if went>=0.05 else "–",Kit.WARN if went>=0.05 else Kit.QUIET).name="Out"
+	var net:=came-went
+	_figure(line,("+" if net>0 else "−")+InOut.number(absf(net)) if absf(net)>=0.05 else "0",Kit.GOOD if net>=0.05 else (Kit.BAD if net<=-0.05 else Kit.QUIET)).name="Net"
+	if open_good!=good:
+		return
+	var card:=Kit.card(numbers_box,4)
+	card.name="Open_"+good
+	for side in [["In","from",Kit.GOOD],["Out","to",Kit.WARN]]:
+		var top:=Kit.row(card,8)
+		Kit.title(top,side[0],17).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		_figure(top,"Now",Kit.QUIET,15)
+		_figure(top,"Can",Kit.QUIET,15)
+		if r[side[1]].is_empty():
+			Kit.label(card,"Nobody",16,Kit.QUIET)
+		for who in r[side[1]]:
+			var row:=Kit.row(card,8)
+			row.name=str(side[0])+"_"+str(who["id"])
+			Kit.picture(row,LookUp.art_of(str(who["id"])) if who["building"] else Kit.texture(InOut.OTHERS[who["id"]][1]),30)
+			var called:=Kit.label(row,InOut.name_of(sim,who),16)
+			called.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			called.clip_text=true
+			_figure(row,InOut.number(float(who["now"])) if measured else "…",side[2],16)
+			_figure(row,InOut.number(float(who["can"])) if float(who["can"])>=0.0 else "",Kit.QUIET,16)
+	var last:=Kit.row(card,8)
+	var days:=FactsData.short_line(fact) if not fact.is_empty() else ""
+	Kit.label(last,days.left(1).to_upper()+days.substr(1),15,Kit.WARN).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	if source.has("point"):
+		Kit.button(last,"Show",func(): focus.emit(source["point"]),false,null,84).name="Show"
+	Kit.button(last,"About",func(): look.emit(good),false,null,84).name="About"
+
+## Needs: what is stuck, with the figures of the good it lacks. No way out is told any more (owner, 2026-12-27: "remove the
+## hints of what to do"). Tapping goes to the place.
 ## The guided start keeps its goal card one tap away as the first row.
 func _build_needs(rows: Array,with_goals: bool=false,short: bool=false) -> void:
 	Kit.clear(needs_box)
@@ -174,9 +254,21 @@ func _build_needs(rows: Array,with_goals: bool=false,short: bool=false) -> void:
 		var words:=Kit.column(line,2)
 		words.alignment=BoxContainer.ALIGNMENT_CENTER
 		Kit.label(words,str(need["text"]),16,Kit.TEXT,true)
-		Kit.label(words,("" if str(need.get("act",""))=="ammo" else "→ ")+str(need["fix"]),15,Kit.GOOD,true)
+		var figures:=_figures_of(need)
+		if figures!="":
+			Kit.label(words,figures,15,Kit.QUIET,true).name="Figures"
 		if str(need.get("act",""))=="ammo":
 			_ammo_button(line)
+
+## "12 stored · in 3 · out 9 a minute" for the good a row is about.
+func _figures_of(need: Dictionary) -> String:
+	if str(need.get("act",""))=="ammo":
+		return "%d left" % _raids.sim.strategy.ammo_total()
+	for r in rates(_raids.sim):
+		if r["good"]==str(need.get("good","")):
+			var side:="" if r["ready"] else "can_"
+			return "%d stored · in %s · out %s a minute" % [int(r["stock"]),InOut.number(float(r[side+"in"])),InOut.number(float(r[side+"out"]))]
+	return ""
 
 ## Ammo for coins, right in its row (the same lot and price as on the attack page).
 func _ammo_button(line: HBoxContainer) -> void:
@@ -226,6 +318,17 @@ func _build_glance(world,rows: Array) -> void:
 		Kit.label(line,str(row["text"]),19,ink)
 		Kit.amount(line,Kit.texture("clock"),str(row["days"]),ink,15,20).mouse_filter=Control.MOUSE_FILTER_IGNORE
 
+func _show_plan(world) -> void:
+	var rows: Array=PlanPage.facts(world.sim)
+	var key:=var_to_str(rows)
+	if key==_key or TouchScroll.finger_on(plan_box):
+		return
+	_key=key
+	if key!=_made.get(mode,""):
+		_made[mode]=key
+		plan_box.show_facts(rows)
+		TouchSizes.apply(panel,world.text_scale())
+
 static func glance(sim) -> Array:
 	var people: int=sim.workers.filter(func(w): return w.health_status!="dead").size()
 	var beds: int=sim.housing.total_beds()
@@ -257,11 +360,14 @@ func refresh(world,show_panel: bool) -> void:
 		set_mode(NEEDS_MODE)
 	var needs: Array=world.town_needs.rows(world.sim,5) if mode==NEEDS_MODE else []
 	var numbers: Array=glance(world.sim) if mode==NEEDS_MODE else []
-	if mode==GOODS_MODE and _key=="":
-		_goods_seen+=1
 	_raids=world.sim.raids
 	var stock:=StockPage.facts(world.sim) if mode==STORAGE_MODE else {}
-	var key:=str([mode,needs,_raids.sim.neighbors.coins>=_raids.ammo_price(),numbers.map(func(row): return [row["text"],row.get("days",""),row["bad"]])]) if mode==NEEDS_MODE else (var_to_str([mode,stock,storage_box.open]) if mode==STORAGE_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()]))
+	if mode==PLAN_MODE:
+		_show_plan(world)
+		return
+	var key:=str([mode,needs.map(func(need): return [need,_figures_of(need)]),_raids.sim.neighbors.coins>=_raids.ammo_price(),numbers.map(func(row): return [row["text"],row.get("days",""),row["bad"]])]) if mode==NEEDS_MODE else (var_to_str([mode,stock,storage_box.open]) if mode==STORAGE_MODE else var_to_str([mode,open_good,world.sim.clock.ticks/50,world.sim.inventory.stock_total()]))
+	if mode==GOODS_MODE and _key!="" and TouchScroll.finger_on(numbers_box):
+		return
 	if key==_key or (_opened and key==_made.get(mode,"")): # what was made the last time is still right
 		_key=key
 		_opened=false

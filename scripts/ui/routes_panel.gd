@@ -440,6 +440,15 @@ func _build_orders(sim,orders: Dictionary) -> void:
 		var love: String=StallView.loves(sim,id)
 		if love!="":
 			Kit.amount(card,Kit.good_texture(sim.neighbors.eager_for(id)),love,Kit.GOOD,15,22).name="Loves"
+		var deal: String=StallView.swaps(sim,id)
+		if deal!="":
+			var line:=Kit.row(card,8)
+			Kit.amount(line,Kit.good_texture(sim.neighbors.swap_of(id)["gives"]),deal,Kit.GOOD,15,22).name="Swap"
+			Kit.space(line)
+			if sim.dealer.swapping(id):
+				Kit.label(line,"✓ On",15,Kit.GOOD)
+			else:
+				Kit.button(line,"Swap",func(): command.emit({"cmd":"deal","action":"swap","id":id}),false,null,84).name="StartSwap"
 		if orders[id].is_empty():
 			continue
 		order_choice(card,sim,orders[id],func(): command.emit({"cmd":"order","action":"pick","id":id}))
