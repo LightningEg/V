@@ -1,6 +1,6 @@
-# 19 · Every run its own: proposal (2026-12-27, second version)
+# 19 · Every run its own (2026-12-27, fourth version)
 
-**A proposal. Nothing here is built. Open questions: §8.** Second version after the owner's answers (§9): floor and ceiling worked out by the game, land with a purpose, and the frame rate first. Numbers marked *start* are first guesses.
+**Steps 1 and 2 are built (§2b, §3). The rest is still a proposal.** Fourth version: §11 (danger and milestones), §12 (what makes a run its own) and §13 (their maths) are new, after the owner's "the first milestone is get stronger to defeat the warden". Third version, after the owner's "Yes but give me more space per land", "I want every choice early in the game to matter and shape the game" and "heavily do the math on the play and chains": §4b, §5b and §10 are new. Numbers marked *start* are first guesses.
 
 ## 1. The game in one line
 **Find out what this land is rich in, build the town and the weapons that grow from it, and beat the bosses your way.**
@@ -45,7 +45,18 @@
 
 **Goal:** a town of 90 buildings costs no more to draw than one of 20 does today.
 
+**Built, and the goal is met on the desktop** (same picture, balanced display; no phone measured yet):
+
+| 90 buildings, 36 people | Before | Now | "Plain" step |
+|---|---|---|---|
+| Triangles | 575,000 | 224,000 | 144,000 |
+| Draw calls in the world | 240 | 189 | 144 |
+
+*(20 buildings before: 344,000 triangles; now 149,000.)* No sun shadows except in Settings, Display, "Detail" (owner: "No shadows if needed"). Grass is drawn in squares, only near ones. Before a slow phone goes down to 30 pictures a second, the game now first draws fewer pixels, then leaves out grass and small things. Settings has a "Speed line" that shows what takes the time. Not done: saves still take about 6 ms in one frame.
+
 ## 3. Goods look after themselves: floor and ceiling
+**Built** (`sim_shelf.gd`, Storage page). Different from the plan below: Traders do not buy up to the floor by themselves, only what the player picks under Buy; the wagon keeps its own "keeps" number. As soon as a Trading post stands, one Trader looks after what is above the ceiling.
+
 **The owner's rule:** floor 50, ceiling 200. Never sell below the floor, sell what is above the ceiling. **The game works both out as a share of all storage.**
 
 - **Ceiling:** the good's share of 80 % of all storage. The last 20 % always stays free, so the stores cannot jam.
@@ -91,6 +102,26 @@ Building and machines use everything, below the floor too. It replaces five numb
 - **A higher level also means bigger loads,** so people walk less for the same goods.
 - One family is enough to win. Two are comfortable. All four are never needed.
 
+## 4b. Early choices that shape the run
+**The owner:** "If I choose to go heavy on weapons I need scrap and I need ammo and skill tree." Today that is not so (§10): the Fight branch asks for medicine, clothes and cloth, and a rifle town burns as much wood as scrap.
+
+**No menu of paths.** The first spending is the choice. Three moments, all in the first ten minutes *(start)*:
+
+| Minute | Choice | What it decides |
+|---|---|---|
+| 1 to 3 | The first yard | Which raw good you have plenty of |
+| 4 to 6 | The first land and its job | Where the town grows, and which family gets its second yard |
+| 6 to 10 | The first weapon or tower, and the first skill | What the attacks are fought with |
+
+**What makes it stick:** everything you own of a family (yard, machine, working land, skill) makes the next thing of that family 4 % cheaper, up to 30 % *(start)*. So going on is better than starting over, and mixing two families still works.
+
+| You go for | You need | Skills, paid in the same goods | You fight with | Weak at |
+|---|---|---|---|---|
+| **Guns** | Scrap lands, Smelter, Ammo bench | Fight: metal, ammo, steel | Rifles, shotguns, cannon towers | Eats ammo in every attack: no scrap, no shots |
+| **Blades and fire** | Forests, Sawmill, Kiln | Wood branch: planks, fuel, furniture | Spears, bows, fire towers, palisades | Short reach, people get hurt |
+| **Walls and powder** | Stone, later Saltmarsh | Engineer: bricks, then powder | Thick walls, mortars, mines | Slow start, poor away from home |
+| **Big squads** | Farmland, Loom | Command: bread, cloth, clothes | Many Guards, medics, raids on nests | Many mouths: one bad winter hurts |
+
 ## 5. Land with a purpose
 **Every land you buy does something from the first minute, and there is no reason to buy one that does not.**
 
@@ -106,7 +137,11 @@ Building and machines use everything, below the floor too. It replaces five numb
 - **Raw goods come from lands, made goods from machines.** So "more wood" is one more forest, not a second Lumber Yard, and the number of working lands decides how much there is. This is also the real brake on abundance.
 - **Houses and warehouses stay unlimited,** and now they have a place where they are worth more.
 
-**5b. Fewer, dearer, better.** A run is meant to have 10 to 12 lands instead of 23 to 32. The price climbs faster and is paid in what you are rich in.
+**5b. More space on each.** One claim takes **two of today's squares**: 128 cells instead of 64 (16 x 32 m). A yard, four Houses, a Warehouse and two towers then fit with room to walk. 12 such lands are 24 squares, as much ground as a big town has today, with half the claims. Four squares a land was looked at and is not proposed: people already spend 49 to 98 % of their time walking, and that would make it worse. Squares bought in old saves stay as they are.
+
+**5b2. Fewer, dearer, better.** A run is meant to have 10 to 12 lands instead of 23 to 32. The price climbs faster and is paid in what you are rich in.
+
+Attack strength then counts lands of double size: 3.5 for each plus 0.25 times lands squared *(start)*. 12 lands at minute 40 make 97; 24 squares today make 158.
 
 **5c. You see it before you buy:** what it brings a day, how many Houses or Warehouses still fit, and how much stronger attacks get.
 
@@ -132,26 +167,27 @@ Building and machines use everything, below the floor too. It replaces five numb
 2. **Saltmarsh becomes a harbour, not a second town to feed.** Few people, built of stone. Ships buy and sell everything there. It has its own good: sulphur.
 3. **A second boss behind Saltmarsh.** Its armour asks for the *third-level* weapon of your family. Powder is one way through, not the only one.
 4. **An end:** beating it wins the run. The game shows how you did it and offers a new land, or you play on.
-5. **The wagon:** 40 goods to 100, speed 3 to 5 m/s, one more wagon with a level of the Trading post *(start)*: a trip of about 84 s and 142 goods a day for each wagon.
+5. **The wagon (built):** 100 goods instead of 40, 5 m/s instead of 3, 10 s in the other town instead of 30, and 25 more goods with each level of the Trading post (instead of more wagons). A trip takes 64 s: at least 186 goods a day each way instead of 45.
 
 ## 7. Order
 | Step | What | Why here |
 |---|---|---|
-| **1** | Frame rate (§2b) | A game that stutters is not fun, whatever the rules. Changes no rules |
-| **2** | Floor and ceiling by themselves; the faster wagon | Helps at once, small |
-| **3** | Land with a job (§5a to 5d) | The owner's second wish; also decides how much comes in |
-| **4** | Families: chains, prices, one machine of a kind, bigger loads | The heart. **Tune the abundance after this** |
-| **5** | Great lands and uneven homes | Only means something once the families stand alone |
-| **6** | Harbour, second boss, the end of a run | The biggest; needs 4 and 5 to be fun |
+| **1** | Frame rate (§2b) | **Built** |
+| **2** | Floor and ceiling by themselves; the faster wagon | **Built** |
+| **3** | Danger levels and the milestones to the Warden (§11) | Gives everything else a reason. Small: it uses the attacks and the Warden that are there |
+| **4** | What this run is: uneven home, weak spot, village swaps, the page that shows it (§12) | Makes the first ten minutes a decision |
+| **5** | Families: chains, prices, one machine of a kind (§4) | Makes the four ways really different. **Tune the abundance after this** |
+| **6** | Land with a job and more space (§5) | Decides how much comes in |
+| **7** | Harbour, second boss, the end of a run (§6) | The biggest |
 
-**Risks:** steps 3 and 4 change nearly every price, so many tests must be written anew, and old saves need care. A run could be unwinnable with a poor family: each family has to be tried with a bot before it goes out. The frame rate can only be proven on the owner's phone.
+**Risks:** steps 5 and 6 change nearly every price, so many tests must be written anew, and old saves need care. A run could be unwinnable with a poor family: each family has to be tried with a bot before it goes out. The frame rate can only be proven on the owner's phone.
 
 ## 8. Questions for the owner
 **Answered:** floor 50 and ceiling 200, worked out by the game in %. The slowness is the frame rate. Many houses and warehouses are fine.
 
-**Not answered, taken as yes until the owner says otherwise:** only one machine of each kind (step 4); a run ends when the second boss falls (step 6).
+**Not answered, taken as yes until the owner says otherwise:** only one machine of each kind (step 5); a run ends when the second boss falls (step 7).
 
-**Open:** 10 to 12 lands with a job each, instead of 23 to 32 (step 3)?
+**Answered too:** fewer lands with a job each, with more space per land (§5b).
 
 ## 9. The owner's words (2026-12-27)
 > "there is an abundance of resources. I think we probably should tone it down a little bit"
@@ -166,3 +202,203 @@ Building and machines use everything, below the floor too. It replaces five numb
 > "I would rather the game calculqtes this as a % so basically automate it for me"
 > "I currently build houses and warehouses a lot which is fine, make the land I purchase make sense or els ei sit on mostly empty land"
 > "The game slows as in fps drops heavilt"
+
+**Later messages:**
+> "Yes but give me more space per land"
+> "I want every choice eqrly jn the game to matter and shape the game"
+> "If i choose to go heavy on weapons j need scrap and i need ammo and skill tree"
+> "I can forgo beauty for speed"
+> "Plus heavily do the math on the play and chains"
+> "How each run is unique in terms of decision making tied with information like land bonus or resources. So I can get planks sell it to fet metal"
+> "Enhance the milestones"
+> "The first milestone is get stronger to defeat the warden / But i also need to get atronger to fight of enemies / As time goes stronger stuff should happen"
+
+## 10. The maths of the chains and of play
+*From the data files with `python3 tools/balance/chains.py`. No walking, no waiting, no land bonus, no skills: a real town is slower. "Raw" counts wood, scrap, stone, food, water and flax alike. A day is 2 minutes.*
+
+**10a. What is in one unit today**
+
+| Good | Raw goods | of it wood | Seconds of one pair of hands, all steps |
+|---|---|---|---|
+| Planks | 1.5 | 1.5 | 8 |
+| Metal | 4 | 2 | 31 |
+| Tools | 5.5 | 3.5 | 61 |
+| Steel | 10 | 6 | 100 |
+| Components | 9 | 4 | 92 |
+| Bricks | 2 | 1 | 15 |
+| Clothes | 4 | 0 | 57 |
+
+Steel, the metal of weapons, is 60 % wood, because fuel is burnt at every step.
+
+**10b. Whatever you do, you pay in wood and scrap.** Five ways to play, each with weapons to mark III, 4 to 12 Guards, its ammo or powder, its defence, and the first three levels of its skills:
+
+| Way | Raw goods in all | Wood | Scrap | Rest |
+|---|---|---|---|---|
+| Guns | 4,050 | 45 % | 45 % | 10 % |
+| Blades | 4,070 | 48 % | 42 % | 10 % |
+| Walls and towers | 4,310 | 49 % | 36 % | 15 % |
+| Big squads | 2,820 | 35 % | 34 % | 31 % |
+| Powder | 3,750 | 54 % | 27 % | 19 % |
+
+**This is why every run feels the same.** Any choice leads to the same two yards.
+
+**10c. The Fight branch does not fit fighting.** All of it costs 400 medicine, 301 clothes and 220 steel, and not one round of ammo. In raw goods: 37 % wood, 29 % scrap, 32 % water and flax.
+
+**10d. A machine that keeps up.** At level 5 without anybody there, in a day:
+
+| | Makes | Eats | One level 5 yard gives |
+|---|---|---|---|
+| Sawmill | 75 planks | 112 wood | 163 wood |
+| Smelter | 32 metal | 64 scrap, 32 fuel (64 wood) | 163 scrap |
+| Smelter on steel | 22 steel | 45 metal, 22 fuel | needs 1.4 Smelters on metal |
+| Workshop | 26 tools | 26 planks, 26 metal | |
+
+One yard feeds one Sawmill, or two and a half Smelters. So "one machine of a kind" is enough for wood, but **the Smelter must become about twice as fast at high levels**, or steel starves (step 5).
+
+**10e. The wall at level 4.** Raw goods a level costs for a Sawmill, with the raise factor, and the proposed even climb (each level 1.6 times the last):
+
+| Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| Today | 20 | 12 | 26 | **88** | 171 | 180 | 272 | 438 |
+| Proposed | 20 | 32 | 51 | 82 | 131 | 210 | 336 | 537 |
+
+Level 4 is 3.4 times level 3 today. The climb gets even; the top gets a little dearer, which also answers "abundance".
+
+**10f. The same ways once each family stands alone** (metal from 3 scrap, steel from 3 metal, tools from 2 metal, bricks from 3 stone for 2, no fuel in any chain, skills paid in the family's goods):
+
+| Way | Raw goods in all | Main good | Time to earn it, 2 yards at level 3 | at level 5 |
+|---|---|---|---|---|
+| Guns | 4,140 | scrap 98 % | 38 min | 16 min |
+| Blades | 3,890 | scrap 97 % | 36 min | 16 min |
+| Walls and towers | 3,540 | stone 87 % | 46 min | 20 min |
+| Big squads | 2,760 | flax 81 % | 34 min | 14 min |
+| Powder | 2,510 | stone 60 %, sulphur 38 % | 22 min | 10 min |
+
+- **Guns become scrap and ammo, as the owner wants.** Blades are still scrap here, because today's hammer is steel: with a wooden spear and bow they become the wood way (§4b).
+- **A whole way costs about 4,000 raw goods and fits a run of 20 to 40 minutes** (the owner's own length), if the yards grow on the way. Two whole ways do not fit, so choosing matters.
+- Walls need more stone or lower prices, and powder is too cheap: stone and flax yards give 10 and 12 where wood gives 16. **To do in step 5: all five ways within about 15 % of each other.**
+
+**What this cannot tell:** walking, which takes most of the people's time, food and winter, and whether it is fun. Each way has to be played by a bot before it goes out.
+
+## 11. Danger and milestones: the Warden pulls, the attacks push
+**One story:** the Warden sends them. **As long as he stands, they get stronger. Beat him and it gets quieter for a while.**
+
+### 11a. What is wrong today
+- **The game gets easier with time.** Seconds a town needs to shoot down the big wave, with 6 lands: 18 at minute 12, 13 at minute 25, 6 at minute 40, **3 at minute 60** (§13a).
+- Attacks grow with the land you own and hardly with time: 0.35 points a minute, where one land gives about 4.
+- The last new kind of attacker comes at minute 16. After that nothing new ever happens.
+- In Free play, the way the game is played, **there are no milestones at all:** the goal line is hidden and the Ambitions board never opens.
+
+### 11b. Danger levels *(start)*
+A number on the skull chip, 1 to 10, one more every 8 minutes. The game says one level ahead **what** is coming. When and from where stays a surprise (owner, 2026-12-23). Land still counts as today.
+
+Each level: everybody 20 % tougher, waves 10 % bigger, **and one new thing:**
+
+| Level | Minute | New |
+|---|---|---|
+| 1 | 0 | Walkers, Runners |
+| 2 | 8 | Bursters, Shield bearers |
+| 3 | 16 | Stompers, Spitters, the first boss |
+| 4 | 24 | Leapers, Howlers |
+| 5 | 32 | Looters, Brutes: they go for the stores |
+| 6 | 40 | Draggers; waves come from **two sides** |
+| 7 | 48 | Some wear armour: the first blows do little |
+| 8 | 56 | Two bosses in one wave |
+| 9 | 64 | The Warden's guard: a few, each as strong as a boss |
+| 10 | 72 | All of it. It does not get worse |
+
+- **The small groups between the waves** grow too, but slowly: a tower and two Guards must stay enough until level 4.
+- **When the Warden falls:** the level drops by 3 and then climbs half as fast. That is the prize you feel.
+- **Losing is not the end:** a town that lost buildings gets its longer break as today, and its level waits meanwhile.
+- **Old saves** begin at level 3 at most and climb from there, so nobody loads into a disaster.
+
+### 11c. Milestones to the Warden *(start)*
+One row on the screen: his face, five dots, and a bar **"You / needed"**. The bar is worked out from the real fight: your weapon, its mark, your Guards and his shell. Full means a win in about two minutes if you move well. It never forbids: you can go at any time.
+
+| | Milestone | About minute | Why it helps against him |
+|---|---|---|---|
+| 1 | **Hold:** beat the first big wave | 12 | Shows that the defence works |
+| 2 | **Break:** own a weapon that cracks his shell, and 4 Guards | 18 | Without it he heals faster than you hurt him |
+| 3 | **Hunt:** clear one nest | 24 | The first fight away from home |
+| 4 | **Ready:** a mark II weapon, 6 Guards in two squads | 32 | One squad on each hole |
+| 5 | **The Warden** | 35 to 45 | Opens the pass, danger drops by 3 |
+
+After him the same row shows the second boss (step 7).
+
+**Each of the first four gives a choice of one gift out of three, and the choice shapes the run.** One makes what you are rich in stronger, one helps with what you lack, one is for the fight. For example in a wood run with a scrap shortage:
+- *Big saw:* your Sawmill works one level higher.
+- *Ashforge owes you:* they give twice as much metal for your planks.
+- *Fire arrows:* fire towers burn twice as long.
+
+No coins as a gift: coins are the same in every run.
+
+## 12. What makes a run its own
+**You are told four things early. Together they say what to do, and no two runs say the same.**
+
+| What you learn | When | What it decides |
+|---|---|---|
+| **Rich and poor:** one good comes in 1.6 times as fast at home, two as usual, one 0.6 times | At once | What you earn |
+| **Village swaps:** each village near home has one good swap this time, "20 planks for 10 metal" | When you find it, minute 3 to 8 | What you can get without making it |
+| **The Warden's weak spot:** shots, fire, blasts or many fighters hurt him 35 % more | When you walk up and look at him, or from a friendly village | How you fight |
+| **The great land** (§5e), one or two claims from home | From the start, on the Map | Where you grow |
+
+### 12a. "I get planks, sell them, and get metal"
+**Today it does not work, and not because of the price.** 3.4 planks for 1 metal is fair. But Ashforge, the only village near home that has metal, **sells 3 a day, and it does not buy planks.** A rifle town needs about 670 metal: 220 days.
+
+**Village swaps** *(start)*: goods for goods, no coins in between.
+- "20 planks → 10 metal", as often as you like, up to about 180 raw goods a day (one busy Trader or two).
+- Tap it once and a Trader does it by himself, never below the floor (§3).
+- Which village swaps what is drawn anew each run. A friendly village gives more for the same.
+- Selling for coins stays as it is, for everything else.
+
+### 12b. Three ways to every good
+"How to get it" shows them side by side, best first, with real numbers of this town:
+
+| Metal, in a wood run | A day | Needs |
+|---|---|---|
+| **Swap** at Ashforge | 60 | 120 planks, 1 Trader |
+| **Make** | 14 | Smelter, 28 scrap (you are poor in it), 14 fuel |
+| **Take** the ship graveyard | +90 scrap | A land, attacks grow by 4 |
+
+*(an example, not measured)*
+
+### 12c. Three runs, three stories
+1. **Rich in wood, poor in scrap, Ashforge swaps metal for planks, he fears shots.** Two Lumber Yards, one big Sawmill, no Smelter. A town of planks that fights with rifles it never forged.
+2. **Rich in stone, he fears blasts, nobody swaps metal.** Walls and mortars. Slow, and nothing gets through.
+3. **Rich in food and flax, he fears many fighters, Timberhold swaps planks for bread.** Three squads by minute 25, and one bad winter can break it.
+
+**No menu asks for a path.** The page "This run" in the Map shows the four facts, unknown ones as "?".
+
+## 13. The maths of §11 and §12
+*`python3 tools/balance/runs.py`. No walking, no food, no winter; half of all shots hit.*
+
+**13a. The big wave, in seconds of shooting** *(an ordinary town: 2 Guards at minute 12; 4 at 25; 8 with mark II at 40; 12 with mark III at 60)*
+
+| Minute | 12 | 25 | 40 | 60 | 90 |
+|---|---|---|---|---|---|
+| Today, 6 lands | 18 | 13 | 6 | 3 | 4 |
+| With levels, 6 lands | 24 | 27 | 19 | 16 | 33 |
+| Today, 12 lands | 41 | 27 | 12 | 6 | 7 |
+| With levels, 12 lands | 54 | 56 | 36 | 27 | 52 |
+| **Stopped growing at minute 25**, today | | 13 | 15 | 19 | |
+| **Stopped growing at minute 25**, with levels | | 27 | 47 | 78 | |
+
+Who grows stays about even. Who stops gets into trouble. 90 minutes is reckoned at level 12; with 10 as the top it is a little less.
+
+**13b. The Warden: seconds of the fight** (6,000 health, shell and healing included)
+
+| | Mark I, alone | Mark I, 4 Guards | Mark II, 4 Guards | Mark II, 6 Guards | Mark III, 6 Guards |
+|---|---|---|---|---|---|
+| Shotgun | 563 | 144 | 99 | 73 | 52 |
+| Rifle | 1,399 | 194 | 130 | 92 | 66 |
+| Hammer | 1,321 | 170 | 116 | 82 | 59 |
+
+Guards count more than the mark. The bots of 2026-12-24 needed 2 to 4 minutes with mark II and 4 Guards, so real fights take up to twice as long as here. Milestone 4 is the right place for "ready".
+
+**13c. How different runs are**
+- **Today the land decides nothing.** A forest and a scrap land lie beside HQ in every run, both make their yard 1.5 times as fast, and every way to fight is paid in wood and scrap (§10b).
+- **A model of the plan, 10,000 runs:** each of the four ways is best in about 25 % of runs. There are 16 plans (what you earn and how you fight), and the most common one is best in 19 %.
+- **Reading the land saves 42 % of the time** against always playing the same way. The second best way is only 18 % slower, so a player can still follow their taste.
+- **In 23 % of runs a swap is the best way.** With swaps of half that size it was in none: they have to be big to matter.
+
+**What this cannot tell:** whether it is fun, and how the levels feel with small groups in between. Steps 3 and 4 each need bot runs before they go out.

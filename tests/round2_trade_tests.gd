@@ -26,6 +26,8 @@ func check(ok: bool, caption: String) -> void:
 func make(seed_value: int, people: int, stock: int) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
+	sim.shelf.sells = false # only what is chosen by hand is looked at here
+	sim.dealer.floor_all = 4
 	sim.inventory.set_holder_capacity("hq", 5000)
 	for good in ["wood", "scrap", "food", "planks", "metal", "fuel"]:
 		sim.inventory.receive_worker(good, stock, "hq")
@@ -129,12 +131,13 @@ func _stall() -> void:
 		if sim.workers.any(func(w): return w.cargo_kind == "planks" and str(w.trade_leg.get("phase", "")) == "village"):
 			went = true
 			break
-	sim.neighbors.places["greenrow"]["stock"]["planks"] = 38
+	sim.neighbors.places["greenrow"]["stock"]["planks"] = 60
+	deal(sim, {"action": "good", "good": "planks", "side": "sell", "wish": "good"}) # at some hours even a full village pays a fair price
 	sim.drain_events()
 	check(went and sim.dealer.state("planks") == "On the way", "he is on the way with planks")
 	for i in 1500:
 		sim.step()
-	check(not sim.drain_events().any(func(e): return e["type"] == "neighbor_trade") and sim.inventory.stock_of("planks") == home, "the price fell on the way: all planks are home again (%d)" % sim.inventory.stock_of("planks"))
+	check(not sim.drain_events().any(func(e): return e["type"] == "neighbor_trade") and sim.inventory.stock_of("planks") == home, "the price is worse than wished: all planks are home again (%d)" % sim.inventory.stock_of("planks"))
 	check(sim.dealer.state("planks") == "Waits for a better price", "and the row says why (%s)" % sim.dealer.state("planks"))
 	deal(sim, {"action": "good", "good": "planks", "side": "sell", "wish": "any"})
 	check(sim.dealer.state("planks") in ["Goes next", "Waits for a better price", "They have enough"] and sim.trade_post.sell_limit("greenrow", "planks", 2) == 2, "at any price they may go")

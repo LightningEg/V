@@ -22,6 +22,7 @@ const ConvoyView = preload("res://scripts/ui/convoy_view.gd")
 const FLOOR_STEP := 5
 const TRADER_ICON := "res://assets/ui/icons/color/trader.svg"
 const WISHES := [["any","Any price"],["fair","Fair"],["good","Good only"]]
+signal open_stock
 signal command(cmd: Dictionary)
 signal show_trader(worker_id: int)
 ## The stall's buttons (buy / sell / blueprint); the world runs the sim command.
@@ -48,9 +49,8 @@ var goods_box: VBoxContainer
 var people_box: VBoxContainer
 ## One line per town: how dangerous the road is, what it pays, and how many Guards walk it (also on the Map).
 var roads_box: VBoxContainer
-## What Traders always leave in town, for every good villages want; a tap on one opens its number.
+## What is above its ceiling is sold by itself (sim_shelf.gd).
 var floors_box: VBoxContainer
-var _floor_of := ""
 var orders_box: VBoxContainer
 var message: Label
 var _sim
@@ -135,7 +135,6 @@ func refresh(world,show_panel: bool) -> void:
 		say("") # an old answer is no news when the sheet opens again
 		_show_all=false
 		_more=""
-		_floor_of=""
 		_places=[]
 		convoy_view.forget()
 	elif show_panel and not panel.visible:
@@ -159,7 +158,7 @@ func refresh(world,show_panel: bool) -> void:
 		road.append([w.recruit_id,_doing(w,sim),w.cargo_kind if w.cargo>0 else "",w.cargo])
 	var ways: Array=sim.roads.view()
 	var building: bool=sim.settlement.sites.any(func(site): return site["kind"]=="trading_post")
-	var key:=str([_view,orders,road,ways,building,stall_view.visible,stall_view.shown_id,_show_all,_more,_floor_of,sim.trade_post.coin_floor,nb.friendship,ConvoyView.key(sim)])
+	var key:=str([_view,orders,road,ways,building,stall_view.visible,stall_view.shown_id,_show_all,_more,sim.trade_post.coin_floor,nb.friendship,ConvoyView.key(sim)])
 	# Never under a finger: the button it is on would be gone, and with it the tap or the scrolling.
 	if key==_key or (_key!="" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
@@ -192,7 +191,7 @@ func _build_start(slots: int,building: bool) -> void:
 		if (_view["villages"] as Array).is_empty():
 			Kit.button(card,"Or walk to a village",func(): open_map.emit()).flat=true
 
-## Keep in town: [wood 15] [planks 4] ...; the picked one has - n + under them. Orders and sales both stop there.
+## What is above its ceiling goes by itself: [on/off], what goes now, and where floors and ceilings are set.
 func _build_floors(ready: bool) -> void:
 	Kit.clear(floors_box)
 	floors_box.visible=ready
@@ -200,38 +199,17 @@ func _build_floors(ready: bool) -> void:
 		return
 	var card:=Kit.card(floors_box,6)
 	var top:=Kit.row(card,8)
-	Kit.picture(top,Kit.texture("house"),28)
-	Kit.title(top,"Keep in town",18)
+	Kit.title(top,"Sell above the ceiling",18)
 	Kit.space(top)
-	# One number for everything; a single good can still have its own.
-	var all:=int(_view["floor_all"])
-	Kit.label(top,"All",16,Kit.QUIET)
-	var every=Stepper.new()
-	every.name="All"
-	top.add_child(every)
-	every.value_label.custom_minimum_size.x=40
-	every.set_value(str(all) if all>=0 else "–",all>0)
-	every.stepped.connect(func(d): _deal({"action":"floor","good":"","value":maxi(0,maxi(all,0)+d*FLOOR_STEP)}))
-	var chips:=Kit.flow(card,6)
-	for row in _view["floors"]:
-		var good:=str(row["good"])
-		if not ReleaseGate.good_shown(_sim,good):
-			continue
-		var picked:=_floor_of==good
-		var b:=Kit.button(chips,"",func():
-			_floor_of="" if _floor_of==good else good
-			_key="",false,null,66)
-		b.name="Floor_"+good
-		b.mouse_filter=Control.MOUSE_FILTER_PASS
-		for look in ["normal","hover","pressed"]:
-			b.add_theme_stylebox_override(look,Kit.skin(Kit.PICKED,Kit.PICKED_EDGE,13,3,4) if picked else Kit.key(Kit.CARD,Kit.LIP,13,4))
-		var inside:=Kit.row(b,4)
-		inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		inside.alignment=BoxContainer.ALIGNMENT_CENTER
-		# Red: there is less than that now, so nobody takes any.
-		Kit.amount(inside,Kit.good_texture(good),str(int(row["floor"])),Kit.TEXT if int(row["have"])>int(row["floor"]) else Kit.WARN,16,26)
-		if picked:
-			_number(card,"Keep",Kit.good_texture(good),Kit.words(good),int(row["floor"]),func(value): _deal({"action":"floor","good":good,"value":value}),0)
+	var on: bool=_view["sells_over"]
+	Kit.button(top,"On" if on else "Off",func(): command.emit({"cmd":"jobs","action":"sell_over","on":not on}),on,Kit.texture("coins"),96).name="SellOver"
+	if on and not _view["over"].is_empty():
+		var chips:=Kit.flow(card,10)
+		chips.name="Over"
+		for row in _view["over"]:
+			if ReleaseGate.good_shown(_sim,str(row["good"])):
+				Kit.good_amount(chips,str(row["good"]),str(int(row["n"])),Kit.GOOD,16,24)
+	Kit.button(card,"Floors and ceilings",func(): open_stock.emit(),false,Kit.texture("package")).name="Marks"
 
 # --- goods ---------------------------------------------------------------------------------------
 func _build_goods(ready: bool) -> void:

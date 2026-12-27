@@ -3570,6 +3570,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.sync_stations()
 	sim.village_orders.restore(data.get("village_orders",{}))
 	sim.dealer.restore(data.get("deal",{}))
+	sim.shelf.restore(data.get("shelf",{}))
 	sim.roads.restore(data.get("roads",{}))
 	sim.clock.restore(data["sim"])
 	sim.construction_consumed={"wood":0,"scrap":0,"food":0}

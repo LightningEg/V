@@ -51,6 +51,7 @@ const TradePost = preload("res://scripts/sim/sim_trade_post.gd")
 const Army = preload("res://scripts/sim/sim_army.gd")
 const Expeditions = preload("res://scripts/sim/sim_expeditions.gd")
 const Dealer = preload("res://scripts/sim/sim_dealer.gd")
+const Shelf = preload("res://scripts/sim/sim_shelf.gd")
 const Roads = preload("res://scripts/sim/sim_roads.gd")
 const AutoStaff = preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions = preload("res://scripts/sim/sim_ambitions.gd")
@@ -115,6 +116,7 @@ var job_board: JobBoard = JobBoard.new()
 var village_orders := Orders.new()
 ## Trade in two taps: what to sell and buy, the Traders work out the trips (owner, 2026-12-22).
 var dealer := Dealer.new()
+var shelf := Shelf.new()
 var roads := Roads.new()
 ## The skill tree: what the player did in four branches, and what he learned.
 var skills := Skills.new()
@@ -181,6 +183,7 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	job_board.configure(self, config)
 	village_orders.configure(self)
 	dealer.configure(self)
+	shelf.configure(self)
 	roads.configure(self)
 	masters.configure(self)
 	warden.configure(self)
@@ -1376,7 +1379,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "combat": combat.snapshot(), "guards": guards.snapshot(), "items": gear.snapshot(), "raids": raids.snapshot(), "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "raises": settlement.raises_snapshot(), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "safe": job_board.safe, "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "safe": job_board.safe, "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "shelf": shelf.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
 	if cities.founded():
 		state["cities"] = cities.snapshot()
 	if land.number > 0:

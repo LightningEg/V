@@ -74,6 +74,6 @@
   },
   "found": {"people": 3, "tier": "pioneers", "cart": {"wood": 20, "scrap": 16, "planks": 40, "tools": 6, "steel": 4, "food": 16, "water": 8, "bread": 12, "clothes": 3, "fuel": 5}},
   "books": {"every": 10.0, "days": 3},
-  "convoy": {"load": 40, "speed": 3.0, "gorge": 8.0, "wait": 6.0, "least": 8, "enough": 40, "share": 6, "there": 30.0},
+  "convoy": {"load": 100, "load_level": 25, "speed": 5.0, "gorge": 8.0, "wait": 6.0, "least": 8, "enough": 40, "share": 6, "there": 10.0},
   "keeps": {"": {"planks": 40, "steel": 10, "fuel": 20}, "saltmarsh": {"powder": 0}}
 }

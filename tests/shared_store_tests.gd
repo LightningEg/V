@@ -263,17 +263,23 @@ func _pages() -> void:
 	await process_frame
 	var page = w.facts_panel.storage_box
 	check(page.is_visible_in_tree() and page.has_node("Stock_planks") and page.has_node("Keep"), "the Storage page opens on a good")
-	var step = page.find_child("Safe", true, false)
-	step.plus.pressed.emit()
+	var before: int = sim.shelf.floor_of("planks")
+	page.find_child("Floor", true, false).plus.pressed.emit()
 	await process_frame
-	check(sim.job_board.safe.get("planks") == {"n": 5}, "+ keeps five")
-	page.find_child("Quick_200", true, false).pressed.emit()
+	check(sim.shelf.own["planks"].has("floor") and sim.shelf.floor_of("planks") > before, "+ on the floor keeps more (%d, then %d)" % [before, sim.shelf.floor_of("planks")])
+	page.find_child("Ceiling", true, false).plus.pressed.emit()
 	await process_frame
-	check(sim.job_board.safe_of("planks") == 200, "a tap keeps 200")
-	page.find_child("Unit_share", true, false).pressed.emit()
+	check(sim.shelf.own["planks"].has("ceiling") and page.find_child("Stock_planks", true, false).find_child("Marks", true, false).text == "%d – %d" % [sim.shelf.floor_of("planks"), sim.shelf.ceiling("planks")], "the row says both")
+	page.find_child("Lock", true, false).pressed.emit()
 	await process_frame
-	check(sim.job_board.safe["planks"].has("share"), "the same as a share of storage (%s)" % str(sim.job_board.safe["planks"]))
-	check(StockPage._next(0, 1, false) == 5 and StockPage._next(50, 1, false) == 60 and StockPage._next(60, -1, false) == 50 and StockPage._next(5, -1, false) == 0 and StockPage._next(200, 1, false) == 250 and StockPage._next(10, -1, true) == 9, "steps are round numbers")
+	check(sim.job_board.safe_of("planks") == sim.shelf.floor_of("planks"), "locked: machines leave the floor")
+	page.find_child("Automatic", true, false).pressed.emit()
+	await process_frame
+	check(sim.shelf.own.is_empty() and sim.shelf.floor_of("planks") == before and page.find_child("Automatic", true, false) == null, "one tap and the game works it out again")
+	page.find_child("SellOver", true, false).pressed.emit()
+	await process_frame
+	check(not sim.shelf.sells, "selling above the ceiling can be turned off")
+	check(StockPage._next(0, 1) == 1 and StockPage._next(10, 1) == 15 and StockPage._next(10, -1) == 9 and StockPage._next(15, -1) == 10 and StockPage._next(100, 1) == 100 and StockPage._next(0, -1) == 0, "steps are round numbers")
 	w.set_management(false)
 	var card: Dictionary = Card.building(w, sim.settlement.buildings.find(b), false)
 	check(card["stock"].size() == sim.inventory.KINDS.filter(func(good): return sim.inventory.stock_of(good) > 0).size(), "the card of a Warehouse shows all goods of the town")

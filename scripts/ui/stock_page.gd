@@ -1,16 +1,14 @@
 extends VBoxContainer
-## The Storage page of the Town sheet (owner, 2026-12-26: "set a protection limit … always keeps, let's say 200"). All
-## goods of the town in one list, whatever building they lie in: how much is free to use, and what is always kept. A tap
-## opens one good, where both limits are set. Reads the job board; every change is one sim command.
+## The Storage page of the Town sheet. All goods of the town in one list, whatever building they lie in: how much is free
+## to use, and between which floor and ceiling the town keeps it (owner, 2026-12-27: "50 floor and 200 ceiling. I would
+## rather the game calculates this as a %"). Both work by themselves; a tap opens one good, where they can be changed.
+## Reads sim_shelf.gd; every change is one sim command.
 const Kit = preload("res://scripts/ui/kit.gd")
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 signal command(cmd: Dictionary)
 signal build_store
 signal look(good: String)
-const FIRST := {"n": 50, "share": 10}
-## Kept goods that fill more than this of the store leave little room to work with.
-const MUCH := 0.8
 var open := ""
 var changed := true
 
@@ -25,26 +23,19 @@ func pick(good: String) -> void:
 ## What is drawn; the page is made anew when it differs.
 static func facts(sim) -> Dictionary:
 	var ledger = sim.inventory
-	var board = sim.job_board
-	var made := {}
-	for id in sim.station_ids():
-		for good in sim.stations[id].recipe_out:
-			made[good] = true
+	var shelf = sim.shelf
+	var used: Dictionary = shelf.used()
 	var rows: Array = []
-	var kept := 0
 	for good in ProductionMap.by_chain():
 		if not ledger.KINDS.has(good):
 			continue
 		var stock: int = ledger.stock_of(good)
-		var rule: Dictionary = board.safe.get(good, {})
-		var used: bool = board.use_per_day(good) > 0.0
-		if stock == 0 and rule.is_empty() and not made.has(good) and not used:
+		if stock == 0 and not used.has(good) and not shelf.own.has(good) and not sim.job_board.safe.has(good):
 			continue
-		var safe: int = board.safe_of(good)
-		kept += safe
 		rows.append({"good": good, "free": ledger.available(good), "sites": ledger.site_reserved_total(good), "reserve": mini(int(ledger.reserves.get(good, 0)), stock),
-			"safe": safe, "rule": rule, "made": made.has(good), "limit": board.base_limit(good), "auto": board.is_auto(good)})
-	return {"rows": rows, "used": ledger.stock_total(), "capacity": ledger.storage_capacity, "kept": kept}
+			"floor": shelf.floor_of(good), "ceiling": shelf.top(good), "auto_floor": shelf.is_auto(good, "floor"), "auto_ceiling": shelf.is_auto(good, "ceiling"),
+			"lock": sim.job_board.safe.has(good), "over": shelf.spare(good) if sim.dealer.can_sell(good) else 0, "wanted": sim.dealer.villages().any(func(id): return sim.neighbors.def(id)["wants"].has(good))})
+	return {"rows": rows, "used": ledger.stock_total(), "capacity": ledger.storage_capacity, "sells": shelf.sells, "post": sim.neighbors.trade_slots() > 0}
 
 func show_facts(data: Dictionary) -> void:
 	Kit.clear(self)
@@ -56,9 +47,6 @@ func show_facts(data: Dictionary) -> void:
 	Kit.title(head, "%d/%d" % [used, cap], 24, Kit.BAD if full else Kit.TITLE)
 	if full:
 		Kit.title(head, "FULL", 20, Kit.BAD)
-	Kit.space(head)
-	if int(data["kept"]) > 0:
-		Kit.amount(head, Kit.texture("shield"), "%d kept" % int(data["kept"]), Kit.WARN if float(data["kept"]) > MUCH * float(cap) else Kit.QUIET, 16, 22)
 	var meter := ProgressBar.new()
 	meter.name = "StorageMeter"
 	meter.show_percentage = false
@@ -70,10 +58,15 @@ func show_facts(data: Dictionary) -> void:
 	add_child(meter)
 	if full:
 		Kit.button(self, "Build more storage", func(): build_store.emit(), true).name = "BuildStorage"
-	elif float(data["kept"]) > MUCH * float(cap):
-		Kit.label(self, "You keep almost all the room there is. Keep less, or build a Warehouse.", 15, Kit.WARN, true)
-	else:
-		Kit.label(self, "Tap a good to choose how much is always kept. Machines and traders leave that alone." if data["rows"].is_empty() or int(data["kept"]) == 0 else "All stores share these goods", 15, Kit.QUIET, true)
+	var line := Kit.row(self, 8)
+	Kit.label(line, "Sell above the ceiling", 17)
+	Kit.space(line)
+	var on := bool(data["sells"])
+	var b := Kit.button(line, "On" if on else "Off", func():
+		command.emit({"cmd": "jobs", "action": "sell_over", "on": not on})
+		changed = true, on, Kit.texture("coins"), 96)
+	b.name = "SellOver"
+	Kit.label(self, "Never sold below the floor. Building and machines may use all of it." if bool(data["post"]) else "Needs a Trading post. Never sold below the floor.", 15, Kit.QUIET, true)
 	for row in data["rows"]:
 		_row(row)
 		if row["good"] == open:
@@ -93,7 +86,7 @@ func _show_card(card: Control) -> void:
 	if up != null:
 		up.ensure_control_visible(card)
 
-## Picture, name, what is free, what is set aside for building, and at the right what is always kept.
+## Picture, name, what is free, what is set aside for building, and at the right floor - ceiling.
 func _row(row: Dictionary) -> void:
 	var good := str(row["good"])
 	var b := Button.new()
@@ -112,93 +105,64 @@ func _row(row: Dictionary) -> void:
 	line.offset_bottom = -4
 	Kit.picture(line, Kit.good_texture(good), 36)
 	Kit.label(line, Kit.words(good), 17)
-	var low: bool = int(row["safe"]) > int(row["free"])
+	var low: bool = int(row["floor"]) > int(row["free"])
 	Kit.title(line, str(int(row["free"])), 20, Kit.WARN if low else Kit.TITLE).name = "Free"
 	if int(row["sites"]) > 0:
 		Kit.amount(line, Kit.texture("hammer"), "+%d" % int(row["sites"]), Kit.QUIET, 15, 20).name = "Sites"
 	Kit.space(line)
-	if int(row["safe"]) > 0:
-		Kit.amount(line, Kit.texture("shield"), "%d" % int(row["safe"]) if not row["rule"].has("share") else "%d%% · %d" % [int(row["rule"]["share"]), int(row["safe"])], Kit.WARN if low else Kit.GOOD, 17, 22).name = "Kept"
+	if int(row["over"]) > 0:
+		Kit.amount(line, Kit.texture("coins"), str(int(row["over"])), Kit.GOOD, 15, 20).name = "Over"
+	if bool(row["lock"]):
+		Kit.picture(line, Kit.texture("shield"), 20).name = "Locked"
+	Kit.label(line, "%d – %s" % [int(row["floor"]), "all" if int(row["ceiling"]) < 0 else str(int(row["ceiling"]))], 16, Kit.QUIET if bool(row["auto_floor"]) and bool(row["auto_ceiling"]) else Kit.INK).name = "Marks"
 
 func _card(row: Dictionary, cap: int) -> void:
 	var good := str(row["good"])
-	var rule: Dictionary = row["rule"]
-	var share := rule.has("share")
 	var c := Kit.card(self, 8)
 	c.get_parent().name = "Keep"
-	var top := Kit.row(c, 8)
-	Kit.title(top, "Always keep", 18)
-	Kit.space(top)
-	var units := Kit.track(top)
-	for unit in ["n", "share"]:
-		var b := Kit.button(units, "Number" if unit == "n" else "% of storage", func(): _keep(good, unit, _same(unit, row, cap)), false, null, 92)
-		b.name = "Unit_" + unit
-		b.toggle_mode = true
-		b.set_pressed_no_signal((unit == "share") == share)
-		Kit.tab(b)
-	var now := int(rule.get("share" if share else "n", 0))
-	var most := 100 if share else 9999
+	_mark(c, row, "floor", "Floor", cap)
+	_mark(c, row, "ceiling", "Ceiling", cap)
 	var line := Kit.row(c, 8)
-	var st := Stepper.new()
-	st.name = "Safe"
-	st.set_value("Off" if now == 0 else ("%d%%" % now if share else str(now)), now > 0, now < most)
-	st.value_label.custom_minimum_size.x = 76
-	st.stepped.connect(func(way: int): _keep(good, "share" if share else "n", _next(now, way, share)))
-	line.add_child(st)
-	for quick in ([5, 10, 20] if share else [50, 100, 200]):
-		var b := Kit.button(line, "%d%%" % quick if share else str(quick), func(): _keep(good, "share" if share else "n", quick), false, null, 0)
-		b.name = "Quick_%d" % quick
-		b.disabled = quick == now
+	Kit.label(line, "Machines leave the floor", 16)
+	Kit.space(line)
+	var on := bool(row["lock"])
+	Kit.button(line, "On" if on else "Off", func(): _send({"action": "lock", "good": good, "on": not on}), on, Kit.texture("shield"), 96).name = "Lock"
 	var words: PackedStringArray = []
-	if int(row["safe"]) > 0:
-		words.append("%d of %d there" % [mini(int(row["free"]), int(row["safe"])), int(row["safe"])])
 	if int(row["sites"]) > 0:
 		words.append("%d more set aside for building" % int(row["sites"]))
 	if int(row["reserve"]) > 0:
 		words.append("%d reserve" % int(row["reserve"]))
-	words.append("Building may still use it")
-	Kit.label(c, " · ".join(words), 15, Kit.QUIET, true).name = "Facts"
-	if bool(row["made"]):
-		_limit(c, row, cap)
-	Kit.button(c, "How to get it", func(): look.emit(good), false, Kit.texture("circle-help"))
+	if not bool(row["wanted"]):
+		words.append("No village buys it yet")
+	if not words.is_empty():
+		Kit.label(c, " · ".join(words), 15, Kit.QUIET, true).name = "Facts"
+	var last := Kit.row(c, 8)
+	if not bool(row["auto_floor"]) or not bool(row["auto_ceiling"]):
+		Kit.button(last, "Automatic", func(): _send({"action": "auto_marks", "good": good}), true, null, 120).name = "Automatic"
+	Kit.button(last, "How to get it", func(): look.emit(good), false, Kit.texture("circle-help"))
 
-## Where the machines stop (the Keep limit of the machine cards).
-func _limit(c: Control, row: Dictionary, cap: int) -> void:
+## Floor   - 49 +   2 % of storage
+func _mark(c: Control, row: Dictionary, mark: String, words: String, cap: int) -> void:
 	var good := str(row["good"])
-	var now := int(row["limit"])
-	if now >= 0 and int(row["safe"]) + int(row["sites"]) + int(row["reserve"]) >= now and int(row["safe"]) > 0:
-		Kit.label(c, "Machines go on until %d are free" % int(row["safe"]), 17, Kit.INK, true).name = "Limit"
-		return # what is kept is the higher number: a lower stop would do nothing
+	var now := int(row[mark])
+	var share := 100 if now < 0 else roundi(100.0 * float(now) / maxf(1.0, float(cap)))
 	var line := Kit.row(c, 8)
-	Kit.label(line, "Machines stop at", 17)
+	Kit.title(line, words, 18)
+	Kit.label(line, "Automatic" if bool(row["auto_" + mark]) else "%d %%" % share, 15, Kit.QUIET).name = "Share"
 	Kit.space(line)
 	var st := Stepper.new()
-	st.name = "Limit"
-	st.set_value("No limit" if now < 0 else str(now), now != 0, now >= 0)
+	st.name = mark.capitalize()
+	st.set_value("All" if now < 0 else str(now), share > 0, now >= 0 and share < 100)
 	st.value_label.custom_minimum_size.x = 76
-	st.stepped.connect(func(way: int):
-		var next := (cap if now < 0 else _next(now, way, false))
-		command.emit({"cmd": "jobs", "action": "max_stock", "good": good, "amount": -2 if way > 0 and next > cap else mini(next, cap)}))
+	st.stepped.connect(func(way: int): _send({"action": "mark", "good": good, "mark": mark, "value": _next(share, way)}))
 	line.add_child(st)
-	if bool(row["auto"]):
-		Kit.label(line, "Auto", 15, Kit.QUIET)
-	else:
-		Kit.button(line, "Auto", func(): command.emit({"cmd": "jobs", "action": "max_stock", "good": good, "amount": -1}), false, null, 64).name = "Auto"
 
-func _keep(good: String, unit: String, value: int) -> void:
-	command.emit({"cmd": "jobs", "action": "safe", "good": good, ("share" if unit == "share" else "amount"): value})
+func _send(more: Dictionary) -> void:
+	command.emit({"cmd": "jobs"}.merged(more))
 	changed = true
 
-## The same amount said the other way (a first idea when nothing is kept yet).
-static func _same(unit: String, row: Dictionary, cap: int) -> int:
-	if row["rule"].has(unit):
-		return int(row["rule"][unit])
-	if int(row["safe"]) == 0:
-		return FIRST[unit]
-	return int(row["safe"]) if unit == "n" else clampi(roundi(100.0 * float(row["safe"]) / maxf(1.0, float(cap))), 1, 100)
-
-## Small steps while it is little, bigger ones later, always on round numbers.
-static func _next(now: int, way: int, share: bool) -> int:
+## Percent of all storage: small steps while it is little, bigger ones later.
+static func _next(now: int, way: int) -> int:
 	var from := now if way > 0 else now - 1
-	var step := (1 if from < 10 else 5) if share else (5 if from < 50 else (10 if from < 200 else 50))
-	return clampi((floori(float(now) / step) + 1) * step if way > 0 else floori(float(maxi(0, now - 1)) / step) * step, 0, 100 if share else 9999)
+	var step := 1 if from < 10 else 5
+	return clampi((floori(float(now) / step) + 1) * step if way > 0 else floori(float(maxi(0, now - 1)) / step) * step, 0, 100)

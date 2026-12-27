@@ -268,3 +268,7 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - **Room:** Drop points no longer add to storage (they held 40 / 50 / 60). In an older game the total shrinks by that much; what does not fit then waits in the cache.
 
 - **2026-12-26, yards** (owner: "bump the numbers of scrap yard and lumber yards they are very slow"): `wood_yard` and `scrap_yard` `alone` = 2, 4, 7, 11, 16 (were 1, 2, 4, 6.5, 10). Prices, the 85% start pace, the 50% for the right land and the further speed of levels 6 to 8 did not change.
+
+- **2026-12-27, floor and ceiling** (owner: "50 floor and 200 ceiling ... the game calculates this as a %"): `jobs.raw_share` and `jobs.stock_share` are now weights. The goods a town uses share 80 % of the storage by them; no good gets more than its old share, and most get less as soon as the weights add up to more than 0.8 (they did to 1.59 with everything). In a small store a ceiling is never below the price of the dearest building that can be put up, up to a fifth of the store. With 2,000 storage and 11 goods: wood 90 / 362, planks 49 / 195, metal 35 / 139, tools 17 / 70.
+- **2026-12-27, the wagon:** load 100 (was 40) and 25 more a level of the Trading post at home, 5 m/s (was 3), 10 s in the other town (was 30). Round trip 64 s instead of 106 s over 81 m; at least 186 goods a day each way instead of 45.
+- **The maths of all chains and ways to play:** `python3 tools/balance/chains.py`, results in [19](19_EVERY_RUN_ITS_OWN.md) §10.

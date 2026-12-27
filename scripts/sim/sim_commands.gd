@@ -648,6 +648,25 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			board.forget()
 			result["ok"] = true
 			result["reason"] = "Always keeps %d %s." % [board.safe_of(good), good.replace("_", " ")] if board.safe.has(good) else "Nothing special is kept of %s." % good.replace("_", " ")
+		"mark":
+			# The floor or the ceiling of a good in percent of all storage, -1 = the game works it out (sim_shelf.gd).
+			var done: Dictionary = sim.shelf.set_mark(str(c.get("good", "")), str(c.get("mark", "")), int(c.get("value", -1)))
+			result["ok"] = done["ok"]
+			result["reason"] = done["reason"]
+		"auto_marks":
+			var done: Dictionary = sim.shelf.automatic(str(c.get("good", "")))
+			result["ok"] = done["ok"]
+			result["reason"] = done["reason"]
+		"lock":
+			var done: Dictionary = sim.shelf.lock(str(c.get("good", "")), bool(c.get("on", true)))
+			result["ok"] = done["ok"]
+			result["reason"] = done["reason"]
+		"sell_over":
+			sim.shelf.sells = bool(c.get("on", true))
+			board.forget()
+			if sim.shelf.sells:
+				sim.dealer.post_ready()
+			result["ok"] = true
 		"stock_order":
 			var product := str(c.get("good",""))
 			var target: Variant = c.get("amount")

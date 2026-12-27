@@ -196,6 +196,11 @@ func _effective_limit(good: String) -> int:
 func base_limit(good: String) -> int:
 	# The number is what is free to use: what is set aside comes on top (owner: "I have 10, 5 is reserved for building,
 	# so the free that I have is actually 5. So it should produce 5 more").
+	var stop := stop_at(good)
+	return stop + sim().shelf.over(good) if stop >= 0 else stop
+
+## The same without what machines make for the Traders on top of it (sim_shelf.gd).
+func stop_at(good: String) -> int:
 	if max_stock.has(good):
 		return -1 if int(max_stock[good]) == NO_LIMIT else int(max_stock[good]) + (set_aside(good) if int(max_stock[good]) > 0 else 0)
 	if not min_stock.has(good) and not _raw_machine(good):
@@ -204,9 +209,9 @@ func base_limit(good: String) -> int:
 	if RAW.has(good):
 		# The share people who gather keep to as well. What is kept back or promised to a site comes on top, as there.
 		return maxi(raw_most(good), pending + sim().dealer.holds(good)) + set_aside(good) + sim().village_orders.missing(good)
-	# A share of all storage: a town with room keeps its machines going (owner, 2026-12-22: "gathering is way faster
-	# than production"). A village order comes on top: hidden in the use a day, a busy town would never make it.
-	var share := int(float(sim().inventory.storage_capacity) * float(sim().config["jobs"].get("stock_share", {}).get(good, 0.0)))
+	# The ceiling is a share of all storage: a town with room keeps its machines going (owner, 2026-12-22: "gathering is way
+	# faster than production"). A village order comes on top: hidden in the use a day, a busy town would never make it.
+	var share: int = sim().shelf.ceiling(good)
 	return maxi(maxi(maxi(int(min_stock[good]), share), sim().dealer.holds(good) + pending), int(ceil(stock_days * use_per_day(good) - 0.000001)) + pending) + set_aside(good) + sim().village_orders.missing(good)
 
 ## Goods that lie in store and cannot be used: the reserve and what is promised to building sites.
@@ -216,12 +221,14 @@ func set_aside(good: String) -> int:
 static func valid_safe(rule: Variant) -> bool:
 	if not rule is Dictionary or rule.size() != 1:
 		return false
-	var most: int = {"n": 9999, "share": 100}.get(rule.keys()[0], 0)
+	var most: int = {"n": 9999, "share": 100, "floor": 1}.get(rule.keys()[0], 0)
 	return rule.values()[0] is int and rule.values()[0] > 0 and rule.values()[0] <= most
 
 ## How much of a good is kept safe now, in units.
 func safe_of(good: String) -> int:
 	var rule: Dictionary = safe.get(good, {})
+	if rule.has("floor"):
+		return sim().shelf.floor_of(good)
 	if rule.has("share"):
 		return ceili(float(sim().inventory.storage_capacity) * float(rule["share"]) / 100.0)
 	return int(rule.get("n", 0))
@@ -1648,10 +1655,12 @@ func enough_stored(worker) -> bool:
 		_memo[key] = out
 	return out
 
-## The share of all storage one raw good may fill on its own (jobs.raw_share), all of them ("all"), and what
+## What of all storage one raw good may fill on its own (its ceiling), all of them ("all"), and what
 ## gathering always leaves free ("free").
 func raw_most(kind: String) -> int:
 	var world = sim()
+	if RAW.has(kind):
+		return world.shelf.ceiling(kind)
 	return int(world.inventory.storage_capacity * float(world.config["jobs"].get("raw_share", {}).get(kind, 0.0 if kind == "free" else 1.0)))
 
 ## What others bring of it: their load, and a full load for who is still at it.

@@ -23,6 +23,8 @@ func check(ok: bool, caption: String) -> void:
 func make(seed_value: int, people: int, stock: int) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
+	sim.shelf.sells = false # only what is chosen by hand is looked at here
+	sim.dealer.floor_all = 4
 	sim.inventory.set_holder_capacity("hq", 5000)
 	for good in ["wood", "scrap", "food", "planks", "metal", "bricks", "tools", "fuel"]:
 		sim.inventory.receive_worker(good, stock, "hq")

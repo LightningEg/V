@@ -410,6 +410,7 @@ func _order_trip() -> void:
 	for i in range(40):
 		sim.step()
 	check(sim.workers[0].cargo == 0 and "goods for the order" in sim.job_board.trade_status(sim.workers[0]), "without planks he waits at home (%s)" % sim.job_board.trade_status(sim.workers[0]))
+	sim.dealer.floor_all = 4 # the order is looked at here, not the floor (shelf_tests)
 	var spare0: int = orders.spare("planks")
 	var stock0: int = sim.inventory.stock_of("planks")
 	sim.inventory.receive_worker("planks", 16 + int(sim.inventory.reserves["planks"]) + int(sim.job_board.pending_need().get("planks", 0)))

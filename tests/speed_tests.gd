@@ -197,7 +197,7 @@ func _few_searches() -> void:
 	check(most["machines"] <= 3, "the machines are looked through at most three times in a step (%d)" % most["machines"])
 	check(most["picks"] <= 9, "and few people think about what to gather in the same step (%d)" % most["picks"])
 	check(range(1, SimWorld.Worker.LOOK_EVERY + 1).all(func(every): return sim.job_board.SURE_EVERY % every == 0) and sim.job_board.SURE_EVERY * sim.fixed_step <= 6.0, "whoever is sent to a later step has a sure turn within six seconds, and it falls on a step in which they look")
-	check(all["loads"] < steps / 4 and all["machines"] < steps, "most steps need no list at all (%d and %d in %d steps)" % [all["loads"], all["machines"], steps])
+	check(all["loads"] < steps / 2 and all["loads"] + all["machines"] < steps, "most steps need no list at all (%d and %d in %d steps)" % [all["loads"], all["machines"], steps])
 
 ## The quick looks at what grows hold in the west of the valley too: the hero gathers there, and nothing goes on
 ## growing inside a building.

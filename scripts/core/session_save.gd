@@ -33,6 +33,7 @@ const TradePost=preload("res://scripts/sim/sim_trade_post.gd")
 const Army=preload("res://scripts/sim/sim_army.gd")
 const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
 const Dealer=preload("res://scripts/sim/sim_dealer.gd")
+const Shelf=preload("res://scripts/sim/sim_shelf.gd")
 const Roads=preload("res://scripts/sim/sim_roads.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
@@ -136,6 +137,9 @@ static func _town(sim,people: Array) -> Dictionary:
 	var deal: Dictionary=sim.dealer.snapshot()
 	if not deal.is_empty():
 		data["deal"]=deal
+	var shelf: Dictionary=sim.shelf.snapshot()
+	if not shelf.is_empty():
+		data["shelf"]=shelf
 	var run_land: Dictionary=sim.land.snapshot()
 	if not run_land.is_empty():
 		data["run_land"]=run_land
@@ -1473,6 +1477,8 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if breathe.is_valid():
 		await breathe.call()
 	if data.has("village_orders") and not Orders.valid_data(data["village_orders"],neighbor_record,cfg["content"]):
+		return {}
+	if not Shelf.valid_data(data.get("shelf",{}),Orders.Ledger.KINDS):
 		return {}
 	if not Dealer.valid_data(data.get("deal",{}),Orders.Ledger.KINDS):
 		return {}

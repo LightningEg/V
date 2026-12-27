@@ -31,6 +31,7 @@ func setup() -> void:
 	panel.open_building.connect(func(kind: String):
 		world.set_management(true, "build")
 		world.strategy_panel.focus_building(kind))
+	panel.open_stock.connect(func(): world.open_stock())
 	panel.open_map.connect(func():
 		# The button says walk to a village, so the Map has to show one.
 		world._run_command({"cmd": "neighbor", "action": "hint"})

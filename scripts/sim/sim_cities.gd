@@ -389,8 +389,20 @@ func step(delta: float) -> void:
 	_step_convoy(delta)
 
 # --- the convoy ------------------------------------------------------------------------------------------------
+## Every level of the best Trading post at home makes the wagon bigger (owner, 2026-12-27: "wagon slow").
 func load_most() -> int:
-	return int(cfg["convoy"]["load"]) + int(sim.skills.power("p_cart"))
+	return mini(MOST_LOAD, int(cfg["convoy"]["load"]) + int(cfg["convoy"].get("load_level", 0)) * _post_level() + int(sim.skills.power("p_cart")))
+
+## Seen from the other city it is what the wagon last left home with.
+func _post_level() -> int:
+	if here() != HOME:
+		return int(convoy.get("post", 0))
+	var best := 0
+	for b in sim.settlement.buildings:
+		if b["kind"] == "trading_post":
+			best = maxi(best, int(b.get("level", 1)))
+	convoy["post"] = best
+	return best
 
 func _on_cart() -> int:
 	var total := 0
@@ -647,5 +659,7 @@ static func _valid_convoy(cart: Variant, content: Dictionary) -> bool:
 	if not cart is Dictionary or not STATES.has(cart.get("state")) or not cart.get("to") is String or (cart["to"] != "" and not content["cities"]["cities"].has(cart["to"])):
 		return false
 	if not cart.get("position") is Vector3 or not cart["position"].is_finite() or not cart.get("time") is float or not is_finite(cart["time"]) or not cart.get("route") is Array or cart["route"].size() > 512:
+		return false
+	if not cart.get("post", 0) is int or cart.get("post", 0) < 0 or cart.get("post", 0) > 20:
 		return false
 	return cart["route"].all(func(p): return p is Vector3 and p.is_finite()) and _table(cart.get("goods"), 1) and _sum(cart["goods"]) <= MOST_LOAD
