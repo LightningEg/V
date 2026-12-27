@@ -60,7 +60,7 @@ func _run() -> void:
 	var seen := {}
 	for path in Baked.collecting:
 		Lighter.everything(Baked.collecting[path], seen)
-	print("Triangles near %d, far away %d" % [Lighter.before, Lighter.after])
+	print("Triangles near %d, far away %d, for the shadow %d" % [Lighter.before, Lighter.after, Lighter.shadows])
 	for path in Baked.collecting:
 		if ResourceSaver.save(Baked.collecting[path], path, ResourceSaver.FLAG_COMPRESS) != OK:
 			failed += 1

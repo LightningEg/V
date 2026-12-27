@@ -156,7 +156,7 @@ func _run() -> void:
 	world.display_profile.choose("balanced", world, "", false)
 	person.attach("res://assets/models/carry/wood.glb")
 	check(not throws.call(person) and throws.call(world.player.get_node("Figure")), "balanced: people and what they carry throw no sun shadow, the hero does")
-	check(world.get_node("Sun").directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL, "balanced: one shadow picture")
+	check(not world.get_node("Sun").shadow_enabled, "balanced: no sun shadows, everything is drawn once (owner: beauty for speed)")
 	world.display_profile.choose("detail", world, "", false)
 	check(throws.call(person), "detail: people throw one again")
 	person.attach("")

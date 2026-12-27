@@ -625,6 +625,11 @@ func _ready() -> void:
 	hud.set_text_size(display_profile.text_scale)
 	hud.set_dawn_card(display_profile.dawn_card)
 	set_free_play(display_profile.free_play)
+	hud.speed_line.bind(self)
+	hud.set_speed_line(display_profile.speed_line)
+	hud.speed_line_command.connect(func():
+		display_profile.choose_speed_line(not display_profile.speed_line,DisplayProfile.PATH,DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"))
+		hud.set_speed_line(display_profile.speed_line))
 	_touch_pass_tick=-1000
 	_update_region_labels()
 	rhythm.reset(self)
@@ -1306,7 +1311,7 @@ func _update_daylight() -> void:
 		else:
 			night=smoothstep(-ramp,ramp,float(t-clock.daylight_ticks))
 	var winter:=1.0 if clock.season()=="winter" else 0.0
-	_sun.light_energy=lerpf(LookPass.SUN_ENERGY,0.36,night)
+	_sun.light_energy=lerpf(LookPass.SUN_ENERGY,0.36,night)*LookPass.sun_gain
 	_sun.light_color=LookPass.SUN_COLOR.lerp(Color("#cfe0f2"),winter*0.6).lerp(Color("#91b3ec"),night)
 	_environment.ambient_light_energy=lerpf(LookPass.AMBIENT_ENERGY,0.48,night)
 	_environment.ambient_light_color=LookPass.AMBIENT_COLOR.lerp(Color("#aec7f5"),winter*0.4+night*0.6)

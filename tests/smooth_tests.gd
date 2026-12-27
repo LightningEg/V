@@ -643,18 +643,26 @@ func _pacer() -> void:
 	pacer.start(true)
 	pacer.judge(30.0)
 	pacer.judge(29.8)
-	check(pacer.scale == 1.0 and pacer.goal == 30, "when fewer pixels do not help the picture stays sharp at an even 30")
+	check(pacer.scale == 1.0 and pacer.plain and pacer.goal == 60, "when fewer pixels do not help the picture stays sharp and gets plainer before the pace drops")
+	pacer.judge(16.7)
+	for i in 100: # two and a half minutes
+		pacer.judge(16.7)
+	check(pacer.plain and pacer.goal == 60, "and stays so when that helps")
+	pacer.start(true)
+	for ms in [30.0, 29.8, 29.8]:
+		pacer.judge(ms)
+	check(pacer.scale == 1.0 and not pacer.plain and pacer.goal == 30, "when that does not help either: the full picture at an even 30")
 	# A town that takes 19-20 ms a picture, or 30, whatever the resolution: the picture must not keep changing.
 	for row in [[19.8, 60], [30.0, 30]]:
 		pacer.start(true)
 		var changes := 0
 		for i in 400: # ten minutes
-			var was := [pacer.scale, pacer.goal]
+			var was := [pacer.scale, pacer.goal, pacer.plain]
 			pacer.judge(maxf(float(row[0]), 1000.0 / pacer.goal))
-			changes += 1 if was != [pacer.scale, pacer.goal] else 0
-		check(pacer.scale == 1.0 and pacer.goal == int(row[1]) and changes <= 8, "at %.1f ms a picture it settles instead of twitching (%d changes in ten minutes)" % [row[0], changes])
+			changes += 1 if was != [pacer.scale, pacer.goal, pacer.plain] else 0
+		check(pacer.scale == 1.0 and pacer.goal == int(row[1]) and changes <= 10, "at %.1f ms a picture it settles instead of twitching (%d changes in ten minutes)" % [row[0], changes])
 	pacer.start(true)
-	for ms in [30.0, 29.8]:
+	for ms in [30.0, 29.8, 29.8]:
 		pacer.judge(ms)
 	for i in 40: # a minute at an even 30, then 60 is tried
 		pacer.judge(33.3)

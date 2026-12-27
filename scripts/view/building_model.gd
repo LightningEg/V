@@ -16,6 +16,11 @@ const MATERIALS := {
 const CELL_METRES := 2.0
 ## Radians per second for animated parts while the station is working.
 const BLADE_SPIN := 14.0
+## Outside "detail" a building takes its lighter versions (tools/assets/lighter.gd) at a third of the usual distance:
+## side by side in the follow camera the two look the same.
+const GROUP := "building_model"
+const TOWN_FINE := 0.3
+static var fine := 1.0
 static var _parsed: Dictionary = {}
 static var _materials: Dictionary = {}
 var kind := ""
@@ -100,7 +105,13 @@ static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, 
 	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
 		if (mesh as MeshInstance3D).name.ends_with("-colonly"):
 			(mesh as MeshInstance3D).visible = false
+	view.add_to_group(GROUP)
+	view.refine()
 	return view
+
+func refine() -> void:
+	for mesh in find_children("*", "MeshInstance3D", true, false):
+		mesh.lod_bias = fine
 
 ## Bounds of the visible meshes in the scene's own space (collision boxes excluded).
 static func _bounds(scene: Node3D) -> AABB:

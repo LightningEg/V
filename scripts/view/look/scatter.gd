@@ -60,11 +60,11 @@ static func build(world: Node) -> void:
 		else:
 			var s2 := rng.randf_range(0.08, 0.22)
 			stones.append(Transform3D(basis.scaled(Vector3(s2 * 1.4, s2 * 0.6, s2)), p + Vector3(0, s2 * 0.2, 0)))
-	root.add_child(_batch("Tufts", _tuft_mesh(), tufts, tuft_colours))
+	_batches(root, "Tufts", _tuft_mesh(), tufts, tuft_colours)
 	var grey: Array[Color] = []
 	for i in range(stones.size()):
 		grey.append(Color("#a59f90") if i % 3 else Color("#837f74"))
-	root.add_child(_batch("Pebbles", _stone_mesh(), stones, grey))
+	_batches(root, "Pebbles", _stone_mesh(), stones, grey)
 	# Wildflowers: a short stem tuft plus a coloured head, in loose drifts (a few seeds, flowers near each).
 	var stems: Array[Transform3D] = []
 	var stem_colours: Array[Color] = []
@@ -86,8 +86,8 @@ static func build(world: Node) -> void:
 		var hr := rng.randf_range(0.045, 0.07)
 		heads.append(Transform3D(b2.scaled(Vector3(hr, hr * 0.7, hr)), p2 + Vector3(0, 0.3 * hs, 0)))
 		head_colours.append(drift_colour if rng.randf() < 0.85 else FLOWER_COLOURS[rng.randi() % FLOWER_COLOURS.size()])
-	root.add_child(_batch("FlowerStems", _tuft_mesh(), stems, stem_colours))
-	root.add_child(_batch("FlowerHeads", _stone_mesh(5, 1), heads, head_colours, false))
+	_batches(root, "FlowerStems", _tuft_mesh(), stems, stem_colours)
+	_batches(root, "FlowerHeads", _stone_mesh(5, 1), heads, head_colours, false)
 	var clumps: Array[Transform3D] = []
 	var clump_colours: Array[Color] = []
 	var boulders: Array[Transform3D] = []
@@ -108,8 +108,27 @@ static func build(world: Node) -> void:
 			var s4 := rng.randf_range(0.14, 0.3)
 			boulders.append(Transform3D(b3.scaled(Vector3(s4 * 1.3, s4 * 0.75, s4)), p3 + Vector3(0, s4 * 0.3, 0)))
 			boulder_colours.append(Color.WHITE.darkened(rng.randf_range(0.0, 0.15)))
-	root.add_child(_batch("Clumps", SoftLook.model("res://assets/models/plants/grass.glb"), clumps, clump_colours))
-	root.add_child(_batch("Boulders", SoftLook.model("res://assets/models/plants/stone_b.glb"), boulders, boulder_colours, false))
+	_batches(root, "Clumps", SoftLook.model("res://assets/models/plants/grass.glb"), clumps, clump_colours)
+	_batches(root, "Boulders", SoftLook.model("res://assets/models/plants/stone_b.glb"), boulders, boulder_colours, false)
+
+## One batch for each square of the valley: only what is near is drawn (owner, 2026-12-27: "fps drops heavily"). All of
+## it in one batch was 70,000 triangles in every picture, wherever the hero stood.
+const SQUARE := 32.0
+static func _batches(root: Node3D, name: String, mesh: Mesh, items: Array[Transform3D], colours: Array[Color], sways: bool = true) -> void:
+	var squares := {}
+	for i in items.size():
+		var at := Vector2i(floori(items[i].origin.x / SQUARE), floori(items[i].origin.z / SQUARE))
+		if not squares.has(at):
+			squares[at] = [[] as Array[Transform3D], [] as Array[Color]]
+		squares[at][0].append(items[i])
+		squares[at][1].append(colours[i])
+	var paint: Material = null
+	for at in squares:
+		var one := _batch(name, mesh, squares[at][0], squares[at][1], sways)
+		if paint == null:
+			paint = one.material_override
+		one.material_override = paint
+		root.add_child(one, true)
 
 static func _batch(name: String, mesh: Mesh, items: Array[Transform3D], colours: Array[Color], sways: bool = true) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()

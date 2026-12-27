@@ -11,6 +11,10 @@ const Props := preload("res://scripts/view/look/world_props.gd")
 ## Daytime light. The day/night code in bootstrap_world.gd reads these instead of its old numbers.
 const SUN_COLOR := Color("#ffe3b4")      # a warm sun, not too low
 const SUN_ENERGY := 1.28
+## Without shadows the engine adds the sun in another way and the same land comes out darker (142 against 166 of 255 on
+## sunlit ground): so much stronger it looks the same again. Set by display_profile.gd.
+const SUN_WITHOUT_SHADOWS := 1.8
+static var sun_gain := 1.0
 const AMBIENT_COLOR := Color("#c4d6ec")  # a clear soft sky: shade is blue-green and light, never black
 const AMBIENT_ENERGY := 0.60
 

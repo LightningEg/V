@@ -8,6 +8,7 @@ const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const ReleaseGate=preload("res://scripts/core/release_gate.gd")
 const DawnCard=preload("res://scripts/ui/dawn_card.gd")
 const MiniMap=preload("res://scripts/ui/mini_map.gd")
+const SpeedLine=preload("res://scripts/ui/speed_line.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const QuickStrip=preload("res://scripts/ui/quick_strip.gd")
@@ -24,6 +25,7 @@ signal weapon_requested(item: int)
 signal gear_requested(slot: String)
 signal dawn_command
 signal free_play_command
+signal speed_line_command
 signal map_requested
 ## "Build it" on a good nobody makes yet.
 signal build_requested(kind: String)
@@ -128,6 +130,8 @@ var goal_bar: ProgressBar
 ## The goal row (objective line, bar, details button). Free play hides it unless a fight, walk or run uses it.
 var goal_row: Button
 var free_play_button: Button
+var speed_line_button: Button
+var speed_line: SpeedLine
 signal restart_command
 signal sound_command
 signal display_command
@@ -165,6 +169,8 @@ func _ready() -> void:
 	layer = 2
 	mini_map = MiniMap.new()
 	add_child(mini_map)
+	speed_line = SpeedLine.new()
+	add_child(speed_line)
 	mini_map.tapped.connect(func(): map_requested.emit())
 	_build_chips()
 	_build_stack()
@@ -437,8 +443,9 @@ func _build_menu() -> void:
 	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
 	dawn_button = _button(settings, "Morning report: on", func(): dawn_command.emit(), 48)
 	free_play_button = _button(settings, "Free play: on", func(): free_play_command.emit(), 48)
+	speed_line_button = _button(settings, "Speed line: off", func(): speed_line_command.emit(), 48)
 	menu_buttons["save"] = _button(settings, "Save", func(): _menu_action("save"), 48)
-	for item in [[sound_button, "bell"], [display_button, "sun"], [text_button, "search"], [dawn_button, "clock"], [free_play_button, "play"], [menu_buttons["save"], "download"]]:
+	for item in [[sound_button, "bell"], [display_button, "sun"], [text_button, "search"], [dawn_button, "clock"], [free_play_button, "play"], [speed_line_button, "hourglass"], [menu_buttons["save"], "download"]]:
 		Kit.set_icon(item[0], Kit.texture(item[1]), 28, Kit.TITLE)
 		item[0].alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var more: VBoxContainer = _menu_pages["more"]
@@ -992,6 +999,7 @@ func _apply_safe_area() -> void:
 		panel.offset_left = m.x
 		panel.offset_right = -m.z
 	mini_map.position = Vector2(m.x, m.y)
+	speed_line.position = Vector2(m.x, m.y + mini_map.size.y + 6.0)
 	top_panel.offset_left = m.x + STACK_LEFT
 	right_stack.offset_left = m.x + STACK_LEFT
 	top_panel.offset_top = m.y
@@ -1077,6 +1085,10 @@ func set_dawn_card(on: bool) -> void:
 
 func set_free_play(on: bool) -> void:
 	free_play_button.text = "Free play: on" if on else "Free play: off (guided start)"
+
+func set_speed_line(on: bool) -> void:
+	speed_line_button.text = "Speed line: on" if on else "Speed line: off"
+	speed_line.show_line(on)
 
 func set_display_mode(value: String) -> void:
 	display_button.text="Display: "+value.capitalize()+" · tap to change"
