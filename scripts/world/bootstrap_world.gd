@@ -2938,7 +2938,7 @@ func _actor_points() -> Array:
 	_sync_sim_inputs()
 	return sim.actor_points()
 
-func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rotated: bool=false) -> bool:
+func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rotated: bool=false,tower: String="") -> bool:
 	if paused_game and (not _planning_available() or action not in PLANNING_STRATEGY):
 		notice = "Not while paused"
 		return false
@@ -2958,7 +2958,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 	if (hq_only and not in_safe_zone()):
 		notice="Manage gear at HQ." if hq_only else "Unavailable while fighting."
 		return false
-	var result:=_run_command({"cmd":"strategy","action":action,"id":id,"cell":cell,"rotated":rotated})
+	var result:=_run_command({"cmd":"strategy","action":action,"id":id,"cell":cell,"rotated":rotated,"tower":tower})
 	var success: bool=result["ok"]
 	notice=result["reason"]
 	if success:

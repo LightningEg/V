@@ -3,7 +3,7 @@ extends PanelContainer
 ## same as on the ground; below it the price of the picked one and one button. A single wall or gate is one tap away.
 const Art = preload("res://scripts/ui/art.gd")
 signal side_picked(id: String)
-## "close", "place", "undo", "wall" or "gate" (one piece by hand).
+## "close", "place", "undo", "wall" or "gate" (one piece by hand), "tower:<kind>" (what the side comes with, "" = none).
 signal command(action: String)
 const Kit = preload("res://scripts/ui/kit.gd")
 
@@ -64,6 +64,9 @@ class LandPicture extends Control:
 
 var picture: LandPicture
 var price_row: HFlowContainer
+var tower_row: HBoxContainer
+var tower_note: Label
+var _towers: Array = []
 var count: Label
 var go: Button
 var undo: Button
@@ -85,6 +88,10 @@ func _init() -> void:
 	picture.custom_minimum_size.y = 150
 	picture.tapped.connect(func(id: String): side_picked.emit(id))
 	column.add_child(picture)
+	tower_row = Kit.row(column, 8)
+	tower_row.name = "Towers"
+	tower_note = Kit.label(column, "", 16, Kit.TEXT, true)
+	tower_note.name = "TowerNote"
 	var foot := Kit.row(column, 8)
 	Kit.close_button(foot, func(): command.emit("close"), 56)
 	for one in ["wall", "gate"]:
@@ -101,13 +108,15 @@ func _init() -> void:
 		b.custom_minimum_size.y = 58
 
 ## `v`: sim_walls.view of the picked side; `have`: good -> what can be spent.
-func show_side(id: String, v: Dictionary, sides: Array, states: Dictionary, land: Array, have: Dictionary, can_undo: bool) -> void:
+func show_side(id: String, v: Dictionary, sides: Array, states: Dictionary, land: Array, have: Dictionary, can_undo: bool, towers: Array = [], tower: String = "", note: String = "") -> void:
 	var raising: bool = v["missing"].is_empty() and v["waits"].is_empty() and not v["raise"]["anchors"].is_empty()
 	var price: Dictionary = v["raise"]["price"] if raising else v["price"]
-	var key := [id, v, states, land, have, can_undo]
+	var key := [id, v, states, land, have, can_undo, towers, tower, note]
 	if key == _shown:
 		return
 	_shown = key.duplicate(true)
+	_show_towers(towers, tower)
+	tower_note.text = note
 	picture.land = land
 	picture.sides = sides
 	picture.states = states
@@ -132,3 +141,18 @@ func show_side(id: String, v: Dictionary, sides: Array, states: Dictionary, land
 	Kit.set_icon(go, Kit.texture("taller" if raising else "check"))
 	go.disabled = false # what cannot be paid yet stands in line
 	undo.visible = can_undo
+
+## Which towers the side comes with: one button for each kind, the first for none.
+func _show_towers(towers: Array, tower: String) -> void:
+	if towers != _towers or tower_row.get_child_count() == 0:
+		_towers = towers.duplicate()
+		Kit.clear(tower_row)
+		for kind in [""] + towers:
+			var b := Kit.tile(tower_row, Kit.texture("brick-wall") if kind == "" else Art.of("res://assets/ui/thumbs/%s.png" % kind), "None" if kind == "" else Kit.words(kind).trim_suffix(" tower"), kind == tower, func(): command.emit("tower:" + kind))
+			b.name = "Tower_" + ("none" if kind == "" else kind)
+			b.custom_minimum_size.x = 0
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.set_meta("kind", kind)
+	for b in tower_row.get_children():
+		if b.has_meta("kind"):
+			b.set_pressed_no_signal(b.get_meta("kind") == tower)

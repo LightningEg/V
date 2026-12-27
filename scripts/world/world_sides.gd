@@ -10,6 +10,8 @@ const LATER := Color(1.0, 0.78, 0.3, 0.8)
 var world
 ## Id of the picked side (sim_walls.list).
 var side := ""
+## The towers a side comes with ("" = none).
+var tower := "guard_tower"
 ## What the last tap on Build started, for one Undo.
 var last: Array = []
 var last_side := ""
@@ -113,6 +115,10 @@ func tap(point: Vector3) -> void:
 	pick(_nearest(_list, point))
 
 func command(action: String) -> void:
+	if action.begins_with("tower:"):
+		tower = action.trim_prefix("tower:")
+		refresh()
+		return
 	match action:
 		"close":
 			world.cancel_build_mode()
@@ -120,7 +126,7 @@ func command(action: String) -> void:
 			world.begin_build_mode(action)
 		"place":
 			var raising: bool = _view["missing"].is_empty()
-			world.strategy_command("raise_side" if raising else "wall_side", side, picked()["way"])
+			world.strategy_command("raise_side" if raising else "wall_side", side, picked()["way"], false, tower)
 			refresh()
 		"undo":
 			take_back()
@@ -152,7 +158,7 @@ func _state() -> Array:
 	var have := {}
 	for good in ["planks", "scrap", "bricks", "metal", "steel"]:
 		have[good] = world.inventory.available(good)
-	return [town.revision, town.plans.size(), town.sites.size(), town.buildings.size(), have, side, last_side == side and can_undo()]
+	return [town.revision, town.plans.size(), town.sites.size(), town.buildings.size(), have, side, last_side == side and can_undo(), tower]
 
 func _look() -> void:
 	_list = Walls.list(world.settlement)
@@ -173,11 +179,25 @@ func refresh() -> void:
 	if one.is_empty(): # all the valley is yours
 		world.cancel_build_mode()
 		return
-	_view = Walls.view(world.sim, one["way"], one["section"])
+	var towers := Walls.towers(world.sim)
+	if tower != "" and not towers.has(tower):
+		tower = ""
+	_view = Walls.view(world.sim, one["way"], one["section"], tower)
 	now = _state()
 	_made_of = now
-	world.build_mode.side_bar.show_side(side, _view, _list, _states, world.settlement.owned.keys(), now[4], now[6])
+	world.build_mode.side_bar.show_side(side, _view, _list, _states, world.settlement.owned.keys(), now[4], now[6], towers, tower, _note())
 	_ghosts(now[4])
+
+## What the side comes with, in figures.
+func _note() -> String:
+	if tower == "":
+		return "Walls and one gate"
+	var many := {}
+	for piece in _view["missing"]:
+		many[piece["kind"]] = int(many.get(piece["kind"], 0)) + 1
+	var parts: Array = many.keys().map(func(kind): return "%d %s" % [many[kind], ("walls" if kind == "wall" and many[kind] > 1 else Kit.words(kind).to_lower() + ("s" if many[kind] > 1 else ""))])
+	var reach: float = float(world.settlement.level_spec(tower, 1)["range"])
+	return "%s%s: reach %s cells, %d cells apart, each covers the other" % [", ".join(parts) + ". " if not parts.is_empty() else "", Kit.words(tower), String.num(reach * 0.5, 1).trim_suffix(".0"), Walls.apart(world.sim, tower)]
 
 func _ghosts(have: Dictionary) -> void:
 	var left := have.duplicate()
@@ -222,6 +242,19 @@ func _ghosts(have: Dictionary) -> void:
 		world._box(_root, "Plate", Vector3(1.9, 0.06, 1.9), Vector3(center.x, 0.05, center.y), Color(tints[row[2]].albedo_color, 0.45))
 		for mesh in _root.get_child(before).find_children("*", "MeshInstance3D", true, false):
 			mesh.material_override = tints[row[2]]
+		if row[0] == tower and tower != "": # how far it shoots
+			var ring := MeshInstance3D.new()
+			var shape := TorusMesh.new()
+			var reach: float = float(world.settlement.level_spec(tower, 1)["range"])
+			shape.outer_radius = reach
+			shape.inner_radius = reach - 0.16
+			shape.rings = 48
+			shape.ring_segments = 4
+			ring.mesh = shape
+			ring.position = Vector3(center.x, 0.06, center.y)
+			ring.scale.y = 0.2
+			ring.material_override = tints[row[2]]
+			_root.add_child(ring)
 		if row[0] == "gate":
 			var icon := Sprite3D.new()
 			icon.texture = Kit.glyph("door-open")

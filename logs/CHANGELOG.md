@@ -1360,3 +1360,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Changed:** through each thick hide now go two things from two chains (`combat.json` `hides.also`: fire, blasts, Spear or Hammer beside the weapon); village swaps lean to what the home land lacks and has plenty of (`trade.json` `lacks`, `rich`); Fight skills a fifth cheaper; "from your land" can no longer be less than 0. [19](19_EVERY_RUN_ITS_OWN.md) §16b.
 - **Evidence (desktop, headless):** all 92 quick-gate suites, nothing new fails against `9a6a869`; `friends_nests_tests` 49/49. The same attack on five lands at minutes 12, 24, 40 and 56: held in 19 of 20 with gun towers or fire towers and Guards.
 - **Not proven:** nothing was played, no phone; stone (walls, War hammer) was not tried in these attacks.
+
+## 2026-12-27 — A side of walls comes with its gate and two towers
+- **Asked (owner):** "if I build a side, it comes premade with a gate in the middle and two towers", "6 cells away", "calculate the optimal one where they would cover each other".
+- **Built:** Build, Wall: pick Guard, Fire, Cannon (Mortar with the second city) or none, then the side. Gate in the middle, a tower to each side, as far apart as each can still hit who strikes the other, at most 6 cells (Fire 2, Guard 4, Cannon 5, Mortar 6). Rings show the reach, the price is for all of it, one Undo. On walls that stand only what is missing is added on top; a tower near a corner serves both sides; on squares in a row the towers go on evenly.
+- **Evidence (desktop, headless):** new suite `sides_tests` 35/35; all 93 quick-gate suites, nothing fails that did not fail on `9a6a869`; the bar looked at in pictures.
+- **Not proven:** no phone; the gap is reckoned for a new tower, not for one raised later.

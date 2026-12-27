@@ -4,12 +4,22 @@ extends RefCounted
 ## cells, or where the pieces already standing there are, with one gate at the shortest way to the HQ. What stands is
 ## kept, what cannot take a wall is left out, and what the goods or the free building places do not reach waits in
 ## the plans. When land is claimed later, sim_borders moves all of it out as it moves everything else.
+## A side comes ready made (owner, 2026-12-27: "if I build a side, it comes premade with a gate in the middle and two
+## towers on the side", "put them like 6 cells away from each other", "calculate the optimal one where they would cover
+## each other"): see `ready_made`. Without a kind of tower it is walls and one gate, as before.
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Borders = preload("res://scripts/sim/sim_borders.gd")
+const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SIDES := {"north": Vector2i.UP, "east": Vector2i.RIGHT, "south": Vector2i.DOWN, "west": Vector2i.LEFT}
 ## The gate is looked for among this many places nearest to the HQ.
 const GATE_TRIES := 10
+## Two towers of a side stand at most this many cells apart, and at least so many that the gate fits between.
+const TOWERS_APART := 6
+const TOWERS_CLOSE := 2
+## An attacker who strikes a tower stands this far outside the middle of the wall (metres).
+const AT_THE_WALL := 1.5
+const NONE := Vector2i(-99, -99)
 ## Raising a side leaves this many building places for everything else.
 const KEEP_FREE := 4
 
@@ -69,7 +79,7 @@ static func _dot(a: Vector2i, b: Vector2i) -> int:
 
 ## What that side needs and what stands there. Read only.
 ## missing: [{kind, anchor}] the gate first, then outward from it; stands: finished pieces; waits: sites and plans.
-static func view(sim, way: Vector2i, section: Vector2i = ALL) -> Dictionary:
+static func view(sim, way: Vector2i, section: Vector2i = ALL, tower: String = "") -> Dictionary:
 	var town = sim.settlement
 	var pieces := _pieces(town)
 	var lanes := edge(town, way)
@@ -80,11 +90,22 @@ static func view(sim, way: Vector2i, section: Vector2i = ALL) -> Dictionary:
 	var waits: Array = row["waits"]
 	var line: Array = row["line"]
 	# One gate is enough for all squares that look the same way; more are the player's choice.
-	var gate: bool = row["gate"] or section != ALL and _row(town, pieces, lanes, depth, way)["gate"]
-	var entry := Vector2i(-99, -99) if gate else _gate_place(town, free, pieces, way)
+	var tops := _tops(town)
+	var gate: bool = row["gate"] or section != ALL and _row(town, pieces, lanes, depth, way)["gate"] or lanes.any(func(lane): return tops.get(lane["cell"] - way * int(depth[lane["run"]]), "") == "gate")
+	var extra := {}
+	if tower != "":
+		for s in _unique(lanes.map(func(lane): return lane["section"])):
+			if section == ALL or s == section:
+				ready_made(sim, _row(town, pieces, lanes.filter(func(lane): return lane["section"] == s), depth, way)["places"], way, tower, tops, extra)
+	var entry := NONE if gate or tower != "" else _gate_place(town, free, pieces, way)
+	for c in extra:
+		if extra[c] == "gate" and entry == NONE:
+			entry = c
 	var from: Vector2i = entry if entry.x > -99 else (free[0] if not free.is_empty() else Vector2i.ZERO)
 	free.sort_custom(func(a, b): return (a - from).length_squared() < (b - from).length_squared())
-	var missing: Array = free.map(func(c): return {"kind": "gate" if c == entry else "wall", "anchor": c})
+	var missing: Array = free.map(func(c): return {"kind": extra.get(c, "gate" if c == entry else "wall"), "anchor": c})
+	missing.append_array(extra.keys().filter(func(c): return not free.has(c)).map(func(c): return {"kind": extra[c], "anchor": c}))
+	missing.sort_custom(func(a, b): return a["kind"] == "gate" and b["kind"] != "gate") # nobody is shut in
 	var price := {}
 	for p in missing:
 		_add(price, town.price(p["kind"], p["anchor"]))
@@ -96,6 +117,7 @@ static func _row(town, pieces: Dictionary, lanes: Array, depth: Dictionary, way:
 	var stands: Array = []
 	var waits: Array = []
 	var line: Array = []
+	var places: Array = [] # one for each lane, NONE where nothing can stand
 	var gate := false
 	for lane in lanes:
 		var at: int = depth[lane["run"]]
@@ -107,6 +129,7 @@ static func _row(town, pieces: Dictionary, lanes: Array, depth: Dictionary, way:
 				found = pieces.get(cell - way * d, {})
 		if not found.is_empty():
 			line.append(found["item"]["anchor"])
+			places.append(found["item"]["anchor"])
 			gate = gate or found["item"]["kind"] == "gate"
 			var list: Array = stands if found["state"] == "stands" else waits
 			if not list.has(found["item"]):
@@ -114,7 +137,82 @@ static func _row(town, pieces: Dictionary, lanes: Array, depth: Dictionary, way:
 		elif not town.reserved.has(cell) and not town.occupied.has(cell):
 			line.append(cell)
 			free.append(cell)
-	return {"free": free, "stands": stands, "waits": waits, "line": line, "gate": gate}
+			places.append(cell)
+		else:
+			places.append(NONE)
+	return {"free": free, "stands": stands, "waits": waits, "line": line, "gate": gate, "places": places}
+
+static func _unique(list: Array) -> Array:
+	var out: Array = []
+	for one in list:
+		if not out.has(one):
+			out.append(one)
+	return out
+
+## Every gate and tower, standing or to come: cell -> kind.
+static func _tops(town) -> Dictionary:
+	var out := {}
+	for item in town.buildings + town.sites + town.plans:
+		if item["kind"] in Settlement.ON_WALL:
+			for c in item["cells"]:
+				out[c] = item["kind"]
+	return out
+
+## The towers that can be built now.
+static func towers(sim) -> Array:
+	return Settlement.ON_WALL.filter(func(kind): return kind != "gate" and sim.settlement.has_blueprint(kind) and ReleaseGate.building_shown(sim, kind))
+
+## How many cells two new towers of this kind may stand apart so that each still hits who strikes the other one.
+static func apart(sim, tower: String) -> int:
+	var reach: float = float(sim.settlement.level_spec(tower, 1)["range"]) * (1.0 + sim.skills.power("e_range"))
+	var along := sqrt(maxf(0.0, reach * reach - AT_THE_WALL * AT_THE_WALL))
+	return clampi(floori(along * Settlement.SECTION / Valley.SECTION_SIZE), TOWERS_CLOSE, TOWERS_APART)
+
+## The gate and the two towers of one side of one square. The gate goes in the middle, or stays where one is; a tower to
+## each side of it, as far apart as they can be and still cover each other. What stands or is to come is kept, a tower
+## near enough (of the next square, round the corner) serves for this side too. Adds cell -> kind to `extra` and `tops`.
+static func ready_made(sim, places: Array, way: Vector2i, tower: String, tops: Dictionary, extra: Dictionary) -> void:
+	var town = sim.settlement
+	var middle := (places.size() - 1) * 0.5
+	var order := range(places.size())
+	order.sort_custom(func(a, b): return absf(a - middle) < absf(b - middle) or absf(a - middle) == absf(b - middle) and a < b)
+	var takes := func(i: int) -> bool:
+		return i >= 0 and i < places.size() and places[i] != NONE and not tops.has(places[i]) and not (town.building_at(places[i]) >= 0 and _rises(town, places[i]))
+	var gate := -1
+	for i in order:
+		if gate < 0 and tops.get(places[i], "") == "gate":
+			gate = i
+	if gate < 0:
+		for i in order:
+			if gate < 0 and i > 0 and i < places.size() - 1 and takes.call(i) and town.owned.has(town.section_of(places[i] - way)) \
+					and not town.path(town.HQ, town.cell_center(places[i] - way), town.nav).is_empty():
+				gate = i
+		if gate < 0:
+			return
+		tops[places[gate]] = "gate"
+		extra[places[gate]] = "gate"
+	var gap := apart(sim, tower)
+	var near := mini(2, gap - 1)
+	for dir in [-1, 1]:
+		# An uneven gap has its longer half where the longer half of the wall is.
+		var far := ceili(gap * 0.5) if (dir > 0) == (gate < middle) else floori(gap * 0.5)
+		var goal := clampi(gate + dir * maxi(1, far), 0, places.size() - 1)
+		if goal == gate:
+			continue
+		var there := false
+		for i in places.size():
+			var on_this_side: bool = signi(i - gate) == dir and absi(i - gate) <= far + 1
+			there = there or on_this_side and not tops.get(places[i], "gate") == "gate"
+		if places[goal] != NONE:
+			for c in tops:
+				there = there or tops[c] != "gate" and c != places[gate] and (c - places[goal]).length_squared() <= near * near and signi((c - places[gate]).x * absi(way.y) + (c - places[gate]).y * absi(way.x)) == dir
+		if there:
+			continue
+		for i in [goal, goal - dir, goal + dir]:
+			if i != gate and takes.call(i):
+				tops[places[i]] = tower
+				extra[places[i]] = tower
+				break
 
 static func _add(sum: Dictionary, more: Dictionary) -> void:
 	for good in more:
@@ -210,9 +308,9 @@ static func _raise(town, stands: Array) -> Dictionary:
 
 ## Builds what is missing. Every piece is paid for by itself (its goods are set aside, never the protected reserve);
 ## the rest are plans. Returns the places it started or planned.
-static func build(sim, way: Vector2i, section: Vector2i = ALL) -> Array:
+static func build(sim, way: Vector2i, section: Vector2i = ALL, tower: String = "") -> Array:
 	var town = sim.settlement
-	var missing: Array = view(sim, way, section)["missing"]
+	var missing: Array = view(sim, way, section, tower)["missing"]
 	var cells: Array = missing.map(func(p): return p["anchor"])
 	for c in cells:
 		if town.node_cells.has(c):
@@ -227,7 +325,8 @@ static func build(sim, way: Vector2i, section: Vector2i = ALL) -> Array:
 			check = town.preview(p["kind"], p["anchor"], false)
 		if not check["ok"]:
 			continue
-		if not someone and open < Settlement.LINE_SITES and town.sites.size() < Settlement.MAX_SAVED_SITES and town.can_fund(p["kind"], p["anchor"]):
+		var below: bool = p["kind"] in Settlement.ON_WALL and town.wall_coming(p["anchor"]) # it comes on top once that stands
+		if not someone and not below and open < Settlement.LINE_SITES and town.sites.size() < Settlement.MAX_SAVED_SITES and town.can_fund(p["kind"], p["anchor"]):
 			if not town._start_site(p["kind"], p["anchor"], false, check):
 				continue
 			open += 1
@@ -245,13 +344,14 @@ static func can_undo(sim, anchors: Array) -> bool:
 	for a in anchors:
 		var at: int = town.site_at(a)
 		if at >= 0:
-			if town.sites[at].get("upgrade", false) or not sim.site_removal_preview(town.sites[at]["id"])["undo"]:
+			var on_top: bool = town.sites[at]["kind"] in Settlement.ON_WALL and int(town.sites[at].get("level_to", 0)) == 1
+			if town.sites[at].get("upgrade", false) and not on_top or not sim.site_removal_preview(town.sites[at]["id"])["undo"]:
 				return false
+			found = true
+		elif str(town.occupied.get(a, "")) == "plan":
 			found = true
 		elif town.building_at(a) >= 0:
 			return false
-		elif str(town.occupied.get(a, "")) == "plan":
-			found = true
 	return found
 
 static func undo(sim, anchors: Array) -> bool:
