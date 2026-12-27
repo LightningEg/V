@@ -615,8 +615,30 @@ Gone: "→ do this" under each need, "You could: ..." under Why, "Guards can do 
 | Big squads | 2,780 | flax, food, water 64 %, scrap 34 % |
 | Powder | 3,640 | stone 52 %, sulphur 45 % |
 
-They are not equally dear yet: guns cost most. Whether they also give most has to be played.
+They are not equally dear: guns cost most and are the surest (see 16b). Whether that is fair has to be played.
 
 **In the game:** Town, Plan, "What pays for what", read from the prices themselves.
 
 **Old games:** goods a machine no longer takes go back to the stores; a building or upgrade that was begun is finished at the price it was begun for. Before this was put right, a save with such an upgrade would not have opened.
+
+### 16b. One more round: the parts to each other
+| Link | Was | Now |
+|---|---|---|
+| **Thick hides and your chain** | One weapon got through, a gun four times out of five; every tower did 45 %. A town of wood or stone had no answer | **Two things get through, from two chains:** the weapon, and one of fire, blasts, Spear, Hammer. "Shotgun II and fire do all their harm, other weapons 35 %, other towers 45 %" |
+| **Home land and trade** | Swaps were drawn without looking at the land | What the home land has little of is offered 8 times as often, what it has plenty of is asked for 3 times as often (`trade.json` `lacks`, `rich`). Still a draw |
+| **Fighting and its price** | Fight skills were the dearest branch | A fifth cheaper |
+
+Checked over 250 lands with `lacks` 4 (8 now): 39 of 45 lands poor in scrap had a village that gives metal.
+
+**Do they hold?** The same attack on five lands, no player, only what stands there:
+
+| Minute | Danger | With | Held |
+|---|---|---|---|
+| 12 | 2 | 2 gun towers, 1 Guard | 4 of 5 |
+| 24 | 4 | 4 towers, 3 Guards | 5 of 5, gun or fire towers |
+| 40 | 6 | 6 towers, 5 Guards | 5 of 5, gun or fire towers |
+| 56 | 8 | 8 towers, 8 Guards | 5 of 5, gun or fire towers |
+| 24 | 4 | 5 towers on level 2, no Guards | gun 5 of 5, fire 4 of 5 |
+| 40 | 6 | 8 towers on level 3, no Guards | gun 5 of 5, fire 4 of 5, about half as long again |
+
+Stone (walls and the War hammer) was not tried: it needs somebody who fights by hand.

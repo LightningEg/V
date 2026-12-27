@@ -9,6 +9,7 @@ const Valley = preload("res://scripts/core/valley.gd")
 const Save = preload("res://scripts/core/session_save.gd")
 const NestCard = preload("res://scripts/ui/nest_card.gd")
 const Hides = preload("res://scripts/sim/sim_hides.gd")
+const ProductionMap = preload("res://scripts/core/production_map.gd")
 const RunCard = preload("res://scripts/ui/run_card.gd")
 const StallView = preload("res://scripts/ui/neighbor_panel.gd")
 const MAIN := preload("res://scenes/main.tscn")
@@ -171,19 +172,25 @@ func _hides() -> void:
 	var counts := {}
 	var bad := []
 	var land := 0
+	var also := {}
 	for number in range(1, 400):
 		var hides := Hides.draw(rule, number)
 		counts[hides.size()] = int(counts.get(hides.size(), 0)) + 1
 		var arms := {}
 		for h in hides:
 			arms[h["weapon"]] = true
+			also[h["also"]] = true
+			if h["also"] == h["weapon"] or chain_of_weapon(cfg["content"], h["weapon"]) == chain_of_weapon(cfg["content"], h["also"]):
+				bad.append(number)
 		if arms.size() != hides.size():
 			bad.append(number)
 		if land == 0 and hides.size() == 3 and hides[2]["weapon"] == "sniper":
 			land = number
 	check(counts.size() == 4 and bad.is_empty() and land > 0, "runs with none to three hides, each with a weapon of its own (%s)" % str(counts))
+	check(also.size() == 4, "and a second thing from another chain gets through: fire, blasts, Spear or Hammer")
 	var sim := make(land)
 	var h: Dictionary = sim.hides.all()[2]
+	h["also"] = "fire"
 	var id: int = sim.gear.next_id if "next_id" in sim.gear else 1
 	sim.gear.items[id] = {"kind": "sniper", "wear": 0}
 	var arm: Dictionary = sim.gear.weapon_of(id)
@@ -195,7 +202,10 @@ func _hides() -> void:
 	sim.gear.items[id]["mark"] = 2
 	check(sim.hides.through(h["kind"], arm) == 1.0, "the one of level 2 all of it")
 	check(is_equal_approx(sim.hides.through(h["kind"], {"kind": "machete", "item": 0}), float(rule["wrong"])) and is_equal_approx(sim.hides.through(h["kind"], {}), float(rule["others"])), "the wrong one a third, a tower not quite half")
-	check(sim.hides.words(h["kind"]) == "Thick hide: Long rifle II does all its harm, other weapons 35%, towers 45%", "and it says so (%s)" % sim.hides.words(h["kind"]))
+	check(sim.hides.words(h["kind"]) == "Thick hide: Long rifle II and fire do all their harm, other weapons 35%, other towers 45%", "and it says so (%s)" % sim.hides.words(h["kind"]))
+	check(sim.hides.through(h["kind"], {}, "fire") == 1.0 and sim.hides.through(h["kind"], {}, "blasts") < 1.0, "fire gets through this one, blasts do not")
+	h["also"] = "hammer"
+	check(is_equal_approx(sim.hides.through(h["kind"], {"kind": "hammer", "item": 0}), float(rule["below"])), "a Hammer has to be of the same level")
 	sim.hides.step()
 	check(sim.drain_events().filter(func(e): return e["type"] == "hide_grown").is_empty(), "after a load old hides are no news")
 	sim.raids.danger = 0.0
@@ -287,3 +297,12 @@ func _saved() -> void:
 	over.queue_free()
 	world.queue_free()
 	await process_frame
+
+## The chain most of a weapon is made of; fire is wood, blasts are no chain a gun is on (powder, or a Cannon tower).
+func chain_of_weapon(content: Dictionary, id: String) -> String:
+	if id in ["fire", "blasts"]:
+		return "wood" if id == "fire" else "blasts"
+	for row in ProductionMap.pays(content):
+		if row["gear"].has(content["combat"]["weapons"][id]["name"]):
+			return row["raw"]
+	return id

@@ -30,6 +30,7 @@
     "how_many": [0, 1, 1, 1, 2, 2, 2, 3, 3],
     "kinds": ["runner", "runner", "brute", "brute", "stomper", "stomper", "bearer", "bearer", "leaper", "spitter", "looter", "dragger", "burster"],
     "others": 0.45, "wrong": 0.35, "below": 0.7, "many": 2.5,
+    "also": {"shotgun": ["fire", "spear", "hammer"], "rifle": ["fire", "spear", "hammer"], "sniper": ["fire", "spear", "hammer"], "spear": ["blasts", "hammer"], "hammer": ["blasts", "fire"]},
     "steps": [
       {"from": 3, "level": 1, "weapons": ["shotgun", "rifle", "spear"]},
       {"from": 5, "level": 1, "weapons": ["shotgun", "rifle", "sniper", "hammer"]},

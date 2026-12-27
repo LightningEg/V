@@ -98,6 +98,16 @@ static func with_eager(base: Dictionary, love: Dictionary, trade_data: Dictionar
 ## 0. Figures: data/trade.json "swaps". Optional in saves.
 var swaps: Dictionary = {}
 
+## Is the home land rich in what this good is made of (1), poor in it (-1), or neither (0)? A deal comes more often for
+## what a run lacks, against what it has plenty of: that is what ties the land to trade. Still a draw, not a promise.
+const MADE_ON := {"wood": "forest", "planks": "forest", "fuel": "forest", "scrap": "scrap", "metal": "scrap", "tools": "scrap", "food": "farm", "bread": "farm", "cloth": "farm"}
+static func home_has(land, good: String) -> int:
+	if not MADE_ON.has(good):
+		return 0
+	var many := Valley.all_sections().filter(func(s): return s != land.HQ and Valley.is_home(s) and land.type_of(s) == MADE_ON[good]).size()
+	var plenty := 2 if MADE_ON[good] == "farm" else 3
+	return 1 if many >= plenty else (-1 if many <= 1 and MADE_ON[good] != "farm" else 0)
+
 static func _draw_swap(trade_data: Dictionary, land, id: String, row: Dictionary, love: Dictionary, metal: bool = false) -> Dictionary:
 	var rule: Dictionary = trade_data["swaps"]
 	var rng := RandomNumberGenerator.new()
@@ -106,13 +116,17 @@ static func _draw_swap(trade_data: Dictionary, land, id: String, row: Dictionary
 	var gives: Array = []
 	for good in rule["gives"]:
 		if not row["wants"].has(good) and good != love.get("good", "") and (not metal or good == "metal"):
-			for i in int(rule["gives"][good]["often"]):
+			for i in int(rule["gives"][good]["often"]) * (int(rule["lacks"]) if home_has(land, good) < 0 else 1):
 				gives.append(good)
 	var takes: Array = rule["takes"].keys().filter(func(good): return not row["sells"].has(good))
 	if gives.is_empty():
 		return {}
 	var give := str(gives[rng.randi() % gives.size()])
 	takes.erase(give)
+	for good in takes.duplicate():
+		if home_has(land, good) > 0:
+			for i in int(rule["rich"]) - 1:
+				takes.append(good)
 	return {"takes": str(takes[rng.randi() % takes.size()]), "gives": give}
 
 static func choose_swaps(trade_data: Dictionary, land, villages: Dictionary, loves: Dictionary) -> Dictionary:

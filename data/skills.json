@@ -109,44 +109,44 @@
     ]},
     {"id": "g_more", "branch": "gather", "tier": 4, "col": 1, "name": "Rich harvest", "icon": "leaf", "text": "People and yards bring in more", "needs": ["g_finds", "g_broth"], "gains": [{"icon": "sprout", "form": "percent"}], "cost": {"clothes": 15, "bread": 20}, "endless": {"step": 0.05, "rate": 1.2}},
     {"id": "f_arm", "branch": "fight", "tier": 1, "col": 0.5, "name": "Strong arm", "icon": "swords", "text": "You strike harder and faster", "needs": [], "gains": [{"icon": "sword", "form": "percent"}, {"icon": "zap", "form": "percent"}], "was": 2, "levels": [
-      {"gives": [0.15, 0.12], "cost": {"planks": 3, "metal": 2}},
-      {"gives": [0.25, 0.25], "cost": {"metal": 4, "scrap": 16}},
-      {"gives": [0.35, 0.35], "cost": {"tools": 4, "scrap": 28, "metal": 2}},
-      {"gives": [0.45, 0.45], "cost": {"steel": 9, "scrap": 32}},
-      {"gives": [0.6, 0.6], "cost": {"steel": 15, "components": 12}}
+      {"gives": [0.15, 0.12], "cost": {"planks": 2, "metal": 2}},
+      {"gives": [0.25, 0.25], "cost": {"metal": 3, "scrap": 13}},
+      {"gives": [0.35, 0.35], "cost": {"tools": 3, "scrap": 22, "metal": 2}},
+      {"gives": [0.45, 0.45], "cost": {"steel": 7, "scrap": 26}},
+      {"gives": [0.6, 0.6], "cost": {"steel": 12, "components": 10}}
     ]},
     {"id": "f_loot", "branch": "fight", "tier": 1, "col": 1.5, "name": "Salvage", "icon": "package-open", "text": "Cleared nests also give metal and tools", "needs": [], "cost": {"scrap": 14}, "loot": {"metal": 4, "tools": 1}},
     {"id": "f_drill", "branch": "fight", "tier": 2, "col": 0.5, "name": "Drill", "icon": "shield-plus", "text": "Every Guard hits harder", "needs": ["f_arm", "f_loot"], "gains": [{"icon": "swords", "form": "percent"}, {"icon": "dumbbell", "form": "plus"}], "was": 2, "levels": [
-      {"gives": [0.15, 1], "cost": {"metal": 5, "scrap": 16}},
-      {"gives": [0.25, 1], "cost": {"metal": 10, "scrap": 32}},
-      {"gives": [0.35, 2], "cost": {"tools": 8, "scrap": 56, "metal": 5}},
-      {"gives": [0.45, 2], "cost": {"steel": 16, "scrap": 56}},
-      {"gives": [0.6, 3], "cost": {"steel": 22, "components": 17}}
+      {"gives": [0.15, 1], "cost": {"metal": 4, "scrap": 13}},
+      {"gives": [0.25, 1], "cost": {"metal": 8, "scrap": 26}},
+      {"gives": [0.35, 2], "cost": {"tools": 6, "scrap": 45, "metal": 4}},
+      {"gives": [0.45, 2], "cost": {"steel": 13, "scrap": 45}},
+      {"gives": [0.6, 3], "cost": {"steel": 18, "components": 14}}
     ]},
     {"id": "f_broth", "branch": "fight", "tier": 2, "col": 1.5, "name": "Herb broth", "icon": "soup", "text": "Herb Garden: more medicine from less water", "needs": ["f_arm", "f_loot"], "cost": {"scrap": 18, "medicine": 6}, "twin": "g_broth", "recipes": ["medicine_broth"]},
     {"id": "f_fit", "branch": "fight", "tier": 3, "col": 0, "name": "Fit Guards", "icon": "dumbbell", "text": "Guards have more health", "needs": ["f_drill"], "gains": [{"icon": "heart", "form": "percent"}], "was": 2, "levels": [
-      {"gives": [0.15], "cost": {"scrap": 64, "metal": 4}},
-      {"gives": [0.25], "cost": {"metal": 17, "scrap": 60}},
-      {"gives": [0.4], "cost": {"tools": 15, "scrap": 84, "metal": 9}},
-      {"gives": [0.55], "cost": {"steel": 25, "scrap": 84}},
-      {"gives": [0.75], "cost": {"steel": 33, "components": 25}}
+      {"gives": [0.15], "cost": {"scrap": 51, "metal": 3}},
+      {"gives": [0.25], "cost": {"metal": 14, "scrap": 48}},
+      {"gives": [0.4], "cost": {"tools": 12, "scrap": 67, "metal": 7}},
+      {"gives": [0.55], "cost": {"steel": 20, "scrap": 67}},
+      {"gives": [0.75], "cost": {"steel": 26, "components": 20}}
     ]},
     {"id": "f_steel", "branch": "fight", "tier": 3, "col": 2, "name": "Steel", "icon": "anvil", "text": "Every Smelter also makes steel", "needs": ["f_broth"], "cost": {"metal": 16, "scrap": 12}, "twin": "m_steel", "recipes": ["steel", "components_steel"]},
-    {"id": "f_roads", "branch": "fight", "tier": 3, "col": 1, "name": "Road watch", "icon": "route", "text": "Fewer raiders on the roads, bigger rewards", "needs": ["f_drill", "f_broth"], "gains": [{"icon": "signpost", "form": "less"}, {"icon": "coins", "form": "percent"}], "levels": [{"gives": [0.12, 0.3], "cost": {"tools": 3, "scrap": 32}}, {"gives": [0.22, 0.6], "cost": {"tools": 6, "scrap": 52, "metal": 3}}, {"gives": [0.32, 1.0], "cost": {"tools": 9, "metal": 12, "scrap": 52}}, {"gives": [0.42, 1.5], "cost": {"steel": 18, "scrap": 52}}, {"gives": [0.5, 2.0], "cost": {"steel": 22, "components": 17}}]},
+    {"id": "f_roads", "branch": "fight", "tier": 3, "col": 1, "name": "Road watch", "icon": "route", "text": "Fewer raiders on the roads, bigger rewards", "needs": ["f_drill", "f_broth"], "gains": [{"icon": "signpost", "form": "less"}, {"icon": "coins", "form": "percent"}], "levels": [{"gives": [0.12, 0.3], "cost": {"tools": 2, "scrap": 26}}, {"gives": [0.22, 0.6], "cost": {"tools": 6, "scrap": 52, "metal": 3}}, {"gives": [0.32, 1.0], "cost": {"tools": 9, "metal": 12, "scrap": 52}}, {"gives": [0.42, 1.5], "cost": {"steel": 18, "scrap": 52}}, {"gives": [0.5, 2.0], "cost": {"steel": 22, "components": 17}}]},
     {"id": "f_tower", "branch": "fight", "tier": 4, "col": 0, "name": "Sharp towers", "icon": "crosshair", "text": "Towers hit harder and save ammo", "needs": ["f_fit"], "gains": [{"icon": "crosshair", "form": "percent"}, {"icon": "leaf", "form": "share"}], "was": 3, "levels": [
-      {"gives": [0.15, 0.25], "cost": {"metal": 13, "scrap": 94}},
-      {"gives": [0.25, 0.4], "cost": {"metal": 28, "scrap": 96}},
-      {"gives": [0.35, 0.5], "cost": {"tools": 21, "scrap": 128, "metal": 12}},
-      {"gives": [0.5, 0.6], "cost": {"steel": 34, "scrap": 120}},
-      {"gives": [0.7, 0.7], "cost": {"steel": 43, "components": 33}}
+      {"gives": [0.15, 0.25], "cost": {"metal": 10, "scrap": 75}},
+      {"gives": [0.25, 0.4], "cost": {"metal": 22, "scrap": 77}},
+      {"gives": [0.35, 0.5], "cost": {"tools": 17, "scrap": 102, "metal": 10}},
+      {"gives": [0.5, 0.6], "cost": {"steel": 27, "scrap": 96}},
+      {"gives": [0.7, 0.7], "cost": {"steel": 34, "components": 26}}
     ]},
-    {"id": "f_more", "branch": "fight", "tier": 4, "col": 1, "name": "Thick skin", "icon": "shield", "text": "You and your Guards take less", "needs": ["f_fit", "f_roads", "f_steel"], "gains": [{"icon": "shield", "form": "percent"}], "cost": {"steel": 8, "scrap": 48}, "endless": {"step": 0.05, "rate": 1.2}},
+    {"id": "f_more", "branch": "fight", "tier": 4, "col": 1, "name": "Thick skin", "icon": "shield", "text": "You and your Guards take less", "needs": ["f_fit", "f_roads", "f_steel"], "gains": [{"icon": "shield", "form": "percent"}], "cost": {"steel": 6, "scrap": 38}, "endless": {"step": 0.05, "rate": 1.2}},
     {"id": "f_spoils", "branch": "fight", "tier": 4, "col": 2, "name": "Old nests", "icon": "map-pinned", "text": "Cleared nests bring metal every day", "needs": ["f_roads", "f_steel"], "gains": [{"icon": "metal", "form": "plus"}], "levels": [
-      {"gives": [2], "cost": {"tools": 8, "metal": 8, "scrap": 56}},
-      {"gives": [3], "cost": {"metal": 28, "scrap": 96}},
-      {"gives": [4], "cost": {"tools": 21, "scrap": 132, "metal": 12}},
-      {"gives": [6], "cost": {"steel": 34, "scrap": 120}},
-      {"gives": [8], "cost": {"steel": 43, "components": 34}}
+      {"gives": [2], "cost": {"tools": 6, "metal": 6, "scrap": 45}},
+      {"gives": [3], "cost": {"metal": 22, "scrap": 77}},
+      {"gives": [4], "cost": {"tools": 17, "scrap": 106, "metal": 10}},
+      {"gives": [6], "cost": {"steel": 27, "scrap": 96}},
+      {"gives": [8], "cost": {"steel": 34, "components": 27}}
     ]},
     {"id": "t_pack", "job": "trader", "branch": "trade", "tier": 1, "col": 0.5, "name": "Big packs", "icon": "weight", "text": "Traders carry more", "needs": [], "gains": [{"icon": "weight", "form": "plus"}], "was": 2, "levels": [
       {"gives": [6], "cost": {"planks": 6}},

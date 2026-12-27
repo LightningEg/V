@@ -363,8 +363,8 @@ func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, re
 	return struck.size()
 
 ## `through`: fire and shells do not care for a shield. `by`: whoever did it, so that it can go for them. `with`: the
-## weapon in somebody's hand ({}: a tower, fire or a blast), for thick hides (sim_hides.gd).
-func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by: Dictionary = {}, with: Dictionary = {}) -> void:
+## weapon in somebody's hand ({}: a tower, fire or a blast), `way` "fire" or "blasts": for thick hides (sim_hides.gd).
+func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by: Dictionary = {}, with: Dictionary = {}, way: String = "") -> void:
 	var before: int = e.hp
 	var front := float(_rule(e).get("front", 1.0))
 	if front < 1.0:
@@ -374,7 +374,7 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 	if stopped:
 		amount = maxi(1, roundi(float(amount) * front))
 		push *= 0.3
-	var hide: float = sim.hides.through(e.kind, with)
+	var hide: float = sim.hides.through(e.kind, with, way)
 	if hide < 1.0:
 		amount = maxi(1, roundi(float(amount) * hide))
 		stopped = stopped or not with.is_empty()
@@ -1639,7 +1639,7 @@ func _step_towers(delta: float) -> void:
 			"fire":
 				for e in _enemies:
 					if e.is_alive() and _gap(e.position, from) - e.radius <= _tower_reach(b, level):
-						hit_enemy(e, amount, from, 0.15, true, by)
+						hit_enemy(e, amount, from, 0.15, true, by, {}, "fire")
 			_:
 				hit_enemy(target, amount, from, 0.6, false, by)
 
@@ -1671,7 +1671,7 @@ func blast(at: Vector3, wide: float, amount: int, push: float, by: Dictionary, f
 			var hit := float(amount) * clampf(1.2 - 0.6 * d / wide, 0.5, 1.0)
 			if asleep > 1.0 and e.state == "idle" and e.id < sim.raids.ID_BASE:
 				hit *= asleep
-			hit_enemy(e, maxi(1, int(hit)), at + back, push, heavy, by)
+			hit_enemy(e, maxi(1, int(hit)), at + back, push, heavy, by, {}, "blasts")
 			hits += 1
 	return hits
 

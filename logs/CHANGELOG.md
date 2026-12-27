@@ -1354,3 +1354,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Old games:** fuel and planks in machines that no longer take them go back to the stores (`tests/fixtures/chains_before.save`, written by the version before); what was begun is finished at its old price. The first draft refused a save with such an upgrade: fixed, with a test.
 - **Evidence (desktop, headless):** all 92 quick-gate suites on the final code, compared with `9a6a869`: nothing fails that did not fail before (tests that named old recipes or prices were changed). New suite `chains_tests` 62/62. Long runs: the reference bot reaches Settlers at minute 8.0 on all three seeds, as before; economy audit 18 of 21 as before (storage full 6 of 70 minutes, was 9); the counts-only run is unchanged. The Plan, Sawmill and Skills pages were looked at in pictures.
 - **Not proven:** the bot plays the old fixed land and only the first levels, so it says nothing about later levels or the balance between the ways to play. Guns still cost 1.8 times as much as spears and fire. Nothing was played, no phone.
+
+## 2026-12-27 — One more round: the parts to each other
+- **Asked (owner):** "Do one more round then merge".
+- **Changed:** through each thick hide now go two things from two chains (`combat.json` `hides.also`: fire, blasts, Spear or Hammer beside the weapon); village swaps lean to what the home land lacks and has plenty of (`trade.json` `lacks`, `rich`); Fight skills a fifth cheaper; "from your land" can no longer be less than 0. [19](19_EVERY_RUN_ITS_OWN.md) §16b.
+- **Evidence (desktop, headless):** all 92 quick-gate suites, nothing new fails against `9a6a869`; `friends_nests_tests` 49/49. The same attack on five lands at minutes 12, 24, 40 and 56: held in 19 of 20 with gun towers or fire towers and Guards.
+- **Not proven:** nothing was played, no phone; stone (walls, War hammer) was not tried in these attacks.

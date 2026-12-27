@@ -293,6 +293,8 @@ static func _validate_trade(data: Dictionary, goods: Dictionary, buildings: Dict
 	var swaps: Variant = data.get("swaps")
 	if not swaps is Dictionary or not _num(swaps.get("chance")) or float(swaps["chance"]) < 0.0 or float(swaps["chance"]) > 1.0 or not _num(swaps.get("price")) or float(swaps["price"]) <= 0.0 or float(swaps["price"]) > 1.0:
 		return "trade: swaps needs chance and price 0-1"
+	if not _pos_int(swaps.get("lacks")) or not _pos_int(swaps.get("rich")):
+		return "trade.swaps: lacks and rich, how much likelier a deal is for what the home land has little or plenty of"
 	for side in ["takes", "gives"]:
 		if not swaps.get(side) is Dictionary or swaps[side].size() < 4:
 			return "trade.swaps.%s: four goods and more" % side
