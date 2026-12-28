@@ -399,9 +399,9 @@ func _purchases(w, id: String, cap: int) -> Array:
 func spare(good: String) -> int:
 	return mini(_above(good), own(good))
 
-## What the town did not buy.
+## What lies here and was not bought. What is still on its way does not count as here.
 func own(good: String) -> int:
-	return maxi(0, sim.inventory.stock_of(good) - int(bought.get(good, 0)))
+	return maxi(0, sim.inventory.stock_of(good) - maxi(0, int(bought.get(good, 0)) - coming(good)))
 
 ## Every ten seconds: what the town uses, it takes from what was bought.
 func use_up() -> void:

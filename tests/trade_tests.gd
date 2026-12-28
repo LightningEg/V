@@ -271,6 +271,11 @@ func _no_resale() -> void:
 	check(sim.dealer.spare("planks") == 0 and sim.dealer.state("planks") == "Bought, not sold on", "they are not sold on, and it says so (%s)" % sim.dealer.state("planks"))
 	sim.inventory.receive_worker("planks", 6, "hq")
 	check(sim.dealer.spare("planks") == 6, "the 6 the town made are sold (%d)" % sim.dealer.spare("planks"))
+	var spare: int = sim.dealer.spare("planks")
+	check(deal(sim, {"action": "buy_at", "id": "timberhold", "good": "planks", "qty": 10})["ok"] and sim.dealer.spare("planks") == spare, "what is still on its way holds back nothing of the town's own (%d)" % sim.dealer.spare("planks"))
+	sim.dealer._give_back() # nothing: there is a Trading post
+	sim.dealer.bought["planks"] = 20
+	sim.dealer.errands = []
 	sim.dealer.use_up()
 	sim.construction_consumed["planks"] = int(sim.construction_consumed.get("planks", 0)) + 8
 	sim.dealer.use_up()

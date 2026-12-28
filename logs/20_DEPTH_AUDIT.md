@@ -1,11 +1,11 @@
 # Depth audit: every section of the game (started 2026-12-28)
-**A plan, nothing here is built.** Owner: "How can we make trading a core of the game", "We will got through each section of the game and do this depth audit / Tell me with your nest ideas what other popular games do", "Donot do arbitrage". Kept or dropped is only what the owner said; everything else is a proposal until answered.
+**A plan. Built of it so far: trade by quantity and price ([21](21_TRADE_AND_SCARCITY.md)).** Owner: "How can we make trading a core of the game", "We will got through each section of the game and do this depth audit / Tell me with your nest ideas what other popular games do", "Donot do arbitrage". Kept or dropped is only what the owner said; everything else is a proposal until answered.
 
 For each section: what it does today, what popular games do, ideas, where it lands in our code. All of it is planned first and built after, because the sections feed each other.
 
 | # | Section | State |
 |---|---|---|
-| 1 | Trading | proposed; arbitrage (buy in one village, sell in another) **dropped by the owner** |
+| 1 | Trading | first part built, see [21](21_TRADE_AND_SCARCITY.md); contracts, gifts, fame proposed; arbitrage (buy in one village, sell in another) **dropped by the owner** |
 | 2 | Nests | proposed |
 | 3 | Weapons and hero | next |
 | 4 | Guards and trips | open |
