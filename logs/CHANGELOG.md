@@ -1420,3 +1420,4 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Step time against `8e7ee82` (very big town, best of three): on average 4.56 → 4.73 ms, longest 35 → 37 ms; processor only, no drawing.
 - Later towns get clearly richer by themselves: 02. Pictures looked at (software drawing): land, going ahead, nest, trips, gear, people.
 - **Open:** nobody has played it, no phone test (07).
+- Android build of `f0cd563` succeeded (run 52323426170); not installed on a phone.
