@@ -12,8 +12,8 @@ For each section: what it does today, what popular games do, ideas, where it lan
 | 5 | Attacks and defence | what attackers leave, more for a clean defence: built; towers and walls stay as they are (owner) |
 | 6 | Production chains | fine goods: built; craft, second recipes and neighbours not wanted (owner) |
 | 7 | People and houses | the town hires, upgrades and builds homes by itself (switch): built; no talents, no kinds of houses (owner) |
-| 8 | Land and the Map | next |
-| 9 | Skills | open |
+| 8 | Land and the Map | asked: stays as it is (owner) |
+| 9 | Skills | next |
 | 10 | The second city | open |
 
 ## Rules for every idea
@@ -99,6 +99,11 @@ Gifts: Timberhold builds 20% faster; Ashforge weapons 15% harder; Greenrow farms
 **Before:** jobs run by themselves; hiring, better homes and new homes were all by hand.
 **Others:** Dawn of Man: rules for what is kept, the people do the rest. Dwarf Fortress: a manager's orders with conditions. Timberborn: places filled by priority. RimWorld, Fallout Shelter: people with talents of their own. Anno 1800: homes that ask for more with every level.
 **Asked and answered by the owner:** see 05.
+
+## 8. Land and the Map
+**Today:** 64 lands, each with one small gain, four jobs, special places, nests with a prize of their own; claimed by hand.
+**Others:** Northgard: land is looked at first, dearer each time, the special ones are guarded. Civilization VI: natural wonders make a place worth planning for. Against the Storm: a glade is opened for a risk and a pick. Dorfromantik: what matches its neighbours pays.
+**Asked and answered by the owner:** nothing of it, see 05.
 
 ## How it all turns
 Clear a nest: material, prize, land. The land makes goods. Goods go to a village: it grows, the good gets famous, a special good comes back. Special goods make weapons, machines and lands better. Better weapons clear stronger nests.
