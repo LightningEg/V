@@ -36,7 +36,7 @@ So today going all in is a loss even with trade. At 1.1 to 1.2 it is about a fif
 ## The rules that follow
 1. **Never needed.** Everything can be made at home, in every run. Trade is the faster way, not the only one.
 2. **Never sold out.** No village stock when buying. The price climbs with each unit and falls back within a minute or two.
-3. **Selling is the game, buying is one tap.** Traders carry goods out and bring coins (real people, real roads). Coins pay for what is short, at once, wherever a price is shown, buildings too.
+3. **Buying is one tap or none.** Traders carry goods out and bring back what lies below its floor (real people, real roads). Coins pay for what is short, at once, wherever a price is shown, buildings too.
 4. **Every raw good has a buyer in every run.**
 5. **Prices from work:** a good is worth the work in it, the same for every branch. Work traded for work: 1.2 to 1, down to 1.1 with friends and fame.
 6. **About one worthwhile thing a minute, from the first minute to the last.** Costs up 12% a step, the town 10%: the multipliers of lands and machines have to come down, the start stays as it is.
@@ -45,9 +45,10 @@ So today going all in is a loss even with trade. At 1.1 to 1.2 it is about a fif
 
 ## The page
 Owner, on the first drawing: "Relook at ui / I want celing and floor to set up". So **one bar for each good, with a floor and a ceiling**, replaces Sell, Buy and "Always have":
-- Below the floor coins buy it up to the floor. Above the ceiling Traders sell it. Between them nothing happens.
+- Below the floor **Traders bring it**, by themselves, up to the floor (owner: "Traders bring me goods i want auto"). Above the ceiling Traders sell it. Between them nothing happens.
 - Floor off = never buy. Ceiling off = never sell. No other switches, no choice of price.
-- The bar shows floor, ceiling and what is there; one word says what happens now ("Buying 3", "Selling 25", "Fine"). A tap opens − and + for both, the present prices and "Buy 3 now for 78"; Auto gives the numbers back to the game.
+- The bar shows floor, ceiling and what is there; one word says what happens now ("Buying 3", "Selling 25", "Fine"). A tap opens − and + for both; Auto gives the numbers back to the game.
+- **Buy by hand** (owner: "i also can buy u ahow me quotes from diff villages"): how many, then one line for each village that sells it with the price of one, the sum and how long until it is here, cheapest first; a Trader brings it. The last line is "Right now": no waiting, the dearest. So nothing is ever stuck on a road or a busy Trader.
 - "Coins never spent" stands below the list. Three tabs: Goods, Contracts, Villages.
 - What changes: floors and ceilings exist (`sim_shelf.gd`, set in Storage, as a share of the stores). Today the floor only keeps Traders from selling; it would now buy as well. An automatic floor must not spend coins on goods nobody asked for: buying starts only where the player set a floor.
 
