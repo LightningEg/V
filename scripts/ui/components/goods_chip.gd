@@ -33,5 +33,5 @@ func setup(good: String, text: String) -> void:
 	if ResourceLoader.exists(path):
 		icon.texture = Art.of(path)
 	value.text = text
-	caption.text = good.replace("_", " ").capitalize()
-	tooltip_text = good.capitalize()
+	caption.text = preload("res://scripts/ui/kit.gd").words(good)
+	tooltip_text = caption.text

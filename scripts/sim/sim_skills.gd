@@ -10,6 +10,9 @@ extends RefCounted
 ## A BUDGET (owner, 2026-12-23: "make sure that I cannot just buy every skill, I have to budget"): every level a town
 ## owns, of any skill, makes all other levels dearer ("dearer" in the data). Nothing is ever closed off, but the first
 ## skills are cheap and the thirtieth is not, so what is bought first is the way this run is played.
+## FORKS (owner, 2026-12-28, on a plan with "forks where you pick one side and the other closes": "Yes, you can rework the
+## traits for something more distinctive and better"): in every branch two skills stand side by side ("fork" in the data) and
+## only one of them can be had in a run. Whoever has both from an older save keeps both.
 ## LATER BRANCHES (owner, 2026-12-24: "maybe they give me something or access to something like a skill branch"): Command
 ## opens with Settlers, Engineer with Engineers, Powder with the second city ("branches" in the data). What is learned stays.
 ## has(id) = learned at all, level(id) = how far, power(id) = what it gives now. Every figure stands in
@@ -23,7 +26,7 @@ const FINDS := {"wood": "fuel", "scrap": "metal", "food": "medicine"}
 ## No save holds a higher level than this (only the endless skills could ever come near it).
 const MOST_LEVELS := 99
 ## Skills that were replaced: a save that holds the old one gets the new one.
-const RENAMED := {"m_both": "m_care", "t_gift": "t_bonus", "f_vets": "f_tower"}
+const RENAMED := {"m_both": "m_care", "t_gift": "t_bonus", "f_vets": "f_tower", "f_fit": "f_drill"}
 ## The old hero training: which skill each branch became.
 const OLD_TRAITS := {"packing": "g_bag", "fieldcraft": "g_feet", "craftsmanship": "m_hands"}
 var _world_ref: WeakRef
@@ -273,7 +276,14 @@ func branch_open(branch: String) -> bool:
 		return sim.cities.founded()
 	return by == "" or Content.tier_rank(str(sim.housing.settlement_tier)) >= Content.tier_rank(str(_rules["branches"][branch]))
 
+## The other side of a fork, once it is learned ("" = this one can still be had).
+func closed_by(id: String) -> String:
+	var other := str(_defs[id].get("fork", ""))
+	return other if other != "" and perks.has(other) and not perks.has(id) else ""
+
 func problem(id: String) -> String:
+	if closed_by(id) != "":
+		return "fork"
 	if not branch_open(_defs[id]["branch"]):
 		return "tier"
 	if not _links_ok(_owned, id):
@@ -282,6 +292,8 @@ func problem(id: String) -> String:
 
 func _words(id: String, block: String) -> String:
 	match block:
+		"fork":
+			return "You chose %s" % _name(closed_by(id))
 		"tier":
 			return "First: %s" % str(_rules["branches"][_defs[id]["branch"]]).capitalize()
 		"link":
@@ -317,7 +329,7 @@ func progress(branch: String) -> float:
 	var got := 0
 	var all := 0
 	for id in _defs:
-		if _defs[id]["branch"] == branch and not _on_people(id):
+		if _defs[id]["branch"] == branch and not _on_people(id) and closed_by(id) == "":
 			all += maxi(1, last_level(id))
 			got += mini(level(id), maxi(1, last_level(id)))
 	return float(got) / maxi(1, all)
@@ -370,8 +382,9 @@ func gifts_changed() -> void:
 
 ## One machine as the skills make it. Also called for every newly built one.
 func fit(station) -> void:
-	station.set_skills(power("m_early"), power("m_mass"), int(power("m_care")), int(power("m_fine")), machine_pace(not station.alone.is_empty()) * sim.masters.pace(station.kind) * (1.0 + (power("p_mill") if station.kind == "powder_mill" else 0.0)))
+	station.set_skills(power("m_early"), power("m_mass"), int(power("m_care")), int(power("m_fine")), machine_pace(not station.alone.is_empty()) * sim.masters.pace(station.kind) * sim.styles.pace(station) * (1.0 + (power("p_mill") if station.kind == "powder_mill" else 0.0)))
 	station.hands = maxf(1.0, power("m_crew"))
+	station.fine_every = sim.styles.every(station)
 	var wanted: String = station.recipe_id
 	if recipe_replaced(wanted):
 		wanted = _better[wanted]
@@ -436,7 +449,7 @@ func _perk_view(id: String) -> Dictionary:
 		gains.append({"icon": g["icon"], "form": g["form"], "now": _gives(p, at, i) if at > 0 else start, "next": 0.0 if done else _gives(p, at + 1, i)})
 	var recipes: Array = p.get("recipes", []).map(func(r): return {"in": _units(_recipes[r]["inputs"]), "out": _units(_recipes[r]["outputs"])})
 	return {"id": id, "name": p["name"], "icon": p["icon"], "tier": int(p["tier"]), "col": float(p["col"]), "text": p["text"], "recipes": recipes,
-		"cost": cost, "have": have, "coins": int(asked["coins"]), "short": asked["short"], "needs": p["needs"].duplicate(),
+		"cost": cost, "have": have, "coins": int(asked["coins"]), "short": asked["short"], "needs": p["needs"].duplicate(), "fork": str(p.get("fork", "")), "fork_name": _name(p["fork"]) if p.has("fork") else "",
 		"paid": 1.0 - float(_missing_worth(cost)) / maxi(1, worth(cost)), "coin_share": coin_share(id),
 		"level": at, "last": last_level(id), "done": done, "gains": gains,
 		"learned": learned, "twin": has(id) and not learned, "block": block, "words": _words(id, block)}
@@ -499,7 +512,16 @@ static func levels_in(data: Dictionary, content: Dictionary) -> Dictionary:
 		if def.is_empty():
 			continue
 		var at := int(levels.get(saved, 1)) if data.has("levels") else int(def.get("was", 1))
-		out[def["id"]] = mini(at, _last(def) if _last(def) > 0 else MOST_LEVELS)
+		out[def["id"]] = maxi(int(out.get(def["id"], 0)), mini(at, _last(def) if _last(def) > 0 else MOST_LEVELS))
+	return out
+
+## Coins for the levels of skills there are no more (Fit Guards went into Drill): what the goods were worth.
+static func paid_back(data: Dictionary, content: Dictionary) -> int:
+	var out := 0
+	for id in content["skills"]["gone"]:
+		if id in data.get("perks", []):
+			for worth_of_one in content["skills"]["gone"][id].slice(0, int(data.get("levels", {}).get(id, 1))):
+				out += int(worth_of_one)
 	return out
 
 static func _saved_power(data: Dictionary, content: Dictionary, id: String) -> float:
@@ -526,5 +548,6 @@ static func from_old(data: Dictionary, _content: Dictionary) -> Dictionary:
 
 func restore(data: Dictionary) -> void:
 	perks = levels_in(data, sim.config["content"])
+	sim.neighbors.coins += paid_back(data, sim.config["content"])
 	looted = int(data.get("looted", 0))
 	_apply()

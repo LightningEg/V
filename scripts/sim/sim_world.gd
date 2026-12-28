@@ -31,10 +31,12 @@ const Orders = preload("res://scripts/sim/sim_orders.gd")
 const Skills = preload("res://scripts/sim/sim_skills.gd")
 const Trips = preload("res://scripts/sim/sim_trips.gd")
 const Squads = preload("res://scripts/sim/sim_squads.gd")
+const Styles = preload("res://scripts/sim/sim_styles.gd")
 const Masters = preload("res://scripts/sim/sim_masters.gd")
 const Steps = preload("res://scripts/sim/sim_steps.gd")
 const Warden = preload("res://scripts/sim/sim_warden.gd")
 const Hides = preload("res://scripts/sim/sim_hides.gd")
+const Moves = preload("res://scripts/sim/sim_moves.gd")
 const Blasts = preload("res://scripts/sim/sim_blasts.gd")
 const Cities = preload("res://scripts/sim/sim_cities.gd")
 const Content = preload("res://scripts/core/content.gd")
@@ -126,11 +128,13 @@ var skills := Skills.new()
 var trips := Trips.new()
 var squads := Squads.new()
 var masters := Masters.new()
+var styles := Styles.new()
 var steps := Steps.new()
 ## The boss at the way out of the valley.
 var warden := Warden.new()
 var hides := Hides.new()
 var blasts := Blasts.new()
+var moves := Moves.new()
 var cities := Cities.new()
 ## V2 Frontier & Trade (owner 2026-12-10): the frontier beyond the valley, the Market lists,
 ## visiting traders and route risk, trained fighters, expeditions and automatic staffing.
@@ -190,10 +194,12 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	shelf.configure(self)
 	roads.configure(self)
 	masters.configure(self)
+	styles.configure(self)
 	steps.configure(self)
 	warden.configure(self)
 	hides.configure(self)
 	blasts.configure(self)
+	moves.configure(self)
 	cities.configure(self)
 	skills.configure(self)
 	trips.configure(self)
@@ -451,7 +457,7 @@ func sync_stations() -> void:
 		wanted[id] = true
 		var level := int(building.get("level", 1))
 		if stations.has(id):
-			stations[id].apply_level(settlement.level_spec(building["kind"], level), level)
+			_raise_station(stations[id], building["kind"], level)
 			continue
 		stations[id] = Station.for_building(config, settlement, building)
 		skills.fit(stations[id])
@@ -466,6 +472,12 @@ func sync_stations() -> void:
 		army.sync_buildings()
 	_let_go()
 
+func _raise_station(station, kind: String, level: int) -> void:
+	var before: int = station.level_now
+	station.apply_level(settlement.level_spec(kind, level), level)
+	if before != level: # from level 5 on it works fast or fine (sim_styles.gd)
+		skills.fit(station)
+
 ## Every line a machine's level or a skill has opened. One that is there stays.
 func sync_lines() -> void:
 	for building in settlement.buildings:
@@ -476,7 +488,7 @@ func sync_lines() -> void:
 		for recipe_id in spec["recipes"].slice(1):
 			var id := station_id(building["kind"], building["anchor"]) + Station.LINE_MARK + str(recipe_id)
 			if stations.has(id):
-				stations[id].apply_level(settlement.level_spec(building["kind"], level), level)
+				_raise_station(stations[id], building["kind"], level)
 			elif skills.line_open(str(recipe_id), level):
 				stations[id] = Station.for_building(config, settlement, building, str(recipe_id), true)
 				skills.fit(stations[id])
@@ -1257,6 +1269,7 @@ func _mark(part: String) -> void:
 		part_done.call(part)
 
 func _open_step() -> void:
+	_walks_at = settlement.revision
 	clock.advance(1)
 	daynight.on_tick()
 	_mark("clock")
@@ -1330,7 +1343,8 @@ func _fight_and_plans() -> void:
 	trade_post.step(fixed_step)
 	expeditions.step(fixed_step)
 	_mark("trips, army, trade")
-	_start_planned_build()
+	if not _ways_just_changed():
+		_start_planned_build()
 	_mark("planned build")
 	autostaff.tick()
 	_mark("autostaff")
@@ -1358,6 +1372,13 @@ func _close_step() -> void:
 	if not autonomy.goal.is_empty() and autonomy.progress(self) >= autonomy.objective(self):
 		halt_reason = "Objective reached."
 
+## Something fell or went up in this very step, and all ways were looked at for it: the next one waits a step.
+func _ways_just_changed() -> bool:
+	var changed: bool = settlement.walk_revision > _walks_at
+	_walks_at = settlement.revision
+	_put_off = changed and not _put_off
+	return _put_off
+
 func _start_planned_build() -> void:
 	if (settlement.plans.is_empty() and settlement.raises.is_empty()) or combat_active:
 		return
@@ -1369,6 +1390,9 @@ func _start_planned_build() -> void:
 		job_board.renew() # the plans head changed: what the town saves up for did too
 		job_board.enough_for_now()
 		emit_event({"type":"plan_started", "id":id, "kind":sites[id].kind})
+
+var _walks_at := 0
+var _put_off := false
 
 ## Something in line opens before all its goods are there, because the hero brings some. The site, or "".
 func start_short(id: String) -> String:

@@ -86,6 +86,8 @@ func _nest_fight() -> void:
 	for good in pays:
 		had[good] = sim.inventory.stock_of(good)
 	var e = nest["enemies"][0]
+	sim.hero.max_hp = 100000 # it is about striking; six of them would knock him out in between
+	sim.hero.hp = 100000
 	sim.hero.position = e.position + Vector3(2.0, 0, 0)
 	var swung := false
 	var hit := false
@@ -95,8 +97,6 @@ func _nest_fight() -> void:
 			swung = swung or ev["type"] == "hero_swing"
 			hit = hit or ev["type"] == "infected_hit"
 	check(swung and hit, "the hero strikes by itself when an infected is in reach")
-	sim.hero.max_hp = 100000
-	sim.hero.hp = 100000
 	sim.inventory.set_holder_capacity("hq", 5000)
 	check(until(sim, func():
 		var near = sim.combat._nearest_enemy(sim.hero.position, 50.0)

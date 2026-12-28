@@ -11,7 +11,7 @@ const HOUSES_FIRST_LINE := "Saving after houses are stocked"
 ## the scrap"): each raw good, what it becomes, and the buildings on that way, first step first.
 const CHAINS := [
 	{"raw": "wood", "goods": ["planks", "furniture", "fuel"], "buildings": ["lumber_yard", "sawmill", "kiln"]},
-	{"raw": "scrap", "goods": ["ammo", "metal", "tools", "steel", "components", "gun_parts"], "buildings": ["scrap_yard", "ammo_bench", "smelter", "workshop", "electronics_lab"]},
+	{"raw": "scrap", "goods": ["ammo", "metal", "tools", "steel", "slugs", "components", "gun_parts"], "buildings": ["scrap_yard", "ammo_bench", "smelter", "workshop", "electronics_lab"]},
 	{"raw": "food", "goods": ["bread"], "buildings": ["farm"]},
 	{"raw": "water", "goods": ["medicine"], "buildings": ["well", "herb_garden"]},
 	{"raw": "stone", "goods": ["bricks"], "buildings": ["quarry"]},

@@ -642,3 +642,6 @@ Checked over 250 lands with `lacks` 4 (8 now): 39 of 45 lands poor in scrap had 
 | 40 | 6 | 8 towers on level 3, no Guards | gun 5 of 5, fire 4 of 5, about half as long again |
 
 Stone (walls and the War hammer) was not tried: it needs somebody who fights by hand.
+
+## 17. Forks: a run is what you did not take (built 2026-12-28)
+Until now a long run ended with every skill learned, and two long runs looked the same. Now every branch has one place where one side closes the other (list in 01, "Strong moves, forks"). The two sides are meant to suit different runs: a lone fighter (Hot blood) or a guarded town (Volley), many cheap machines or few good ones, a bigger land or a quicker one. The page says "or" between them and "You chose …" on the closed one. The same thought is in fast or fine: raw goods in plenty call for fast, scarce ones for fine.

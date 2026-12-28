@@ -235,6 +235,7 @@ func step(delta: float) -> void:
 	_collect()
 	hero_calm += delta
 	hero_rest += delta
+	sim.moves.step(delta)
 	_step_hero(delta)
 	if not _enemies.is_empty():
 		_crowd()
@@ -289,7 +290,7 @@ func _step_hero(delta: float) -> void:
 	hero.face(_hero_target.position - hero.position)
 	hero.attack_phase = "windup"
 	hero.attack_timer = float(weapon["windup"])
-	sim.emit_event({"type": "hero_swing", "look": weapon["look"], "kind": weapon["kind"], "reach": float(weapon["reach"]), "arc": float(weapon["arc"]), "windup": hero.attack_timer, "recover": float(weapon["recover"]) / (1.0 + sim.skills.power("f_arm", 1))})
+	sim.emit_event({"type": "hero_swing", "look": weapon["look"], "kind": weapon["kind"], "reach": float(weapon["reach"]), "arc": float(weapon["arc"]), "windup": hero.attack_timer, "recover": float(weapon["recover"]) / (1.0 + sim.skills.power("f_arm", 1)), "strong": sim.moves.ready(weapon)})
 
 func _nearest_enemy(from: Vector3, reach: float):
 	var best = null
@@ -314,13 +315,20 @@ func _keep_target(last, reach: float):
 
 func _hero_strike() -> void:
 	var weapon: Dictionary = sim.gear.weapon()
-	var amount := int(float(weapon["damage"]) * (1.0 + sim.skills.power("f_arm")))
+	var amount := int(float(weapon["damage"]) * (1.0 + sim.skills.power("f_arm")) * sim.moves.fury())
+	var strong: bool = sim.moves.ready(weapon)
 	if int(weapon["ammo"]) > 0:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
 	if int(weapon.get("item", 0)) > 0:
 		sim.gear.use(int(weapon["item"]))
 	if weapon["look"] == "blast":
 		sim.inventory.transact({"powder": int(weapon["powder"])}, {})
+	weapon = _load_steel(weapon, sim.hero.position, _hero_target)
+	if strong:
+		sim.moves.strike(weapon, amount, _hero_target)
+		return
+	sim.moves.blows += 1
+	if weapon["look"] == "blast":
 		if _hero_target != null:
 			sim.blasts.throw(sim.hero.position, _hero_target, float(weapon["splash"]), amount, float(weapon["push"]), {"type": "hero"}, "grenade")
 		return
@@ -329,7 +337,29 @@ func _hero_strike() -> void:
 
 ## Everything a blow or shot reaches. A slash and a spread take all in the arc, a shot one. `cleave`: what a swung
 ## weapon does to everybody but the one it was meant for. `by`: who strikes, as in a unit's focus.
+## Steel rounds (the end of the scrap chain): whoever shoots at one with a shell towards them or a thick hide that stops
+## this gun takes one from storage for it, and it goes through. Nobody has to choose them.
+func _load_steel(weapon: Dictionary, from: Vector3, target) -> Dictionary:
+	if target == null or not target.is_alive() or int(weapon.get("ammo", 0)) <= 0 or weapon.get("through", false) or sim.inventory.available("slugs") < 1 or not _stops(target, weapon, from):
+		return weapon
+	if not sim.inventory.transact({"slugs": 1}, {}):
+		return weapon
+	var out := weapon.duplicate()
+	out["through"] = true
+	return out
+
+func _stops(e, weapon: Dictionary, from: Vector3) -> bool:
+	if e == sim.warden.boss:
+		return false
+	if sim.hides.through(e.kind, weapon) < 1.0:
+		return true
+	return float(_rule(e).get("front", 1.0)) < 1.0 and not (int(weapon.get("ammo", 0)) > 0 and sim.masters.gives("ammo_bench")) and float(weapon.get("push", 0.0)) < 2.0 and e.facing.dot(Vector3(from.x - e.position.x, 0, from.z - e.position.z).normalized()) > SHIELD
+
 func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, reach: float, target, cleave: float = 1.0, by: Dictionary = {}) -> int:
+	return strike_all(from, facing, weapon, amount, reach, target, cleave, by).size()
+
+## The same, and whom it struck.
+func strike_all(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, reach: float, target, cleave: float = 1.0, by: Dictionary = {}) -> Array:
 	var struck: Array = []
 	if str(weapon["look"]) == "pierce":
 		# Straight through everybody in the line, whoever stands behind.
@@ -345,7 +375,7 @@ func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, re
 		var dir := Vector2(facing.x, facing.z)
 		for e in _enemies:
 			var to := Vector2(e.position.x - from.x, e.position.z - from.z)
-			if e.is_alive() and to.length() - e.radius <= reach + 0.15 and (to.length() < 0.6 or absf(dir.angle_to(to)) <= deg_to_rad(float(weapon["arc"])) * 0.5):
+			if e.is_alive() and to.length() - e.radius <= reach + 0.15 and (to.length() < 0.6 or absf(dir.angle_to(to)) <= deg_to_rad(float(weapon["arc"])) * 0.5 + 0.001):
 				struck.append(e)
 	# The Master of the Ammo bench: shots do not care for a shield.
 	var cracks: bool = int(weapon.get("ammo", 0)) > 0 and sim.masters.gives("ammo_bench")
@@ -355,12 +385,45 @@ func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, re
 			hit = maxi(1, int(float(amount) * clampf(1.25 - 0.6 * _gap(e.position, from) / reach, 0.45, 1.0)))
 		elif e != target and str(weapon["look"]) in ["slash", "smash", "thrust"]:
 			hit = maxi(1, roundi(float(amount) * cleave))
-		var goes: bool = cracks
+		var goes: bool = cracks or weapon.get("through", false)
 		if e == sim.warden.boss and str(by.get("type", "")) == "hero":
 			hit = sim.warden.shot(str(weapon.get("kind", "")), hit)
-			goes = cracks or sim.warden.chipped(str(weapon.get("kind", "")))
+			goes = goes or sim.warden.chipped(str(weapon.get("kind", "")))
 		hit_enemy(e, hit, from, float(weapon["push"]), goes, by, weapon)
-	return struck.size()
+	return struck
+
+## The nearest ones within reach, the nearest first.
+func nearest_enemies(from: Vector3, reach: float, many: int) -> Array:
+	var out: Array = _enemies.filter(func(e): return e.is_alive() and _gap(e.position, from) - e.radius <= reach)
+	out.sort_custom(func(a, b): return _gap(a.position, from) < _gap(b.position, from))
+	return out.slice(0, many)
+
+func is_boss(e) -> bool:
+	return bool(_rule(e).get("boss", false))
+
+## It stands there for so long and does nothing; what it was about to do is broken off. Half as long for a big one, a boss
+## does not care.
+func stun(e, seconds: float) -> void:
+	if is_boss(e) or e == sim.warden.boss:
+		return
+	if e.radius >= 0.5:
+		seconds *= 0.5
+	if e.state == "windup":
+		e.state = "chase"
+		e.remaining = 0.0
+		e.aims = []
+	e.stagger = maxf(e.stagger, seconds)
+	e.steady = maxf(e.steady, seconds)
+
+## Every Guard who has somebody within reach shoots once more, at once.
+func volley(times: float) -> void:
+	for g in sim.guards.units:
+		if g.away or g.hp <= 0 or g.state == "down":
+			continue
+		var gun := _gun_now(g)
+		var target = _nearest_enemy(g.position, float(gun["reach"]))
+		if target != null:
+			_fire(g, gun, target, maxi(1, roundi(float(gun["damage"]) * times)))
 
 ## `through`: fire and shells do not care for a shield. `by`: whoever did it, so that it can go for them. `with`: the
 ## weapon in somebody's hand ({}: a tower, fire or a blast), `way` "fire" or "blasts": for thick hides (sim_hides.gd).
@@ -374,7 +437,7 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 	if stopped:
 		amount = maxi(1, roundi(float(amount) * front))
 		push *= 0.3
-	var hide: float = sim.hides.through(e.kind, with, way)
+	var hide: float = 1.0 if with.get("through", false) else sim.hides.through(e.kind, with, way)
 	if hide < 1.0:
 		amount = maxi(1, roundi(float(amount) * hide))
 		stopped = stopped or not with.is_empty()
@@ -396,6 +459,8 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 		sim.raids.struck()
 	sim.emit_event({"type": "infected_hit", "enemy": e.id, "damage": before - e.hp, "position": e.position, "killed": not e.is_alive(), "stopped": stopped})
 	_brood(e)
+	if not e.is_alive() and str(by.get("type", "")) == "hero":
+		sim.moves.killed()
 	if not e.is_alive() and str(_rule(e).get("attack", "")) == "burst":
 		fuses.append({"at": Vector3(e.position.x, 0, e.position.z), "left": FUSE, "blast": float(_rule(e)["blast"]), "damage": e.damage_out, "kind": e.kind, "band": e.band})
 	if not e.is_alive() and not e.loot.is_empty():
@@ -1585,12 +1650,17 @@ func _shoot(g) -> void:
 	g.remaining = float(weapon["recover"])
 	if target == null or not target.is_alive():
 		return
+	_fire(g, gun, target, int(gun["damage"]))
+
+func _fire(g, gun: Dictionary, target, amount: int) -> void:
+	var weapon: Dictionary = gun["weapon"]
 	g.face(target.position - g.position)
 	if int(weapon["ammo"]) > 0:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
+		weapon = _load_steel(weapon, g.position, target)
 	if g.gun > 0:
 		sim.gear.use(g.gun)
-	_strike(g.position, g.facing, weapon, int(gun["damage"]), float(gun["reach"]), target, 1.0, {"type": "guard", "id": g.id})
+	_strike(g.position, g.facing, weapon, amount, float(gun["reach"]), target, 1.0, {"type": "guard", "id": g.id})
 	sim.emit_event({"type": "guard_shot", "id": g.id, "look": weapon["look"], "from": g.position, "to": target.position})
 
 ## One step on the way to a place. False: there is no way.
@@ -1617,6 +1687,7 @@ func _walk_guard(g, goal: Vector3, delta: float, pace: float = 1.0) -> bool:
 
 # --- guard towers ------------------------------------------------------------------------------------------
 ## Each has its own shooter, who is nobody of the town and never gets hurt. The tower uses the town's ammo.
+const TOWER_ROUND := {"ammo": 1, "push": 0.6}
 var _tower_list: Array = []
 var _towers_at := -1
 
@@ -1658,7 +1729,8 @@ func _step_towers(delta: float) -> void:
 					if e.is_alive() and _gap(e.position, from) - e.radius <= _tower_reach(b, level):
 						hit_enemy(e, amount, from, 0.15, true, by, {}, "fire")
 			_:
-				hit_enemy(target, amount, from, 0.6, false, by)
+				var round: Dictionary = _load_steel(TOWER_ROUND, from, target)
+				hit_enemy(target, amount, from, 0.6, round.get("through", false), by, round if round.has("through") else {})
 
 ## Where a mortar shell does most: the one with most others round it, not closer than `near` (it cannot aim down).
 func _thickest(from: Vector3, near: float, reach: float, wide: float):

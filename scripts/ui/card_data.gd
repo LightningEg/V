@@ -111,6 +111,10 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var content: Dictionary = world.config["content"]
 	_lines(model, sim, st)
 	_parts(model, sim, sid)
+	if sim.styles.open(st):
+		for way in sim.styles.WAYS:
+			var rule: Dictionary = sim.styles.WAYS[way]
+			model["tiles"].append({"id": "style_" + way, "icon": rule["icon"], "title": rule["name"], "text": rule["text"], "picked": sim.styles.of(st) == way})
 	var figures := InOut.machine(sim, sid)
 	model["minute"] = {"in": figures["in"], "out": figures["out"]}
 	model["more_facts"] = []

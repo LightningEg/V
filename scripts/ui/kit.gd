@@ -390,4 +390,6 @@ static func tile(parent: Control, art: Texture2D, caption: String, picked: bool,
 	return b
 
 static func words(id: String) -> String:
+	if id == "slugs":
+		return "Steel rounds"
 	return id.replace("_", " ").capitalize()

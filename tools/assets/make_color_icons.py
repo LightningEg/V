@@ -132,6 +132,7 @@ I["furniture"] = (p("M16 7 H24 V57 H16 Z", "#c98144") + p("M40 7 H48 V57 H40 Z",
                   + r(11, 34, 42, 10, "#ee7a55", 4))
 def bullet(x, y):
     return p(f"M{x - 6} {y + 16} V{y + 6} C{x - 6} {y - 3} {x - 2} {y - 9} {x} {y - 11} C{x + 2} {y - 9} {x + 6} {y - 3} {x + 6} {y + 6} V{y + 16} Z", "#e07a45") + r(x - 6.5, y + 13, 13, 22, GOLD, 2)
+I["slugs"] = "".join(bullet(x, 20).replace("#e07a45", "#c9d6e0").replace("#ffc53d", "#5f7f9c") for x in (15, 49, 32))
 I["ammo"] = bullet(15, 20) + bullet(49, 20) + bullet(32, 20)
 I["gun_parts"] = (thick("M9 23 H54", "#8fa6b4", 8) + thick("M18 26 L14 45", HAFT, 8) + gear(41, 43, 14.5, 10.5, 8, GOLD, 4.6))
 

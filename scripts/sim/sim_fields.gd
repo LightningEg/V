@@ -457,7 +457,7 @@ func clear_built() -> void:
 		return
 	for id in gone:
 		_grow_again(id)
-		_remove(id)
+	_remove_all(gone)
 	revision += 1
 	_sync_blocking()
 
@@ -579,6 +579,20 @@ func _remove(id: String) -> void:
 	for i in range(list.size() - 1, -1, -1):
 		if list[i]["id"] == id:
 			list.remove_at(i)
+
+## Many at once: every list is gone through once, not once for each of them.
+func _remove_all(ids: Array) -> void:
+	var gone := {}
+	for id in ids:
+		gone[id] = true
+		nodes.erase(id)
+		cut.erase(id)
+	var is_left := func(id): return not gone.has(id)
+	order.assign(order.filter(is_left))
+	for wid in claims.keys():
+		if gone.has(claims[wid]):
+			claims.erase(wid)
+	sim.resource_nodes.assign(sim.resource_nodes.filter(func(row): return not gone.has(row["id"])))
 
 ## Live nodes block building on their cell (owner decision: gather a tree before building there).
 func _sync_blocking() -> void:

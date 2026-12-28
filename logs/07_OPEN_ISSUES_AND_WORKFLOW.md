@@ -89,3 +89,9 @@ Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10
 - Single long steps that are left: a planned building starts or a building falls (the walking map of the town is made anew, about 10 ms on a desktop), a save (about 5 ms). Next idea: put that map right for one building, as the map of the fight is now.
 - "Balance" gives a town of 24 people whose machines run themselves 9 Haulers, 15 Gatherers and no Maker, although the machines have places free. The same before this round; whether that is wanted is the owner's call.
 - `speed_tests` "with nobody there it goes on by itself, slower" calls `_room_at`, which is gone; fails on `main` as well.
+
+## Open after the round of strong moves and forks (2026-12-28)
+- **Nobody has played it.** To judge: every 4th blow, the strength of the seven moves, Hot blood against Volley, whether a fork feels like a choice, the price of steel rounds, fast against fine.
+- Only the path of scrap and guns got the full treatment (chain, moves, skills). Wood, stone and the fields follow in the same way once the owner has played this one. Forks and fast or fine are already in all of them.
+- `m6_tests` "save -> load -> continue equals an uninterrupted run": people who stood waiting set off again one step early after a load. It shows or does not show depending on the moment of the save; `main` does the same when the save is taken 3 or 17 steps later. Not harmful, not fixed.
+

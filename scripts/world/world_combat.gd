@@ -947,6 +947,8 @@ func apply_event(event: Dictionary) -> bool:
 			_swing = {"back": back, "reach": float(event["reach"]), "arc": float(event["arc"])}
 		"hero_impact":
 			_hero_impact(event)
+		"hero_move":
+			_hero_move(event)
 		"infected_hit":
 			var at: Vector3 = event["position"]
 			if event.get("stopped", false): # sparks off the shield
@@ -1190,6 +1192,48 @@ func _hero_impact(event: Dictionary) -> void:
 			world.sound.feedback("shot")
 	if int(event["hits"]) > 0:
 		world.camera_kick(0.05 if str(event["look"]) in ["slash", "thrust"] else 0.09)
+
+## The strong move of a weapon: the same picture, bigger and golden, so it is seen that something else happened.
+const MOVE := Color(1.0, 0.82, 0.35, 1.0)
+func _hero_move(event: Dictionary) -> void:
+	var here: Vector3 = world.player.global_position
+	var ground := Vector3(here.x, 0, here.z)
+	var way := Vector3(event["to"].x - event["from"].x, 0, event["to"].z - event["from"].z)
+	way = way.normalized() if way.length() > 0.05 else sim.hero.facing
+	var reach := float(event["reach"])
+	var kick := 0.14
+	match str(event["look"]):
+		"slash":
+			fx.slash(here + Vector3(0, 0.12, 0), way, reach + 0.1, 350.0, _swing["back"], MOVE)
+			world.sound.feedback("slash")
+		"thrust":
+			for side in [-0.12, 0.0, 0.12]:
+				arms_fx.thrust(here + Vector3(0, 0.1, 0), way.rotated(Vector3.UP, side), reach + 0.2)
+			world.sound.feedback("slash")
+		"smash":
+			arms_fx.smash(ground, reach)
+			arms_fx.ring(ground, reach * 1.15, 0.7, MOVE)
+			world.sound.feedback("boom")
+			kick = 0.24
+		"spread":
+			_blast(world.player.muzzle(), way, reach, float(event["arc"]))
+			arms_fx.ring(ground + way * reach * 0.5, reach * 0.6, 0.45, MOVE)
+			kick = 0.2
+		"pierce":
+			var barrel: Vector3 = world.player.muzzle()
+			arms_fx.pierce(barrel, Vector3(event["from"].x, barrel.y, event["from"].z) + way * (reach + 0.5))
+			arms_fx.flash(_chest(event["to"]), 0.9, 0.25)
+			world.sound.feedback("sniper")
+			kick = 0.2
+		"shot":
+			for at in event["aims"]:
+				fx.shot(world.player.muzzle(), _chest(at))
+			world.sound.feedback("shot")
+		_:
+			pass # the grenades show themselves
+	fx.chips(here + Vector3(0, 0.9, 0), MOVE, 7, 0.07, 2.4, 0.4)
+	if int(event["hits"]) > 0:
+		world.camera_kick(kick)
 
 func _blast(from: Vector3, way: Vector3, reach: float, arc: float) -> void:
 	fx.spread(Vector3(from.x, 0.8, from.z) - way * 0.4, way, reach, arc)

@@ -10,6 +10,7 @@
   {"id": "medicine", "station": "herb_garden", "inputs": {"water": 2}, "outputs": {"medicine": 1}, "work_seconds": 14, "min_tier": "settlers"},
   {"id": "food_farm", "station": "farm", "inputs": {}, "outputs": {"food": 1}, "work_seconds": 10, "min_tier": "settlers", "source": true, "alone": [1, 2, 4, 6.5, 10]},
   {"id": "components", "station": "electronics_lab", "inputs": {"metal": 2, "scrap": 1}, "outputs": {"components": 1}, "work_seconds": 23, "min_tier": "engineers"},
+  {"id": "slugs", "station": "ammo_bench", "inputs": {"steel": 1}, "outputs": {"slugs": 10}, "work_seconds": 12, "min_tier": "settlers", "line": 3},
   {"id": "ammo", "station": "ammo_bench", "inputs": {"scrap": 2}, "outputs": {"ammo": 3}, "work_seconds": 2.0, "min_tier": "survivors"},
   {"id": "water", "station": "well", "inputs": {}, "outputs": {"water": 1}, "work_seconds": 10, "min_tier": "survivors", "source": true, "alone": [1, 2, 4, 6.5, 10]},
   {"id": "stone", "station": "quarry", "inputs": {}, "outputs": {"stone": 1}, "work_seconds": 10, "min_tier": "settlers", "source": true, "alone": [2, 4, 7, 11, 16]},

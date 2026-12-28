@@ -227,6 +227,8 @@ static func use_words(content: Dictionary, good: String, most: int = 3, sim = nu
 				parts.append("selling")
 	if not made.is_empty():
 		parts.insert(0, "making " + ", ".join(made))
+	if good == "slugs":
+		parts.append("shots through shells and thick hides")
 	return " · ".join(parts) if not parts.is_empty() else "keeping"
 
 ## What a level brings over the one before: "holds 350 (+150)", "2 Makers at once", ...

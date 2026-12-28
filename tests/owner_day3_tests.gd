@@ -142,8 +142,7 @@ func _gather() -> void:
 	sim.hero.position = sim.fields.nodes[node]["point"] + Vector3(0.6, 0, 0)
 	check(sim.hero_work.selected(sim).any(func(t): return t["kind"] == "wood"), "the hero stands at a tree")
 	world._update_hud()
-	world.hud.gather_bar.show()
-	world.hud.gather_bar.refresh(sim.hero_work.leaves)
+	check(world.hud.gather_bar.is_visible_in_tree() and world.hud.gather_bar.buttons.size() == 3, "wood, scrap and food have a button each, in sight without a tap")
 	var b: Button = world.hud.gather_bar.buttons["wood"]
 	b.button_pressed = false
 	b.pressed.emit()
@@ -157,4 +156,5 @@ func _gather() -> void:
 	world._run_command({"cmd": "hero", "action": "gather", "id": "wood", "on": true})
 	check(world.sim.hero_work.leaves.is_empty() and not world.sim.apply({"cmd": "hero", "action": "gather", "id": "gold", "on": true})["ok"], "and can be switched on again")
 	await process_frame
-	check(world.hud.strip.gather != null and world.hud.strip.text_of(world.hud.strip.gather) != "", "the button stands on the strip")
+	world._update_hud()
+	check(world.hud.gather_bar.buttons.values().all(func(one): return one.button_pressed and not one.get_meta("struck").visible), "and no button is struck through")

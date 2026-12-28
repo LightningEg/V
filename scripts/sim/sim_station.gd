@@ -55,6 +55,8 @@ var part_speed := 1.0
 var level_speed := 1.0
 var part_own := 0.0
 var part_every := 0
+## Every so many batches give double (sim_styles.gd "fine"), 0 = none.
+var fine_every := 0
 ## Batches paid for since the last free one (Careful work).
 var spared := 0
 var reach := 1.3
@@ -274,7 +276,7 @@ func has_inputs() -> bool:
 ## with a Fine gauge; `batch` counts from 0.
 func _bonus(good: String, batch: int) -> int:
 	var fine := 1 if extra > 0 and batch % extra == extra - 1 and FINE_GOODS.has(good) else 0
-	return fine + (1 if part_every > 0 and batch % part_every == part_every - 1 else 0)
+	return fine + (1 if part_every > 0 and batch % part_every == part_every - 1 else 0) + (int(recipe_out[good]) if fine_every > 0 and recipe_out.has(good) and batch % fine_every == fine_every - 1 else 0)
 
 ## Units of a good made by the batches from number `from` on.
 func made_since(from: int, good: String) -> int:

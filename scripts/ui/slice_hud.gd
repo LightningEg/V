@@ -234,7 +234,6 @@ func _ready() -> void:
 	gather_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	gather_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	gather_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	strip.gather_requested.connect(func(): gather_bar.visible = not gather_bar.visible)
 	goods = GoodsStrip.new()
 	goods.name = "GoodsStrip"
 	add_child(goods)

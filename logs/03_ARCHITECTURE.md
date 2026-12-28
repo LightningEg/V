@@ -283,3 +283,12 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - **Inner corners:** `settlement.is_bend(cell)` is part of `is_edge`; `Walls.whole` is `edge` with the corners, `Borders._straighten` moves a corner piece on when the land before it is claimed.
 - **Map of the fight:** `sim_combat._refresh_grid` puts in or takes out the buildings that came or went (`_standing`); the whole map is made once. Counts per person are kept by instance id, never by the person: people hold the board, and a circle would keep an old town in memory (`speed_tests` `_let_go`).
 - `tests/audit/endgame_probe.gd`: frame times of a late town (28 squares, 90 buildings, 36 people), with `--early`, `--draw --shot=`.
+
+## Strong moves, styles, a quick look at the ways (2026-12-28, save schema 37, new fields optional)
+- `sim/sim_moves.gd`: which blow is the strong one, what it does (`strike` uses `sim_combat.strike_all` with a changed weapon, so the Warden, shells, hides and cleaves need no second set of rules), the heat of Hot blood. Lasts moments, not saved: after a load the count starts anew. Event `hero_move`, drawn in `world_combat._hero_move`.
+- A weapon dictionary with `through` goes through shells and hides. `sim_combat._load_steel` puts it there for a steel round.
+- `sim/sim_styles.gd`: kind → "fast"/"fine", field `styles` of a save. Applied in `sim_skills.fit`; a machine that is raised is fitted again (`sim_world._raise_station`).
+- Forks: `fork` in `skills.json`, both ways round; `skills_check` refuses a skill that hangs on one side alone. `sim_skills.closed_by`.
+- New good `slugs`: `NEW_GOODS` pads older saves, now also the books of the city nobody looks at.
+- **What can be walked to** (`settlement._joined_cells`): whole free stretches of a row are joined instead of cell after cell; the same answer (checked in `moves_tests` on 16 random maps).
+- A building that falls keeps its door for the plan that takes its place; the plan is looked at when work begins. Nothing in line starts in the step in which the ways have just changed.

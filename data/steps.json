@@ -16,8 +16,8 @@
     "packs": {"group": "help", "icon": "handshake", "name": "Pack mules", "text": "Traders carry 12 more", "gives": {"t_pack": [12]}},
     "swap": {"group": "help", "icon": "handshake", "name": "A new deal", "text": "A village swaps your goods for metal", "swap": true},
     "towers": {"group": "fight", "icon": "crosshair", "name": "Sharp towers", "text": "Towers hit 25% harder and save ammo", "gives": {"f_tower": [0.25, 0.2]}},
-    "drill": {"group": "fight", "icon": "swords", "name": "Drilled Guards", "text": "Guards hit 20% harder", "gives": {"f_drill": [0.2, 1]}},
+    "drill": {"group": "fight", "icon": "swords", "name": "Drilled Guards", "text": "Guards hit 20% harder, 10% more health", "gives": {"f_drill": [0.2, 1.0, 0.1]}},
     "arm": {"group": "fight", "icon": "sword", "name": "Strong arm", "text": "You hit 25% harder and faster", "gives": {"f_arm": [0.25, 0.2]}},
-    "health": {"group": "fight", "icon": "heart", "name": "Tough Guards", "text": "Guards have 30% more health", "gives": {"f_fit": [0.3]}}
+    "health": {"group": "fight", "icon": "heart", "name": "Tough skin", "text": "You and your Guards take 23% less", "gives": {"f_more": [0.3]}}
   }
 }

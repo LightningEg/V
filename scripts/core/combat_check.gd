@@ -1,5 +1,6 @@
 extends RefCounted
 ## Checks data/combat.json (items, enemies, guards, attacks) and the guard tower's levels when the game loads.
+const Moves = preload("res://scripts/sim/sim_moves.gd")
 const LOOKS := ["slash", "thrust", "smash", "spread", "shot", "pierce", "blast"]
 const ATTACKS := ["", "lob", "slam", "quake", "leap", "hook", "grab", "burst", "howl", "charge"]
 ## Those that come down on a place that is shown before.
@@ -34,6 +35,9 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 			return "combat.weapons.%s: %s" % [id, bad if bad != "" else "look, name, icon, guard and cost"]
 		if w["look"] == "blast" and (not _num(w.get("splash"), 0.3, 6) or not _num(w.get("powder"), 1, 5) or w["guard"]):
 			return "combat.weapons.%s: a blast has splash and powder, and is not for guards" % id
+		bad = Moves.problem(w)
+		if bad != "":
+			return "combat.weapons.%s.%s" % [id, bad]
 		if w.has("marks") and (not w["marks"] is Array or w["marks"].size() != 2 or not w["marks"].all(func(c): return _cost(c, goods))):
 			return "combat.weapons.%s.marks: what its two marks cost" % id
 	bad = _figures(data.get("powder"), {"speed": [4, 40], "least": [0.1, 1], "most": [0.3, 2], "beat": [0.1, 2], "burn": [1, 100], "most_fires": [1, 20]})
@@ -124,7 +128,7 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		return "combat.raids.strays: kinds"
 	if not data["raids"].get("help") is Array or not data["raids"]["help"].all(func(k): return data["guards"].has(k)) or not data["raids"].get("friends") is Dictionary or not data["raids"]["friends"].keys().all(func(v): return villages.has(v) and data["guards"].has(data["raids"]["friends"][v])) or not _cost(data["raids"].get("boss_reward"), goods):
 		return "combat.raids: help, friends and boss_reward"
-	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1], "down_seconds": [0.1, 60], "cleave": [0.1, 1]})
+	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1], "down_seconds": [0.1, 60], "cleave": [0.1, 1], "move_every": [2, 10]})
 	if bad == "":
 		bad = _figures(data["people"], {"hp": [1, 1000], "down_seconds": [1, 600], "keep_alive": [0, 50], "fear": [1, 50], "calm": [1, 60]})
 	if bad == "":

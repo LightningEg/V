@@ -40,7 +40,7 @@ def add(*costs):
     return out
 
 print("A. ONE UNIT: raw goods in it, and seconds of one pair of hands\n%-11s %6s %7s  %s" % ("good", "raw", "seconds", "made of"))
-for g in ["planks", "fuel", "metal", "tools", "steel", "components", "gun_parts", "ammo", "bricks", "furniture", "cloth", "clothes", "bread", "medicine", "powder"]:
+for g in ["planks", "fuel", "metal", "tools", "steel", "slugs", "components", "gun_parts", "ammo", "bricks", "furniture", "cloth", "clothes", "bread", "medicine", "powder"]:
     c = raw(g); print("%-11s %6.1f %7.0f  %s" % (g, sum(c.values()), secs(g), "  ".join("%s %.1f" % (k, c[k]) for k in RAW if c[k] > .05)))
 
 print("\nB. A MACHINE BY ITSELF, units a day, level 1-5  |  raw goods it eats a day at level 5")

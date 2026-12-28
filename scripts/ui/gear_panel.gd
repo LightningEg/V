@@ -171,6 +171,8 @@ func _you(sim) -> void:
 	Kit.amount(facts, Kit.texture("shield"), "%d%%" % roundi(gear.block() * 100.0)).tooltip_text = "Damage you do not take"
 	Kit.amount(facts, Kit.texture("footprints"), "+%d%%" % roundi((gear.speed_factor() - 1.0) * 100.0)).tooltip_text = "Walking speed"
 	Kit.good_amount(facts, "ammo", str(sim.strategy.ammo_total()), Kit.TEXT if sim.strategy.ammo_total() > 0 else Kit.WARN)
+	if sim.skills.recipe_open("slugs") or sim.inventory.available("slugs") > 0:
+		Kit.good_amount(facts, "slugs", str(sim.inventory.available("slugs"))).tooltip_text = "Steel rounds go through shells and thick hides"
 	_repair_all(sim)
 	# Nobody knows of some before the town beyond the pass.
 	var kinds: Array = gear.cfg[gear.TABLE[slot]].keys().filter(func(id): return not gear.rule(id).has("after") or sim.cities.founded())
@@ -332,6 +334,14 @@ func _kind(sim, kind: String) -> void:
 		Kit.amount(head, Kit.texture("shield"), "%d%%" % roundi(float(rule["block"]) * 100.0)).tooltip_text = "Damage you do not take"
 	elif rule.has("speed"):
 		Kit.amount(head, Kit.texture("footprints"), "+%d%%" % roundi((float(rule["speed"]) - 1.0) * 100.0)).tooltip_text = "Walking speed"
+	if rule.has("move"):
+		var best := 1
+		for id in own:
+			best = maxi(best, gear.mark_of(id))
+		var move := Kit.row(c, 8)
+		move.name = "Move"
+		Kit.amount(move, Kit.texture("star"), str(rule["move"]["name"]), Kit.GOOD, 17, 22, Kit.GOOD)
+		Kit.label(move, "Every %s blow. %s" % ["2nd" if sim.moves.every() == 2 else "3rd" if sim.moves.every() == 3 else "%dth" % sim.moves.every(), sim.moves.text(kind, best)], 15, Kit.TEXT, true)
 	# The one you wear and the best spare one; the rest is a number.
 	var with_guards: int = own.filter(func(id): return gear.wearer(id) == "guard").size()
 	var here: Array = own.filter(func(id): return gear.wearer(id) != "guard")
@@ -388,6 +398,7 @@ func _improve(parent: Control, sim, id: int) -> void:
 	if why != "":
 		Kit.amount(parent, Kit.texture("lock"), why, Kit.QUIET, 15, 22)
 		return
+	Kit.label(parent, "%s: %s" % ["I".repeat(sim.gear.mark_of(id) + 1), sim.moves.text(str(sim.gear.items[id]["kind"]), sim.gear.mark_of(id) + 1)], 15, Kit.QUIET, true).name = "NextMove"
 	_price(parent, sim, cost, 0, "Mark %s" % "I".repeat(sim.gear.mark_of(id) + 1), "Improve", "star", true, {"cmd": "gear", "action": "improve", "id": id})
 
 func _repair(parent: Control, sim, id: int, cost: Dictionary) -> void:

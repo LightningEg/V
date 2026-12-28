@@ -1641,7 +1641,7 @@
     {
       "id": "ammo_bench",
       "name": "Ammo bench",
-      "about": "Turns scrap into ammo.",
+      "about": "Turns scrap into ammo, and steel into steel rounds.",
       "size": [
         1,
         1
@@ -1651,7 +1651,8 @@
       "requires_blueprint": false,
       "station": "ammo_bench",
       "recipes": [
-        "ammo"
+        "ammo",
+        "slugs"
       ],
       "levels": [
         {

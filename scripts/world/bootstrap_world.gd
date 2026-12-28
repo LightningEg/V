@@ -1635,6 +1635,7 @@ func _hud_goal() -> void:
 func _hud_goods() -> void:
 	hud.tabs.visible = not guide_open and not build_mode.active
 	hud.strip.visible = hud.tabs.visible and not management_open and not overview.active
+	hud.gather_bar.visible = hud.strip.visible
 	# What the town has stays in sight while you decide in a sheet what to do with it.
 	hud.goods.visible = hud.tabs.visible and not overview.active
 	if hud.goods.visible:
@@ -1643,10 +1644,7 @@ func _hud_goods() -> void:
 func _hud_strip() -> void:
 	if hud.strip.visible:
 		hud.strip.refresh(sim, text_scale())
-		if hud.gather_bar.visible:
-			hud.gather_bar.refresh(sim.hero_work.leaves)
-	else:
-		hud.gather_bar.hide()
+		hud.gather_bar.refresh(sim.hero_work.leaves)
 
 func _hud_places() -> void:
 	_update_sites_view()
@@ -2017,7 +2015,9 @@ func _card_action(id: String) -> void:
 	if id!="demolish":
 		_demolish_armed=-1
 	var result:={"ok":false,"reason":""}
-	if id.begins_with("part_") and sim.stations.has(sid):
+	if id.begins_with("style_") and sim.stations.has(sid):
+		result=_run_command({"cmd":"style","kind":sim.stations[sid].kind,"way":id.trim_prefix("style_")})
+	elif id.begins_with("part_") and sim.stations.has(sid):
 		world_trips.fit(sid,id.trim_prefix("part_"))
 		_refresh_selection()
 		return
@@ -3693,6 +3693,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.trips.restore(data.get("trips",{}))
 	sim.squads.restore(data.get("squads",{}))
 	sim.masters.restore(data.get("masters",{}))
+	sim.styles.restore(data.get("styles",{}))
 	sim.cities.restore(data.get("cities",{}))
 	for recruit in recruits: # who is beyond the valley is not seen
 		recruit._sync()

@@ -12,7 +12,7 @@ const BY_TIER := ["quarry", "flax_field", "loom"]
 const V2_GOODS := {"stone": "quarry", "flax": "flax_field", "cloth": "loom", "bread": "farm", "bricks": "kiln", "clothes": "loom", "gun_parts": "gunsmith"}
 
 ## Goods only a skill can make; their recipe has the same id.
-const SKILL_GOODS := ["steel", "furniture"]
+const SKILL_GOODS := ["steel", "furniture", "slugs"]
 ## Goods nobody knows of before the second city is founded.
 const CITY_GOODS := ["sulphur", "powder"]
 

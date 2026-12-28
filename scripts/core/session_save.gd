@@ -41,6 +41,7 @@ const Orders=preload("res://scripts/sim/sim_orders.gd")
 const Skills=preload("res://scripts/sim/sim_skills.gd")
 const Trips=preload("res://scripts/sim/sim_trips.gd")
 const Squads=preload("res://scripts/sim/sim_squads.gd")
+const Styles=preload("res://scripts/sim/sim_styles.gd")
 const Masters=preload("res://scripts/sim/sim_masters.gd")
 const Steps=preload("res://scripts/sim/sim_steps.gd")
 const Warden=preload("res://scripts/sim/sim_warden.gd")
@@ -156,6 +157,9 @@ static func _town(sim,people: Array) -> Dictionary:
 	var masters: Dictionary=sim.masters.snapshot()
 	if not masters.is_empty():
 		data["masters"]=masters
+	var styles: Dictionary=sim.styles.snapshot()
+	if not styles.is_empty():
+		data["styles"]=styles
 	var steps: Dictionary=sim.steps.snapshot()
 	if not steps.is_empty():
 		data["steps"]=steps
@@ -1068,8 +1072,8 @@ static func _cheaper_site(record: Variant,promised: Variant,site,stock) -> void:
 			held+=int(stock._cache[good])
 		stock.cache_capacity=maxi(stock.cache_capacity,held)
 
-## Steel, furniture, sulphur and powder came without a new save version: older saves simply hold none of them.
-const NEW_GOODS:=["steel","furniture","sulphur","powder"]
+## Steel, furniture, sulphur, powder and steel rounds came without a new save version: older saves simply hold none of them.
+const NEW_GOODS:=["steel","furniture","sulphur","powder","slugs"]
 static func _needs_new_goods(data: Dictionary) -> bool:
 	return data.get("ledger") is Dictionary and data["ledger"].get("stock") is Dictionary and not data["ledger"]["stock"].has_all(NEW_GOODS)
 
@@ -1087,6 +1091,10 @@ static func _pad_new_goods(data: Dictionary) -> void:
 		for day in facts["days"] if facts.get("days") is Array else []:
 			if day is Dictionary:
 				tables.append_array([day.get("made"),day.get("used")])
+	# The books of the city nobody looks at.
+	var cities: Variant=data.get("cities")
+	if cities is Dictionary and cities.get("books") is Dictionary:
+		tables.append_array([cities["books"].get("stock"),cities["books"].get("floor")])
 	for table in tables:
 		if table is Dictionary:
 			for good in NEW_GOODS:
@@ -1531,6 +1539,8 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"]):
 		return {}
 	if not Masters.valid_data(data.get("masters",{}),cfg["content"],data["workers"].size()):
+		return {}
+	if not Styles.valid_data(data.get("styles",{}),cfg["content"]):
 		return {}
 	refused="steps"
 	if not Steps.valid_data(data.get("steps",{}),cfg["content"]):

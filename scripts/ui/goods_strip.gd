@@ -39,7 +39,7 @@ func _make(good: String) -> Dictionary:
 	box.add_theme_constant_override("separation", -3)
 	box.custom_minimum_size.x = 38
 	box.mouse_filter = Control.MOUSE_FILTER_PASS
-	box.tooltip_text = good.replace("_", " ").capitalize()
+	box.tooltip_text = preload("res://scripts/ui/kit.gd").words(good)
 	var top := Kit.row(box, 1)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE

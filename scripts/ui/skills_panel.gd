@@ -405,6 +405,15 @@ func _draw_tree() -> void:
 			tree.draw_polyline(line["points"], color if line["live"] else color.darkened(0.45), 4.0, true)
 		else:
 			tree.draw_polyline(line["points"], Color("#3d6158"), 3.0, true)
+	# A fork: the two sides are held together by a line with an "or".
+	for p in _view["perks"]:
+		if p["fork"] != "" and _at.has(p["fork"]) and _at[p["id"]].x < _at[p["fork"]].x:
+			var a: Vector2 = _at[p["id"]] + Vector2(NODE + 3, 0)
+			var b: Vector2 = _at[p["fork"]] - Vector2(NODE + 3, 0)
+			var spot := (a + b) / 2.0
+			tree.draw_dashed_line(a, b, Color(CREAM, 0.55), 2.0, 5.0)
+			tree.draw_style_box(Kit.skin(GROUND, Color(CREAM, 0.55), 9, 1, 0), Rect2(spot - Vector2(15, 11), Vector2(30, 22)))
+			tree.draw_string(tree.get_theme_default_font(), spot + Vector2(-15, 5), "or", HORIZONTAL_ALIGNMENT_CENTER, 30, 15, CREAM)
 	for p in _view["perks"]:
 		# A dark plate keeps the name readable where a link passes behind it.
 		var l: Label = _names[p["id"]]
@@ -450,6 +459,8 @@ func _draw_node(p: Dictionary, c: Vector2, color: Color) -> void:
 		_draw_badge(c, "check", color)
 	elif p["twin"]:
 		_draw_badge(c, "link", color)
+	elif p["block"] == "fork":
+		_draw_badge(c, "close", Color("#e07a6e"))
 	elif not owned and not open:
 		_draw_badge(c, "lock", Color("#9fb8ad"))
 	_draw_levels(p, c + Vector2(0, NODE), color if owned or open else Color("#7f9a8e"))
@@ -555,6 +566,8 @@ func _build_card() -> void:
 	Kit.label(words, p["text"], 16, Kit.TEXT, true).name = "PerkText"
 	if not p["gains"].is_empty():
 		_gains(p, color)
+	if p["fork"] != "" and not owned and p["block"] != "fork":
+		Kit.label(card, "This or %s, not both" % p["fork_name"], 15, Kit.WARN, true).name = "Fork"
 	var opens: Array = _view["perks"].filter(func(q): return p["id"] in q["needs"] and not q["learned"]).map(func(q): return str(q["name"]))
 	if not owned and not opens.is_empty():
 		Kit.label(card, "Leads to: " + ", ".join(PackedStringArray(opens)), 15, Kit.QUIET, true).name = "LeadsTo"

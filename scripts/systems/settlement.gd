@@ -721,6 +721,9 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 	# The same solid cells once more as plain bytes (1 = solid): the flood in _reach reads these.
 	var solid:=PackedByteArray()
 	solid.resize(NAV_WIDTH*NAV_WIDTH)
+	var free:=PackedByteArray() # the other way round
+	free.resize(NAV_WIDTH*NAV_WIDTH)
+	free.fill(1)
 	for edge in [Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,NAV_WIDTH,1),Rect2i(Valley.NAV_MIN,Valley.NAV_MAX,NAV_WIDTH,1),Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,1,NAV_WIDTH),Rect2i(Valley.NAV_MAX,Valley.NAV_MIN,1,NAV_WIDTH)]:
 		grid.fill_solid_region(edge,true)
 	for i in NAV_WIDTH:
@@ -728,6 +731,10 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 		solid[i*NAV_WIDTH]=1
 		solid[i*NAV_WIDTH+NAV_WIDTH-1]=1
 		solid[(NAV_WIDTH-1)*NAV_WIDTH+i]=1
+		free[i]=0
+		free[i*NAV_WIDTH]=0
+		free[i*NAV_WIDTH+NAV_WIDTH-1]=0
+		free[(NAV_WIDTH-1)*NAV_WIDTH+i]=0
 	var walls:=_walls() if block_buildings else {}
 	if wall:
 		for rect in extra:
@@ -745,6 +752,7 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 			var row: int=(y-Valley.NAV_MIN)*NAV_WIDTH-Valley.NAV_MIN
 			for x in range(low.x,high.x):
 				solid[row+x]=1
+				free[row+x]=0
 	if avoid_nests and not calm_nest_centers.is_empty():
 		var rings:=_nest_rings()
 		grid.set_meta("calm_nests", calm_nest_centers)
@@ -754,7 +762,9 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 			var row: int=(line.position.y-Valley.NAV_MIN)*NAV_WIDTH-Valley.NAV_MIN
 			for x in range(line.position.x,line.end.x):
 				solid[row+x]=1
+				free[row+x]=0
 	grid.set_meta("solid",solid)
+	grid.set_meta("free",free)
 	for point in path_scale:
 		if not grid.is_point_solid(point):
 			grid.set_point_weight_scale(point,float(path_scale[point]))
@@ -1256,36 +1266,62 @@ func _reach(g: AStarGrid2D) -> Dictionary:
 	var out:={}
 	var start:=nav_id(HQ)
 	if _nearest(HQ,g)==start:
-		var cells:=PackedByteArray()
-		cells.resize(NAV_WIDTH*NAV_WIDTH)
-		cells[_nav_index(start)]=1
-		_flood(cells,g.get_meta("solid"),PackedInt32Array([_nav_index(start)]))
-		out={"grid":weakref(g),"cells":cells,"points":{}}
+		out={"grid":weakref(g),"cells":_joined_cells(g.get_meta("solid"),g.get_meta("free"),_nav_index(start)),"points":{}}
 	g.set_meta("reach",out)
 	return out
 
-## Spreads from the cells in `line` over everything free. The edge of the map is solid, so a step never leaves it.
-static func _flood(cells: PackedByteArray,solid: PackedByteArray,line: PackedInt32Array) -> void:
-	while not line.is_empty():
-		var next:=PackedInt32Array()
-		for i in line:
-			if cells[i+1]==0 and solid[i+1]==0:
-				cells[i+1]=1
-				next.append(i+1)
-			if cells[i-1]==0 and solid[i-1]==0:
-				cells[i-1]=1
-				next.append(i-1)
-			if cells[i+NAV_WIDTH]==0 and solid[i+NAV_WIDTH]==0:
-				cells[i+NAV_WIDTH]=1
-				next.append(i+NAV_WIDTH)
-			if cells[i-NAV_WIDTH]==0 and solid[i-NAV_WIDTH]==0:
-				cells[i-NAV_WIDTH]=1
-				next.append(i-NAV_WIDTH)
-		line=next
+## Everything that hangs together with the cell `start` (1 per cell). Not cell by cell: each row is cut into stretches
+## without a gap, and stretches that touch in the next row belong together. A quarter of the time on a map of 16,000 cells.
+static func _joined_cells(solid: PackedByteArray,free: PackedByteArray,start: int) -> PackedByteArray:
+	var from:=PackedInt32Array()
+	var to:=PackedInt32Array()
+	var root:=PackedInt32Array()
+	var home:=-1
+	var above:=0 # the stretches of the row before: above ..< first
+	for y in NAV_WIDTH:
+		var first:=from.size()
+		var last:=(y+1)*NAV_WIDTH
+		var i:=solid.find(0,y*NAV_WIDTH)
+		var up:=above
+		while i>=0 and i<last:
+			var end:=solid.find(1,i) # the edge of the map is solid
+			var me:=from.size()
+			from.append(i)
+			to.append(end)
+			root.append(me)
+			if start>=i and start<end:
+				home=me
+			while up<first and to[up]+NAV_WIDTH<=i:
+				up+=1
+			var at:=up
+			while at<first and from[at]+NAV_WIDTH<end:
+				var a:=at
+				while root[a]!=a:
+					a=root[a]
+				var b:=me
+				while root[b]!=b:
+					b=root[b]
+				root[maxi(a,b)]=mini(a,b)
+				at+=1
+			i=solid.find(0,end)
+		above=first
+	var cells:=free.duplicate()
+	if home<0:
+		cells.fill(0)
+		return cells
+	while root[home]!=home:
+		home=root[home]
+	for k in from.size():
+		var a:=k
+		while root[a]!=a:
+			a=root[a]
+		root[k]=a
+		if a!=home:
+			for i in range(from[k],to[k]):
+				cells[i]=0
+	return cells
 
-## Can people walk from HQ to this point? The same answer as "path(HQ,to,g) is not empty". A few questions are
-## searched one by one; whoever asks many about one grid gets the flood, which answers all of them.
-const ASK_ONE_BY_ONE:=8
+## Can people walk from HQ to this point? The same answer as "path(HQ,to,g) is not empty", without a search.
 func joined(to: Vector3,g: AStarGrid2D) -> bool:
 	if not g.has_meta("solid"):
 		return not path(HQ,to,g).is_empty()
@@ -1294,11 +1330,6 @@ func joined(to: Vector3,g: AStarGrid2D) -> bool:
 	var id:=nav_id(to)
 	if g.is_point_solid(id):
 		return false
-	if not g.has_meta("reach"):
-		var asked: int=g.get_meta("asked",0)
-		if asked<ASK_ONE_BY_ONE:
-			g.set_meta("asked",asked+1)
-			return not path(HQ,to,g).is_empty()
 	var reach:=_reach(g)
 	if reach.is_empty():
 		return not path(HQ,to,g).is_empty()
@@ -1313,36 +1344,6 @@ func gets_home(from: Vector3,g: AStarGrid2D=worker_nav) -> bool:
 		return not path(from,HQ,g).is_empty()
 	var id:=_nearest(from,g)
 	return g.region.has_point(id) and reach["cells"][_nav_index(id)]==1
-
-## A changed layout makes a new grid. When nothing was closed (a building fell or was taken down) the flood of
-## the grid before still holds and only has to run on into what opened.
-func _carry_reach(before: AStarGrid2D,after: AStarGrid2D) -> void:
-	if before==null or after.has_meta("reach") or not before.has_meta("reach") or not before.has_meta("solid"):
-		return
-	var known: Dictionary=before.get_meta("reach")
-	if known.is_empty():
-		return
-	var old: PackedByteArray=before.get_meta("solid")
-	var now: PackedByteArray=after.get_meta("solid")
-	var opened:=PackedInt32Array()
-	if old!=now:
-		for y in NAV_WIDTH:
-			var row:=y*NAV_WIDTH
-			if old.slice(row,row+NAV_WIDTH)==now.slice(row,row+NAV_WIDTH):
-				continue
-			for i in range(row,row+NAV_WIDTH):
-				if now[i]!=old[i]:
-					if now[i]==1:
-						return
-					opened.append(i)
-	var cells: PackedByteArray=known["cells"].duplicate()
-	var line:=PackedInt32Array()
-	for i in opened:
-		if cells[i-1]==1 or cells[i+1]==1 or cells[i-NAV_WIDTH]==1 or cells[i+NAV_WIDTH]==1:
-			cells[i]=1
-			line.append(i)
-	_flood(cells,now,line)
-	after.set_meta("reach",{"grid":weakref(after),"cells":cells,"points":{}})
 
 ## Hand the flood on to the grid a new building made, when it cut no way: only its own cells are gone. A save
 ## puts every building back one by one, and each would need a flood of its own.
@@ -2035,15 +2036,12 @@ func _rebuild_nav(fresh: bool=false) -> void:
 	else:
 		_made_of=made_of
 		walk_revision=revision+1
-		var before:=nav
 		var ways:=worker_nav
 		var judged: bool=not fresh and not trust_repeat and _judged!=null and _judged.get_meta("made_of")==made_of
 		nav=_judged if judged else _make_nav([])
 		worker_nav=_judged_calm if judged and _judged_calm!=null else _make_nav([],true)
 		_judged=null
 		_judged_calm=null
-		_carry_reach(before,nav)
-		_carry_reach(ways,worker_nav)
 		Hubs.carry_over(ways,worker_nav)
 	if not restoring_layout and _meet_again():
 		walk_revision=revision+1
@@ -2224,10 +2222,10 @@ func ruin(anchor: Vector2i) -> void:
 	_vacate(item["cells"])
 	_rebuild_nav()
 	revision+=1
-	lenient=true
-	var check:=preview(item["kind"],anchor,item["rotated"])
-	lenient=false
+	# It stood here a moment ago, so its place and its door are good; whether it cuts anybody off is asked when it starts.
+	var check:=_footprint_preview(item["kind"],anchor,item["rotated"])
 	if check["ok"]:
+		check["access"]=item["access"]
 		fallen[anchor]=item["kind"]
 		_add_plan(item["kind"],anchor,item["rotated"],check)
 		plans.push_front(plans.pop_back())

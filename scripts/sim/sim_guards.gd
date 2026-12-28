@@ -79,7 +79,7 @@ func title_of(g) -> String:
 
 func _shape(g) -> void:
 	var r := rule(g.kind)
-	g.max_hp = int(round(float(r["hp"]) * (1.0 + sim.skills.power("f_fit")) * drilled(g)))
+	g.max_hp = int(round(float(r["hp"]) * (1.0 + sim.skills.power("f_drill", 2)) * drilled(g)))
 	g.hp = mini(g.hp, g.max_hp)
 	g.speed = float(r["speed"])
 

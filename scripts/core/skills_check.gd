@@ -9,7 +9,7 @@ const FORMS := ["percent", "less", "share", "plus", "times", "count", "every"]
 ## Goods of deeper chains: from the third level on a price holds one of them.
 const DEEP := ["steel", "components", "furniture", "clothes", "bricks", "tools"]
 ## Skills whose further figures the code reads: id -> how many each level gives.
-const GIVES := {"m_hands": 1, "m_crew": 1, "m_pace": 1, "m_early": 1, "m_care": 1, "m_mass": 1, "m_fine": 1, "g_bag": 1, "g_feet": 2, "g_camp": 1, "g_quick": 1, "g_finds": 1, "g_hero": 2, "g_crew": 2, "f_arm": 2, "f_drill": 2, "f_fit": 1, "f_roads": 2, "f_tower": 2, "f_spoils": 1, "t_pack": 1, "t_price": 1, "t_route": 1, "t_coin": 2, "t_bonus": 1, "t_fleet": 1, "w_store": 1, "w_haul": 1, "w_build": 1, "w_land": 1, "w_raise": 1, "w_beds": 1, "w_heal": 1, "w_roads": 1, "m_more": 1, "g_more": 1, "f_more": 1, "t_more": 1, "w_more": 1,
+const GIVES := {"m_hands": 1, "m_crew": 1, "m_pace": 1, "m_early": 1, "m_care": 1, "m_mass": 1, "m_fine": 1, "g_bag": 1, "g_feet": 2, "g_camp": 1, "g_quick": 1, "g_finds": 1, "g_hero": 2, "g_crew": 2, "f_arm": 2, "f_drill": 3, "f_quick": 1, "f_blood": 1, "f_volley": 1, "f_roads": 2, "f_tower": 2, "f_spoils": 1, "t_pack": 1, "t_price": 1, "t_route": 1, "t_coin": 2, "t_bonus": 1, "t_fleet": 1, "w_store": 1, "w_haul": 1, "w_build": 1, "w_land": 1, "w_raise": 1, "w_beds": 1, "w_heal": 1, "w_roads": 1, "m_more": 1, "g_more": 1, "f_more": 1, "t_more": 1, "w_more": 1,
 	"c_march": 1, "c_squads": 1, "c_food": 1, "c_size": 1, "c_scout": 1, "c_stripes": 1, "c_more": 1, "e_wear": 1, "e_walls": 1, "e_range": 1, "e_crack": 1, "e_mend": 1, "e_marks": 1, "e_more": 1, "p_blast": 1, "p_mill": 1, "p_cart": 1, "p_burn": 1, "p_range": 1, "p_nest": 1, "p_mines": 1, "p_more": 1}
 
 static func _count(v: Variant, lo: int, hi: int) -> bool:
@@ -29,6 +29,8 @@ static func problem(content: Dictionary) -> String:
 	var closed: Variant = data.get("branches")
 	if not closed is Dictionary or not closed.keys().all(func(id): return id in BRANCHES and (closed[id] in Content.TIER_IDS or content["cities"]["cities"].has(closed[id]))):
 		return "skills: branches, the tier or the city that opens each later one"
+	if not data.get("gone") is Dictionary or not data["gone"].values().all(func(row): return row is Array and row.all(func(n): return _count(n, 1, 100000))):
+		return "skills.gone: skills there are no more, what each of their levels is paid back with"
 	var goods := {}
 	for g in content["goods"]["goods"]:
 		if g["ledger"]:
@@ -61,6 +63,12 @@ static func problem(content: Dictionary) -> String:
 		var twin: Variant = p.get("twin", "")
 		if twin != "" and (not perks.has(twin) or perks[twin].get("twin", "") != id or perks[twin]["branch"] == p["branch"] or perks[twin].get("recipes", []) != p.get("recipes", [])):
 			return "skills.%s: a twin points back, from another branch, with the same recipes" % id
+		# A fork: two in one row, and only one of them can be had. What stands above must be within reach of both.
+		var fork: Variant = p.get("fork", "")
+		if fork != "" and (not perks.has(fork) or perks[fork].get("fork", "") != id or perks[fork]["branch"] != p["branch"] or int(perks[fork]["tier"]) != int(p["tier"]) or fork == id or p.has("endless") or p.has("twin")):
+			return "skills.%s: a fork points back, from the same row" % id
+		if p["needs"].size() == 1 and perks[p["needs"][0]].has("fork"):
+			return "skills.%s: hangs on one side of a fork alone" % id
 		if p.has("endless"):
 			endless[p["branch"]] = int(endless.get(p["branch"], 0)) + (1 if int(p["tier"]) == ROWS else 2)
 	for branch in BRANCHES:

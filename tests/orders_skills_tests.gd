@@ -109,8 +109,7 @@ func _blocks() -> void:
 	teach(sim, "f_steel")
 	check(rows.call("make")["m_steel"]["twin"] and rows.call("make")["m_fine"]["block"] != "link", "Steel learned as a fighter counts for the maker")
 	teach(sim, "m_fine")
-	teach(sim, "m_mass")
-	check(sim.skills.has("m_fine") and sim.skills.has("m_mass"), "both skills of the last row can be bought")
+	check(sim.skills.has("m_fine") and not cmd(sim, "learn", "m_mass")["ok"] and rows.call("make")["m_mass"]["words"] == "You chose Fine works", "a fork: only one of the two in the last row can be had")
 	teach(sim, "t_coin")
 	empty(sim)
 	sim.neighbors.coins = 1000

@@ -279,3 +279,10 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - **2026-12-27, thick hides:** `combat.json` `hides`. All tables in [19](19_EVERY_RUN_ITS_OWN.md) §14f.
 - **2026-12-27, a run that goes somewhere** (owner: "fix all"): `combat.json` `raids.danger` (level every 480 s, `tougher` 0.18, `more` 0.08, `kinds` = level that brings a kind; in real runs this replaces the minute `from` of each enemy) and `hides.steps.from`, now a danger level; `steps.json` (steps and gifts), `warden.json` `weak`, `trade.json` `swaps`, `land.json` `jobs` and `with_it`, Fight costs in `skills.json`. Tables in [19](19_EVERY_RUN_ITS_OWN.md) §15.
 - **2026-12-27, every chain on its own** (owner: "more revising for how it is all connected"): recipes metal 3 scrap, tools 2 metal, steel 3 metal, bricks 3 stone → 1 (value 12, was 7), bread 3 food → 2, furniture 4 planks, powder 3 sulphur → 2, scrap melt 4 scrap → 2. Levels, weapons and skills are paid in the goods of one chain; the figures and the reasons are in [19](19_EVERY_RUN_ITS_OWN.md) §16. `skills.json` `coin_share_of`: how much of a branch coins may pay. `combat.json` weapon `marks`: what its own two marks cost.
+
+## Strong moves, forks, steel rounds (2026-12-28, all reckoned, not played)
+- With `move_every` 4 the hero hits about 15 % harder on one enemy with a machete (3 plain + 1.6), 25 % with the long rifle; against a group far more. Practice at level 2 (every 2nd) makes that 30 % and 50 %.
+- Hot blood 10/16/24 % a kill, five at most: up to +120 %. Volley 60/100/150 % of a shot of every Guard; those shots take ammo as usual.
+- Drill costs about what Drill and Fit Guards of the same level cost, minus a quarter. `skills.json` "gone": what a level of a skill that is gone is paid back with, in coins.
+- Steel rounds: 1 steel (9 scrap) → 10 rounds, 12 s of work; worth 4 each; the town keeps 20, or 4 % of its storage. Against a thick hide a wrong gun does 35 % and with a steel round all.
+- Fast +40 % pace, fine +33 % goods from the same raw goods (`sim_styles.gd`).

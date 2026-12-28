@@ -77,6 +77,9 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			var sent: Dictionary = sim.roads.set_guards(str(command.get("id", "")), int(command.get("guards", 0)))
 			result["ok"] = sent["ok"]
 			result["reason"] = sent["reason"]
+		"style":
+			# All machines of a kind on level 5 work fast or fine: {kind, way}.
+			result.merge(sim.styles.choose(str(command.get("kind", "")), str(command.get("way", ""))), true)
 		"master":
 			# One Engineer looks after all buildings of a kind: {kind, action: "choose" | "free"}.
 			result.merge(sim.masters.release(str(command.get("kind", ""))) if str(command.get("action", "")) == "free" else sim.masters.choose(str(command.get("kind", ""))), true)

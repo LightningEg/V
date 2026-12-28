@@ -149,6 +149,13 @@
       "ledger": true
     },
     {
+      "id": "slugs",
+      "name": "Steel rounds",
+      "kind": "processed",
+      "value": 4,
+      "ledger": true
+    },
+    {
       "id": "ammo",
       "name": "Ammo",
       "kind": "ammo",
