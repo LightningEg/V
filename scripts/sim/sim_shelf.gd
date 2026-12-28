@@ -124,7 +124,10 @@ func automatic(good: String) -> Dictionary:
 ## more, or there would never be anything above it.
 const LOADS_OVER := 2
 func over(good: String) -> int:
-	return LOADS_OVER * int(sim.config["workers"]["cargo"]) if sold_over(good) and sim.dealer.can_sell(good) else 0
+	if not sold_over(good) or not sim.dealer.can_sell(good):
+		return 0
+	# The player may sell only what is above a higher number: they go on until there is something to sell.
+	return LOADS_OVER * int(sim.config["workers"]["cargo"]) + maxi(0, int(sim.dealer.tops.get(good, 0)) - sim.job_board.stop_at(good))
 
 ## Units of it that are sold by themselves now. What use, plans, sites and orders want comes before (job_board.stop_at).
 func spare(good: String) -> int:
@@ -137,9 +140,9 @@ func spare(good: String) -> int:
 func percent(amount: int) -> int:
 	return roundi(100.0 * float(amount) / maxf(1.0, float(sim.inventory.storage_capacity)))
 
-## A village wants it and nobody said anything about it: what is above the ceiling goes.
+## What is above the ceiling goes, unless the player keeps it.
 func sold_over(good: String) -> bool:
-	return sells and not sim.dealer.goods.has(good)
+	return sim.dealer.sells(good)
 
 # --- what the player says ---------------------------------------------------------------------------------------
 ## `floor` and `ceiling` in percent of all storage, -1 = the game works it out. The other one gives way.

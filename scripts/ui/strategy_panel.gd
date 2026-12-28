@@ -79,6 +79,10 @@ var plans_toggle: Button
 var plans_rows: VBoxContainer
 var shown_plans: Array[Dictionary] = []
 var plan_labels := {}
+## id -> its coin button; plan_lacks (set by the world): id -> {goods, coins, have}, what neither it nor the store has.
+var plan_coins := {}
+var plan_lacks: Callable
+signal plan_bought(id: String)
 ## The last few kinds: one tap instead of a tab and a card. The world says which (used_kinds).
 var recent: RecentRow
 var again_box: VBoxContainer
@@ -464,6 +468,12 @@ func refresh(town: Settlement, tab: String, can_manage: bool, actors: Array, pla
 			for plan in plans:
 				if plan_labels.has(plan.id):
 					plan_labels[plan.id].text=town.plan_status(plan)
+				if plan_coins.has(plan.id) and plan_lacks.is_valid():
+					var lacks: Dictionary=plan_lacks.call(plan.id)
+					var b: Button=plan_coins[plan.id]
+					b.visible=not lacks["goods"].is_empty() and int(lacks["have"])>0
+					b.text="Buy for %d" % int(lacks["coins"])
+					b.disabled=int(lacks["coins"])>int(lacks["have"])
 		_refresh_cards()
 		_refresh_grid()
 
@@ -475,6 +485,7 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 		return
 	shown_plans = plans
 	plan_labels.clear()
+	plan_coins.clear()
 	for child in plans_rows.get_children():
 		plans_rows.remove_child(child)
 		child.queue_free()
@@ -511,6 +522,10 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
 		Kit.label(words, str(settlement.spec(plan["kind"]).get("name", str(plan["kind"]).capitalize())) + (" ×%d" % line_row.size() if line_row.size() > 1 else "") + (" · level %d" % int(plan["level_to"]) if plan.has("level_to") else ""), 16)
 		plan_labels[plan["id"]] = Kit.label(words, "", 15, Kit.QUIET, true)
+		if line_row.size() < 2: # coins for what is missing, at once
+			var pay := Kit.coin_button(row, 0, true, func(): plan_bought.emit(plan["id"]), 116)
+			pay.visible = false
+			plan_coins[plan["id"]] = pay
 		var ids: Array = line_row.duplicate() if line else [plan["id"]]
 		line_row.clear()
 		var cancel := _button(row, "Cancel", func(): plans_cancelled.emit(ids))

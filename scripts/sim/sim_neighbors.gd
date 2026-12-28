@@ -412,12 +412,15 @@ func setup_places(sections: Dictionary) -> void:
 		order.append(id)
 	block_ground(sim.settlement, data, sections)
 
+## They begin short of what they want: with full stores every price of the first two days was "Very low".
+const START_WANTS := 0.3
+
 static func start_stock(d: Dictionary) -> Dictionary:
 	var stock := {}
 	for good in d["sells"]:
 		stock[good] = int(d["sells"][good]["target"])
 	for good in d["wants"]:
-		stock[good] = int(d["wants"][good]["target"])
+		stock[good] = int(START_WANTS * float(d["wants"][good]["target"]))
 	return stock
 
 static func block_ground(town, neighbor_data: Dictionary, sections: Dictionary) -> void:
@@ -463,13 +466,44 @@ func _row(id: String, good: String) -> Dictionary:
 		return n["sells"][good]
 	return n["wants"].get(good, {})
 
-## Price factor at a stock level: 1 - swing at double the target, 1 + swing when empty; the ebb moves it inside
-## these same bounds, so no price ever goes further than the stock alone could bring it.
+## What they ask, against the list price: a little under it while nobody bought for a while, more with every unit taken.
+## They are never sold out (owner, 2026-12-28: "it is a hassle to buy due to bottlenecks"): below nothing in store the
+## price climbs on, and it falls back by half in a minute (refill). The ebb moves it up and down.
 func _factor(id: String, good: String, stock: int) -> float:
-	var target := float(_row(id, good)["target"])
-	var s := clampf(float(stock), 0.0, 2.0 * target)
+	return _asked(float(_row(id, good)["target"]), float(stock)) * ebb(id, good)
+
+func _asked(target: float, stock: float) -> float:
 	var swing := float(data["price_swing"])
-	return clampf((1.0 + swing * (1.0 - s / target)) * ebb(id, good), 1.0 - swing, 1.0 + swing)
+	return maxf(1.0 - swing, RESTED_PRICE + swing * (RESTED * target - stock) / (SLOPE * target))
+
+## So full their store gets by itself, times the target.
+const RESTED := 1.4
+## Their price then, and how gently it climbs: a full pack must not make them dear.
+const RESTED_PRICE := 0.85
+const SLOPE := 2.5
+## So many times the target can be taken at once; by then the price is far beyond reason.
+const DEPTH := 20
+const REFILL_TICKS := 100
+const REFILL_SHARE := 0.11
+
+static func rested(target: int) -> int:
+	return ceili(RESTED * float(target))
+
+## Units that can be bought there now.
+func to_be_had(id: String, good: String) -> int:
+	if not places.has(id) or not def(id)["sells"].has(good):
+		return 0
+	return maxi(0, int(places[id]["stock"].get(good, 0)) + DEPTH * int(def(id)["sells"][good]["target"]))
+
+## Every ten seconds: what was bought comes back, half of it in a minute.
+func refill() -> void:
+	for id in order:
+		var stock: Dictionary = places[id]["stock"]
+		var sold: Dictionary = def(id)["sells"]
+		for good in sold:
+			var gap := rested(int(sold[good]["target"])) - int(stock.get(good, 0))
+			if gap > 0:
+				stock[good] = int(stock.get(good, 0)) + ceili(float(gap) * REFILL_SHARE)
 
 ## Prices rise and fall slowly by themselves (data/trade.json "ebb"; around 1). A good is dear or cheap in all
 ## villages at once, and each village adds a little of its own: waiting pays, running between them hardly more than
@@ -512,7 +546,7 @@ func _sell_factor(id: String, good: String, stock: int) -> float:
 	var swing := float(data["price_swing"])
 	var short := swing * maxf(0.0, 1.0 - maxf(0.0, float(stock)) / target)
 	var here := int(places[id]["stock"].get(good, 0)) if places.has(id) else stock
-	return clampf((1.0 + short) * ebb(id, good) * _still_pays(id, target, lately(id, good) + float(maxi(0, stock - here))), float(trade.get("tired", {}).get("low", 0.35)), 1.0 + swing)
+	return maxf((1.0 + short) * ebb(id, good) * _still_pays(id, target, lately(id, good) + float(maxi(0, stock - here))), float(trade.get("tired", {}).get("low", 0.35)))
 
 ## Share of the price left after they got `units` lately. The skill Firm price, or a friend, wins a part of the loss back.
 func _still_pays(id: String, target: float, units: float) -> float:
@@ -592,6 +626,32 @@ func sell_price(id: String, good: String) -> int:
 func usual_price(good: String, selling: bool) -> int:
 	return maxi(1, floori(float(base(good)) * float(data["sell_ratio"]))) if selling else base(good)
 
+## FIVE LEVELS OF PRICE (owner, 2026-12-28: "Put 5 level of price not 3 like high amazing normal like that"): 5 is always
+## the best for you. Measured against what this village itself asks or pays on a usual day when nobody traded lately, so
+## the word says "now or later" and the coins say "here or there". Against the list price a hungry village would always
+## be amazing. Bounds: data/trade.json "levels".
+const SELL_WORDS := ["", "Very low", "Low", "Normal", "High", "Amazing"]
+const BUY_WORDS := ["", "Very high", "High", "Normal", "Low", "Amazing"]
+static func level_word(level: int, selling: bool) -> String:
+	return (SELL_WORDS if selling else BUY_WORDS)[clampi(level, 0, 5)]
+
+func usual_here(id: String, good: String, selling: bool) -> int:
+	var target := int(_row(id, good)["target"])
+	if selling:
+		return maxi(1, floori(float(base(good)) * (1.0 + float(data["price_swing"])) * float(data["sell_ratio"]) * sell_mult(id) * pay(id) * eager_pay(id, good)))
+	return maxi(1, ceili(float(base(good)) * _asked(float(target), float(rested(target))) * buy_mult(id, good)))
+
+## `more`: after that many units went over the counter.
+func deal_level(id: String, good: String, selling: bool, more: int = 0) -> int:
+	var here := int(places[id]["stock"].get(good, 0))
+	var now := sell_price_at(id, good, here + more) if selling else buy_price_at(id, good, here - more)
+	var part := float(now) / float(usual_here(id, good, selling))
+	var bounds: Array = trade.get("levels", {}).get("sell" if selling else "buy", [0.65, 0.88, 1.1, 1.2] if selling else [1.4, 1.12, 0.9, 0.78])
+	for i in 4:
+		if part < float(bounds[i]) if selling else part > float(bounds[i]):
+			return i + 1
+	return 5
+
 ## Total coins for qty units, price moving after each unit (buying lowers their stock).
 func buy_total(id: String, good: String, qty: int) -> int:
 	var stock := int(places[id]["stock"].get(good, 0))
@@ -626,12 +686,12 @@ func stall_snapshot() -> Dictionary:
 	for good in village["sells"]:
 		var have: int = stock[good]
 		sells.append({"good": good, "price": buy_price_at(id, good, have), "band": buy_word(id, good),
-			"five_total": buy_total(id,good,5) if have >= 5 else 0, "buy_one": buy_problem(id, good, 1), "buy_five": buy_problem(id, good, 5)})
+			"level": deal_level(id, good, false), "five_total": buy_total(id,good,5), "buy_one": buy_problem(id, good, 1), "buy_five": buy_problem(id, good, 5)})
 	var buys: Array[Dictionary] = []
 	for good in village["wants"]:
 		var have: int = stock[good]
 		var carried: int = maxi(0, int(cargo.get(good, 0)) - int(sim.hero_fetch.get(good, 0)))
-		var row := {"good": good, "price": sell_price_at(id, good, have), "band": sell_word(id, good), "carried": carried}
+		var row := {"good": good, "price": sell_price_at(id, good, have), "band": sell_word(id, good), "level": deal_level(id, good, true), "carried": carried}
 		if carried > 0:
 			row["sell_one"] = sell_problem(id, good, 1)
 			row["sell_all"] = sell_problem(id, good, carried)
@@ -659,8 +719,6 @@ func buy_problem(id: String, good: String, qty: int) -> String:
 		return "They do not sell that."
 	if at_post() != id:
 		return "Walk to %s's trading post." % def(id)["name"]
-	if int(places[id]["stock"][good]) < qty:
-		return "They only have %d." % int(places[id]["stock"][good])
 	var total := buy_total(id, good, qty)
 	if coins < total:
 		return "Needs %d coins (you have %d)." % [total, coins]
@@ -741,7 +799,7 @@ func on_day() -> void:
 		var n := def(id)
 		var stock: Dictionary = places[id]["stock"]
 		for good in n["sells"]:
-			stock[good] = mini(2 * int(n["sells"][good]["target"]), int(stock[good]) + int(n["sells"][good]["per_day"]))
+			stock[good] = maxi(int(stock[good]), mini(rested(int(n["sells"][good]["target"])), int(stock[good]) + int(n["sells"][good]["per_day"])))
 		for good in n["wants"]:
 			stock[good] = maxi(0, int(stock[good]) - int(n["wants"][good]["per_day"]))
 
@@ -1154,13 +1212,18 @@ func room_for(id: String, good: String) -> int:
 func affordable(id: String, good: String, qty: int) -> int:
 	if not places.has(id) or not def(id)["sells"].has(good):
 		return 0
-	var n := mini(qty, int(places[id]["stock"][good]))
-	return affordable_with_budget(id,good,n,spendable())
+	return affordable_with_budget(id,good,qty,spendable())
 
 func affordable_with_budget(id: String, good: String, qty: int, can_spend: int) -> int:
-	var n := mini(qty,int(places[id].stock.get(good,0)))
-	while n > 0 and buy_total(id, good, n) > can_spend:
-		n -= 1
+	var most := mini(qty,to_be_had(id,good))
+	var stock := int(places[id].stock.get(good,0))
+	var n := 0
+	var total := 0
+	while n < most:
+		total += buy_price_at(id,good,stock-n)
+		if total > can_spend:
+			break
+		n += 1
 	return n
 
 ## Coins Traders and visitors may spend: everything above the Market's coin floor (V2).
@@ -1194,6 +1257,14 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	add_growth(id, paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "worker": worker_id})
 	return n
+
+## Bought by hand on the Trade page (sim_dealer.buy_at): paid now, fetched by a Trader later.
+func paid_ahead(id: String, good: String, qty: int, cost: int) -> void:
+	coins -= cost
+	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) - qty
+	trades += 1
+	add_friendship(id, cost)
+	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": qty, "coins": -cost, "worker": -1})
 
 ## A hauler buys into its own pack with the town's coins. Returns units bought.
 func worker_buy(id: String, worker_id: int, good: String, qty: int) -> int:
@@ -1273,7 +1344,7 @@ func buy_type_blueprint(id: String, building: String) -> Dictionary:
 func visitor_sell_to_town(id: String, good: String, qty: int, factor: float) -> Dictionary:
 	if not places.has(id) or not def(id)["sells"].has(good):
 		return {"units": 0, "coins": 0}
-	var n := mini(qty, int(places[id]["stock"].get(good, 0)))
+	var n := maxi(0, mini(qty, int(places[id]["stock"].get(good, 0))))
 	while n > 0 and ceili(float(buy_total(id, good, n)) * factor) > spendable():
 		n -= 1
 	if n <= 0:
@@ -1423,9 +1494,9 @@ static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool 
 			if not expected.has(good):
 				return false
 		for good in row["stock"]:
-			var cap := 2 * int((n["sells"].get(good, n["wants"].get(good, {})))["target"])
+			var target := int((n["sells"].get(good, n["wants"].get(good, {})))["target"])
 			var have: Variant = row["stock"].get(good)
-			if not have is int or int(have) < 0 or int(have) > cap:
+			if not have is int or int(have) < (-DEPTH * target if n["sells"].has(good) else 0) or int(have) > 2 * target:
 				return false
 	for key in record["bought"]:
 		if not key is String or str(key).length() > 48:

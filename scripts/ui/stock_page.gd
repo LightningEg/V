@@ -34,7 +34,7 @@ static func facts(sim) -> Dictionary:
 			continue
 		rows.append({"good": good, "free": ledger.available(good), "sites": ledger.site_reserved_total(good), "reserve": mini(int(ledger.reserves.get(good, 0)), stock),
 			"floor": shelf.floor_of(good), "ceiling": shelf.top(good), "auto_floor": shelf.is_auto(good, "floor"), "auto_ceiling": shelf.is_auto(good, "ceiling"),
-			"lock": sim.job_board.safe.has(good), "over": shelf.spare(good) if sim.dealer.can_sell(good) else 0, "wanted": sim.dealer.villages().any(func(id): return sim.neighbors.def(id)["wants"].has(good))})
+			"lock": sim.job_board.safe.has(good), "over": sim.dealer.spare(good) if sim.dealer.can_sell(good) else 0, "wanted": sim.dealer.villages().any(func(id): return sim.neighbors.def(id)["wants"].has(good))})
 	return {"rows": rows, "used": ledger.stock_total(), "capacity": ledger.storage_capacity, "sells": shelf.sells, "post": sim.neighbors.trade_slots() > 0}
 
 func show_facts(data: Dictionary) -> void:

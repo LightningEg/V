@@ -64,5 +64,9 @@ func model(world, id: String, armed: bool) -> Dictionary:
 			out["refund"].append({"good": str(good), "text": str(int(removal["refund"][good]))})
 	if not removal["ok"] and str(removal["reason"]) != "":
 		out["lines"].append(str(removal["reason"]))
+	# Coins for exactly what neither the site nor the store has (owner, 2026-12-28: buying must be no hassle).
+	var lacks: Dictionary = sim.dealer.site_lacks(id)
+	if not lacks["goods"].is_empty() and int(sim.neighbors.coins) > 0:
+		out["buttons"].append({"id": "site_buy", "caption": "Buy missing for %d coins" % int(lacks["coins"]), "disabled": int(lacks["coins"]) > int(sim.neighbors.coins)})
 	out["buttons"].append({"id": "site_remove", "caption": "Undo" if removal["undo"] else ("Tap again to remove" if armed else "Demolish"), "disabled": not removal["ok"]})
 	return out

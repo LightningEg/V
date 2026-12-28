@@ -120,7 +120,7 @@ static func _order_pick(w, sim, route: Dictionary, cap: int) -> Dictionary:
 
 ## What may leave the stores for a sale. On trips the town made, what buildings and plans wait for stays too.
 static func _spare(sim, route: Dictionary, good: String, floor_at: int) -> int:
-	if route.get("auto", false) and sim.dealer.goods.has(good):
+	if route.get("auto", false):
 		return sim.dealer.spare(good)
 	return mini(sim.inventory.available(good) - sim.job_board.safe_of(good), sim.inventory.stock_of(good) - maxi(floor_at, int(sim.dealer.floors.get(good, 0))) - sim.village_orders.missing(good))
 
@@ -140,6 +140,8 @@ static func _can_buy_somewhere(w, sim, route: Dictionary) -> bool:
 		var id := str(st["village"])
 		if id == "":
 			continue
+		if sim.dealer.owes(id):
+			return true
 		for e in st["load"]:
 			if sim.neighbors.is_holding(id):
 				if int(sim.frontier.holding_stock(id).get(str(e["good"]), 0)) > 0:
@@ -412,9 +414,9 @@ static func _trade_at(w, sim, leg: Dictionary, route: Dictionary, st: Dictionary
 	# Only this stop's transactions belong to the trip. Another trader or the hero
 	# may have changed the town coin balance while this worker was walking.
 	var before: int = sim.neighbors.coins
-	# Whatever he carries, the village's order takes first (also one nobody accepted, unless only a good price will do:
-	# an order pays a fair one).
-	if w.cargo > 0 and (orders.accepted(id) or sim.dealer.wish(w.cargo_kind, "sell") != "good"):
+	# Whatever he carries, the village's order takes first (also one nobody accepted, unless only a high price will do:
+	# an order pays a normal one).
+	if w.cargo > 0 and (orders.accepted(id) or sim.dealer.said(w.cargo_kind, "sell") <= 3):
 		var given: int = orders.deliver(id, w.cargo_kind, w.cargo, w.recruit_id)
 		w.cargo -= given
 		leg["goods"] = int(leg["goods"]) + given
@@ -428,6 +430,7 @@ static func _trade_at(w, sim, leg: Dictionary, route: Dictionary, st: Dictionary
 				leg["goods"] = int(leg["goods"]) + sold
 	if w.cargo == 0:
 		w.cargo_kind = ""
+	leg["goods"] = int(leg["goods"]) + sim.dealer.fetch(w, id, _cap(w, sim, route)) # paid by hand
 	for e in st["load"]:
 		var qty := _buy_qty(w, sim, id, e, _cap(w, sim, route))
 		if qty > 0:

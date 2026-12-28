@@ -506,6 +506,13 @@ func _ready() -> void:
 	strategy_panel.command.connect(strategy_command)
 	strategy_panel.look_requested.connect(look_up)
 	strategy_panel.used_kinds=used_kinds
+	strategy_panel.plan_lacks=func(id: String) -> Dictionary: return sim.dealer.site_lacks(id).merged({"have":int(sim.neighbors.coins)})
+	strategy_panel.plan_bought.connect(func(id: String):
+		var bought: Dictionary=_run_command({"cmd":"deal","action":"buy_site","id":id})
+		if bought["ok"]:
+			_save_if_enabled()
+		elif str(bought["reason"])!="":
+			notice=str(bought["reason"]))
 	strategy_panel.plans_cancelled.connect(func(ids: Array):
 		notice=_run_command({"cmd":"strategy","action":"cancel_plans","cells":ids})["reason"]
 		_save_if_enabled()
@@ -1986,6 +1993,14 @@ func _card_action(id: String) -> void:
 	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "upgrade_cancel", "limit_auto", "limit_none", "site_remove", "mark_high", "mark_normal", "mark_low"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("line_") and not id.begins_with("limit:") and not id.begins_with("open_perk:")):
 		return
 	if str(selection.get("type",""))=="nest":
+		return
+	if id=="site_buy":
+		var bought: Dictionary=_run_command({"cmd":"deal","action":"buy_site","id":str(selection.get("id",""))})
+		if bought["ok"]:
+			_save_if_enabled()
+		elif str(bought["reason"])!="":
+			notice=str(bought["reason"])
+		_refresh_selection()
 		return
 	if id=="site_remove":
 		_cancel_selected_site()

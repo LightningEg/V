@@ -1298,6 +1298,8 @@ func _open_step() -> void:
 		neighbors.on_day()
 		_mark("day: neighbors")
 		village_orders.on_day()
+		if not dealer.errands.is_empty(): # the Trader who went for it may be gone
+			dealer.staff()
 		_mark("day: orders")
 		nests.on_day()
 		_mark("day: nests")
@@ -1330,6 +1332,9 @@ func _open_step() -> void:
 	fields.step()
 	_mark("land, fields")
 	# Phase A fog: the hero lifts it by walking (within 6 m of a section's edge).
+	if clock.ticks % neighbors.REFILL_TICKS == 0:
+		neighbors.refill()
+		dealer.use_up()
 	if clock.ticks % 5 == 0:
 		var fresh: Array = settlement.reveal_around(hero.position, 6.0)
 		for section in fresh:

@@ -420,12 +420,11 @@ static func village(world, id: String) -> Dictionary:
 	var sells: PackedStringArray = []
 	for good in d.get("sells", {}):
 		if ReleaseGate.good_shown(world.sim, str(good)):
-			var band: String = nb.buy_word(id, str(good))
-			sells.append("%s %s" % [str(good), band])
+			sells.append("%s (%s)" % [str(good), nb.level_word(nb.deal_level(id, str(good), false), false).to_lower()])
 	var wants: PackedStringArray = []
 	for good in d.get("wants", {}):
 		if ReleaseGate.good_shown(world.sim, str(good)):
-			wants.append(str(good))
+			wants.append("%s (%s)" % [str(good), nb.level_word(nb.deal_level(id, str(good), true), true).to_lower()])
 	var more: Array = [str(d.get("trait", ""))]
 	if not sells.is_empty():
 		more.append("Sells " + " · ".join(sells))

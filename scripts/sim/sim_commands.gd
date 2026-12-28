@@ -394,14 +394,22 @@ static func _order(sim, c: Dictionary, result: Dictionary) -> void:
 	result["ok"] = done["ok"]
 	result["reason"] = done["reason"]
 
-## Trade in two taps: {action: "good", good, side: "sell" | "buy" | "", wish: "any" | "fair" | "good", at} | {action: "order", id, on} | {action: "crew", value}.
+## Trade: {action: "say" | "mark" | "buy_at" | "buy_now" | "buy_site" (see below)} | {action: "order", id, on} | {action: "crew", value} | {action: "swap", id}.
 static func _deal(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown trade action."}
 	match str(c.get("action", "")):
-		"good":
-			done = sim.dealer.set_good(str(c.get("good", "")), str(c.get("side", "")), int(c.get("at", -1)), str(c.get("wish", "")))
-		"floor":
-			done = sim.dealer.set_floor(str(c.get("good", "")), int(c.get("value", 0)))
+		"say":
+			# At which price or better: {good, side: "buy" | "sell", value: 1-5, 0 = not at all}.
+			done = sim.dealer.say(str(c.get("good", "")), str(c.get("side", "")), int(c.get("value", 0)))
+		"mark":
+			# {good, mark: "floor" (bought below it) | "top" (sold above it), value in units, -1 = by itself}.
+			done = sim.dealer.set_mark(str(c.get("good", "")), str(c.get("mark", "")), int(c.get("value", -1)))
+		"buy_at":
+			done = sim.dealer.buy_at(str(c.get("id", "")), str(c.get("good", "")), int(c.get("qty", 0)))
+		"buy_now":
+			done = sim.dealer.buy_now(str(c.get("good", "")), int(c.get("qty", 0)))
+		"buy_site":
+			done = sim.dealer.buy_for_site(str(c.get("id", "")))
 		"order":
 			done = sim.dealer.order(str(c.get("id", "")), bool(c.get("on", true)))
 		"crew":

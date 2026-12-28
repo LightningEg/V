@@ -263,6 +263,9 @@ static func _validate_trade(data: Dictionary, goods: Dictionary, buildings: Dict
 	for key in ["away", "visitors", "risk", "growth", "claims", "types"]:
 		if not data.get(key) is Dictionary:
 			return "trade: missing " + key
+	var levels: Variant = data.get("levels")
+	if not levels is Dictionary or not ["sell", "buy"].all(func(side): return levels.get(side) is Array and levels[side].size() == 4 and levels[side].all(func(v): return _num(v) and float(v) > 0.0)):
+		return "trade: levels need four bounds for sell and for buy"
 	if not _is_int(data.get("coin_floor")) or int(data["coin_floor"]) < 0:
 		return "trade: coin_floor"
 	for key in ["seconds_per_section", "trade_seconds"]:

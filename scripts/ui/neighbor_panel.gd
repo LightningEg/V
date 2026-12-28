@@ -5,6 +5,7 @@ extends VBoxContainer
 ## sell / blueprint) through `neighbor_trade`, or `order_command` with the command itself.
 const Art = preload("res://scripts/ui/art.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const TradeGoods = preload("res://scripts/ui/trade_goods.gd")
 
 signal trade(action: String, id: String, good: String, qty: int)
 signal order_command(command: Dictionary)
@@ -97,10 +98,10 @@ func _button(line: Control, caption: String, problem: String, action: Callable) 
 	b.disabled = problem != ""
 	b.tooltip_text = problem
 
-static func deal(band: String, selling: bool) -> Color:
-	if band == ("high" if selling else "cheap"):
-		return Kit.GOOD
-	return Kit.WARN if band == ("cheap" if selling else "high") else Kit.COIN
+## The word for a price in its colour (sim_neighbors.deal_level).
+func _word(line: Control, level: int, selling: bool) -> void:
+	var l := Kit.label(line.get_node("Price"), _sim.neighbors.level_word(level, selling), 14, TradeGoods.tint(level))
+	l.name = "Level"
 
 ## An empty snapshot (not at a stall) hides the section.
 func refresh(snapshot: Dictionary, sim = null) -> void:
@@ -141,7 +142,8 @@ func refresh(snapshot: Dictionary, sim = null) -> void:
 		var good: String = row["good"]
 		if good_shown.is_valid() and not good_shown.call(good):
 			continue
-		var line := _line(sells, Kit.good_texture(good), Kit.words(good), row["price"], deal(row["band"], false))
+		var line := _line(sells, Kit.good_texture(good), Kit.words(good), row["price"], TradeGoods.tint(int(row["level"])))
+		_word(line, int(row["level"]), false)
 		_button(line, "Buy 1", row["buy_one"], func(): trade.emit("buy", id, good, 1))
 		_button(line, "Buy 5", row["buy_five"], func(): trade.emit("buy", id, good, 5))
 	for row in snapshot["buys"]:
@@ -149,7 +151,8 @@ func refresh(snapshot: Dictionary, sim = null) -> void:
 		if good_shown.is_valid() and not good_shown.call(good):
 			continue
 		var carried: int = row["carried"]
-		var line := _line(buys, Kit.good_texture(good), Kit.words(good) + (" ×%d" % carried if carried > 0 else ""), row["price"], deal(row["band"], true))
+		var line := _line(buys, Kit.good_texture(good), Kit.words(good) + (" ×%d" % carried if carried > 0 else ""), row["price"], TradeGoods.tint(int(row["level"])))
+		_word(line, int(row["level"]), true)
 		if carried > 0:
 			_button(line, "Sell 1", row["sell_one"], func(): trade.emit("sell", id, good, 1))
 			_button(line, "Sell all", row["sell_all"], func(): trade.emit("sell", id, good, carried))
