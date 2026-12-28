@@ -1,0 +1,71 @@
+# Depth audit: every section of the game (started 2026-12-28)
+**A plan, nothing here is built.** Owner: "How can we make trading a core of the game", "We will got through each section of the game and do this depth audit / Tell me with your nest ideas what other popular games do", "Donot do arbitrage". Kept or dropped is only what the owner said; everything else is a proposal until answered.
+
+For each section: what it does today, what popular games do, ideas, where it lands in our code. All of it is planned first and built after, because the sections feed each other.
+
+| # | Section | State |
+|---|---|---|
+| 1 | Trading | proposed; arbitrage (buy in one village, sell in another) **dropped by the owner** |
+| 2 | Nests | proposed |
+| 3 | Weapons and hero | next |
+| 4 | Guards and trips | open |
+| 5 | Attacks and defence | open |
+| 6 | Production chains | open |
+| 7 | People and houses | open |
+| 8 | Land and the Map | open |
+| 9 | Skills | open |
+| 10 | The second city | open |
+
+## Rules for every idea
+Nothing makes attacks harder. No attack button. No advice, no badges. What costs nothing runs by itself, with a switch. No new button at the bottom of the screen. One plain line where a thing is met. Routes and prices stay automatic.
+
+## The one new system: special goods
+Villages, nests and trips all give things nobody can make. Instead of three systems there is one, grown out of the machine parts (`sim_trips.gd` `parts`): **a special good makes one kind of thing you own better, without an end.** They take no room in the stores, lie on one shelf in Gear, and are used by themselves (switch in People, By itself).
+
+| Special good | Comes from | Makes better |
+|---|---|---|
+| Machine parts | trips (built) | machines, towers, wagons |
+| Hard oak | Timberhold | houses and stores |
+| Blue steel | Ashforge | guns |
+| Fine seed | Greenrow | farms and food |
+| Runner sinew | nests with Runners | shoes and quick weapons |
+| Thick plate | nests with Stompers | armour, walls |
+| Burst gland | nests with Bursters | grenades and the Mortar |
+
+Names, amounts and what the three far villages give are open. To settle first: a weapon can already be raised with gun parts, so blue steel must add to that and not replace it.
+
+## 1. Trading
+**Today:** Traders take what is over to one village and bring back what is short. Villages have levels 1 to 4 by coins paid (`trade.json` growth) and friendship by volume; they pay less for what they got lately (`tired`).
+**Others:** Civilization VI: small states give steps of bonuses and one of their own. Against the Storm: standing grows with trade and pays better. Anno 1800: specialise, swap for what you lack. Northgard: enough trade makes a lasting ally.
+
+| Idea | What the player sees | Where it lands |
+|---|---|---|
+| **Villages grow into what you feed them** | The village card says what it is becoming and its gift to the town | `sim_neighbors.gd` growth: count by good as well as by coins; levels go on past 4 |
+| **Famous for a good** | "Famous for bread: every village pays 12% more" | a count for each good sold, a factor in `_sell_factor`. It works against `tired`, so one good sold a lot becomes a real choice |
+| **Special goods of villages** | A Trader comes home with it | on the way back of an ordinary trip (`sim_trader.gd`), one for so many coins of trade |
+| Big deals, one of three (later) | the orders of today, with a machine, people or land as the prize | `sim_orders.gd`; no time limit |
+| Real wagons (later) | | `sim_trader.gd` |
+| A village joins you (last) | | needs its own plan |
+
+## 2. Nests
+**Today:** four strengths, cleared once, stronger gives more of the same (metal, steel, components), a bonus for speed, then the land.
+**Others:** Hades shows the reward on the door. In Valheim each boss gives a lasting power and opens the next stage. In Monster Hunter gear is made from what was beaten.
+
+| Idea | What the player sees | Where it lands |
+|---|---|---|
+| **Every nest its own prize** | A picture of it on the Map and on the nest's card | rolled once from the seed, `reward_of` in `sim_nests.gd`; `map_layer.gd`, `nest_card.gd` |
+| **Monster materials** | They fly up like other goods | special goods, by the kinds in the nest |
+| **A power from a Deadly nest** | Pick one of three, kept for the run | the choice stays open until made; effects through the figures the skills already use |
+| It leaves something on the land (later) | | `places` in `land.json` already do this (metal vein, black soil) |
+| Going deeper (later) | | as the stages of trips |
+
+## How it all turns
+Clear a nest: material, prize, land. The land makes goods. Goods go to a village: it grows, the good gets famous, a special good comes back. Special goods make weapons, machines and lands better. Better weapons clear stronger nests.
+
+## Order of building (proposal)
+1. The shelf for special goods, with the machine parts moved onto it.
+2. Nests: prizes on the Map, materials, powers.
+3. Villages: growing by what they get, fame, their special goods.
+4. The later ideas, once the owner has played 1 to 3.
+
+**To watch:** late towns already make 40 to 50% more since the last round ([02](02_ECONOMY_BALANCE.md)). Gifts and special goods rather than coins; measure late towns before and after each step.

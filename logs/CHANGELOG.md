@@ -1421,3 +1421,6 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Later towns get clearly richer by themselves: 02. Pictures looked at (software drawing): land, going ahead, nest, trips, gear, people.
 - **Open:** nobody has played it, no phone test (07).
 - Android build of `f0cd563` succeeded (run 52323426170); not installed on a phone.
+
+## 2026-12-28 — Depth audit started (plan only)
+- New file [20](20_DEPTH_AUDIT.md): trading and nests, and how they meet in one system of special goods. No code changed, nothing tested.
