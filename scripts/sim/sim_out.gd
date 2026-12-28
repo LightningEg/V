@@ -330,26 +330,31 @@ func _step_works(delta: float) -> void:
 			sim.settlement.land_changed(row["land"])
 			sim.emit_event({"type": "land_raised", "section": row["land"], "level": level(row["land"])})
 
-## By itself only from plenty: goods the player may be saving up are left alone.
-func _plenty(cost: Dictionary) -> bool:
-	var many := {}
-	for good in cost:
-		many[good] = int(cost[good]) * 3
-	return sim.chores.spare(many)
-
 func _raise_by_itself() -> void:
 	if not works.is_empty() or hands("engineers", false).is_empty():
 		return
+	var best := next_land(true)
+	if best != Vector2i.MAX:
+		raise(best, false)
+
+## The goods the next land takes, for what the town keeps in store (sim_chores.wish).
+func wants() -> Dictionary:
+	if not works.is_empty() or hands("engineers", false).is_empty():
+		return {}
+	var best := next_land(false)
+	return raise_cost(best) if best != Vector2i.MAX else {}
+
+## The land raised the least, the nearest of them. `spare`: only those there are goods for.
+func next_land(spare: bool) -> Vector2i:
 	var town = sim.settlement
 	var best := Vector2i.MAX
 	for s in town.owned:
 		var land := key(s)
-		if s != land and town.owned.has(land) or s == town.land.HQ or town.land.job_of(s) == "" or not _plenty(raise_cost(land)):
+		if s != land and town.owned.has(land) or s == town.land.HQ or town.land.job_of(s) == "" or (spare and not sim.chores.spare(raise_cost(land))):
 			continue
 		if best == Vector2i.MAX or [level(land), _gap(Valley.section_center(land), town.HQ), land] < [level(best), _gap(Valley.section_center(best), town.HQ), best]:
 			best = land
-	if best != Vector2i.MAX:
-		raise(best, false)
+	return best
 
 # --- going ahead ------------------------------------------------------------------------------------------------
 func scout_to(land: Vector2i) -> Dictionary:

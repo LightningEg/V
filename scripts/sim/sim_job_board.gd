@@ -247,6 +247,7 @@ func stop_at(good: String) -> int:
 	# The ceiling is a share of all storage: a town with room keeps its machines going (owner, 2026-12-22: "gathering is way
 	# faster than production"). A village order comes on top: hidden in the use a day, a busy town would never make it.
 	var share: int = sim().shelf.ceiling(good)
+	share = maxi(share, int(sim().chores.wish.get(good, 0))) # what happens by itself next takes it from the store
 	return maxi(maxi(maxi(int(min_stock[good]), share), sim().dealer.holds(good) + pending), int(ceil(stock_days * use_per_day(good) - 0.000001)) + pending) + set_aside(good) + sim().village_orders.missing(good)
 
 ## Goods that lie in store and cannot be used: the reserve and what is promised to building sites.

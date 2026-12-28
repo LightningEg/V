@@ -16,6 +16,10 @@ var sim:
 		return _world_ref.get_ref() if _world_ref != null else null
 var on := {}
 var leave := 20
+## Good -> how much of it the town wants in store for what happens by itself next (sim_job_board.stop_at). Without it the
+## things below waited for goods the town never kept that many of. At most this share of all storage for each good.
+var wish := {}
+const WISH_MOST := 0.125
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -49,7 +53,28 @@ func spare(cost: Dictionary) -> bool:
 			return false
 	return true
 
+func _wishes() -> void:
+	wish = {}
+	if sim.settlement.land.number == 0:
+		return
+	if does("raise"):
+		_want(sim.out.wants())
+	for kind in sim.masters.waits():
+		_want(sim.masters.next_cost(kind))
+	if does("fuel") and not sim.heat.machines().is_empty():
+		# Fuel is made of wood: a town short of wood has better use for it.
+		var hot: int = sim.heat.keeps() + sim.heat.machines().size()
+		if spare({"wood": hot}):
+			_want({"fuel": hot})
+
+func _want(cost: Dictionary) -> void:
+	for good in cost:
+		var many: int = maxi(leave, sim.job_board.safe_of(good)) + int(cost[good])
+		wish[good] = maxi(int(wish.get(good, 0)), mini(many, int(sim.inventory.storage_capacity * WISH_MOST)))
+
 func step() -> void:
+	if sim.clock.ticks % EVERY == 24:
+		_wishes()
 	if on.is_empty() or sim.clock.ticks % EVERY != 25:
 		return
 	if on.has("repair"):
@@ -137,7 +162,9 @@ func snapshot() -> Dictionary:
 	var off: Array = FROM_START.filter(func(name): return not on.has(name))
 	if not off.is_empty():
 		out["off"] = off
-	return out if out["on"] != [] or leave != 20 or not off.is_empty() else {}
+	if not wish.is_empty():
+		out["wish"] = wish.duplicate()
+	return out if out["on"] != [] or leave != 20 or not off.is_empty() or not wish.is_empty() else {}
 
 static func valid_data(record: Variant) -> bool:
 	if not record is Dictionary or record.is_empty():
@@ -145,9 +172,13 @@ static func valid_data(record: Variant) -> bool:
 	var off: Variant = record.get("off", [])
 	if not off is Array or not off.all(func(name): return name is String and FROM_START.has(name)):
 		return false
+	var want: Variant = record.get("wish", {})
+	if not want is Dictionary or not want.keys().all(func(good): return good is String and want[good] is int and want[good] >= 0 and want[good] <= 1000000):
+		return false
 	return record.get("on") is Array and record["on"].all(func(name): return name is String and NAMES.has(name)) and record.get("leave") is int and LEAVES.has(record["leave"])
 
 func restore(record: Dictionary) -> void:
+	wish = record.get("wish", {}).duplicate()
 	on = {}
 	for name in FROM_START + record.get("on", []):
 		on[name] = true

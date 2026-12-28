@@ -163,6 +163,7 @@ func _switches() -> void:
 	check(not Chores.FROM_START.any(func(name): return sim.chores.does(name)), "and nothing of it happens in the practice land")
 	sim.settlement.land.number = 5
 	check(Chores.FROM_START.all(func(name): return sim.chores.does(name)), "in a real one it does")
+	sim.chores.wish = {}
 	check(sim.chores.snapshot().is_empty(), "untouched, nothing is saved")
 	sim.chores.set_on("raise", false)
 	var kept: Dictionary = sim.chores.snapshot()

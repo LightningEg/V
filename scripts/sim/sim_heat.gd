@@ -42,8 +42,11 @@ func per_day() -> float:
 	return float(sim.config["clock"]["day_seconds"]) / SECONDS * float(machines().filter(func(id): return sim.machine_state(id) == "working").size())
 
 func _spare(n: int) -> bool:
-	var homes: int = sim.housing.house_ids().size() * int(sim.housing.heating_need().get("fuel", 0)) * COLD_DAYS
-	return sim.chores.spare({"fuel": n + homes})
+	return sim.chores.spare({"fuel": n + keeps()})
+
+## What the homes may need: left alone.
+func keeps() -> int:
+	return sim.housing.house_ids().size() * int(sim.housing.heating_need().get("fuel", 0)) * COLD_DAYS
 
 func step() -> void:
 	if sim.clock.ticks % EVERY != 3:

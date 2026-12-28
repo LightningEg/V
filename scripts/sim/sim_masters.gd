@@ -78,6 +78,11 @@ func next_cost(kind: String) -> Dictionary:
 func next_seconds(kind: String) -> float:
 	return float(cfg["better"]["seconds"]) * pow(float(cfg["better"]["longer"]), improved(kind))
 
+## Kinds whose further Engineers have nothing to do for want of goods.
+func waits() -> Array:
+	var here := kinds() if not helpers.is_empty() else []
+	return helpers.keys().filter(func(kind): return here.has(kind) and masters.has(kind) and not better.get(kind, [0, 0.0, false])[2])
+
 func _improve() -> void:
 	if helpers.is_empty():
 		return
