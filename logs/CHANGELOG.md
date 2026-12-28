@@ -1463,3 +1463,7 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Asked (owner):** see 05. Rules in 01, structure in 03.
 - **New suite** `grow_tests` (in the quick gate).
 - **Not tested (owner: "Dont test till we finish all points"):** `grow_tests` was written and never run, nor any other suite or the gate. The scripts load without errors. The game was started on a desktop (software drawing) in a staged scene with a full store and goods added all the time: from one House placed by hand it went to three Houses of level 3 beside each other and from 8 to 10 people in 1500 steps (a bit over a day), without a script error; the switch and its line were looked at. Not seen: a normal store, a big town, the speed. NOT on a phone.
+
+## 2026-12-28 — Where a new House goes when there is no room
+- **Asked (owner):** the free place farthest from HQ, once there is no room beside the Houses. Also for the first House (before: the player had to place it).
+- **Seen on a desktop in a staged scene** (four lands, no House, a full store): the House was built on the farthest land, 31 m from HQ, reached and finished; one look round took 1.4 ms. `grow_tests` has cases for it, written and never run, nor any other suite or the gate (owner). NOT on a phone, not on land in many pieces or with nests between.

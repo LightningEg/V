@@ -6,6 +6,7 @@ func _run() -> void:
 	_off()
 	_hires()
 	_builds()
+	_far_away()
 	_raises()
 	_must_not()
 	_kept()
@@ -78,6 +79,35 @@ func _builds() -> void:
 	sim.grow.look()
 	check(homes(sim) == before + 1, "one at a time")
 
+## No room beside the Houses, or no House yet: the free place farthest from HQ.
+func _far_away() -> void:
+	var sim := place(6, 0, 0)
+	own_land(sim)
+	own_land(sim, ["open"])
+	var best := 0.0
+	for land in sim.settlement.owned:
+		for x in 8:
+			for y in 8:
+				var cell: Vector2i = land * 8 + Vector2i(x, y)
+				if sim.grow._fits(cell) and sim.settlement.preview("house", cell, false)["ok"]:
+					best = maxf(best, sim.grow._from_hq(cell))
+	var done := false
+	for i in 60:
+		if sim.grow._no_place():
+			break
+		done = sim.grow._build()
+		if done:
+			break
+	check(done, "a place was found with no House there")
+	if done:
+		var got: float = sim.grow._from_hq(sim.settlement.sites.back()["anchor"])
+		check(sqrt(got) >= sqrt(best) - 24.0, "on the farthest land (%.0f of %.0f m)" % [sqrt(got), sqrt(best)])
+	# What if there is no room anywhere?
+	sim.grow._look_round()
+	sim.grow._spots = []
+	sim.grow._far = []
+	check(sim.grow._no_place() and not sim.grow._build(), "no room at all: nothing is built")
+
 func _raises() -> void:
 	var sim = _full_town()
 	sim.chores.most = 20
@@ -119,12 +149,6 @@ func _must_not() -> void:
 	check(sim.grow._never({"planks": 5000}) == "" and sim.grow._never({"furniture": 5000}) == "furniture", "never for what nobody here makes")
 	sim.apply({"cmd": "chores", "name": "grow", "on": false})
 	check(sim.grow.wants.is_empty() and sim.grow.says == "", "switched off: nothing is kept for it")
-	# What if there is no House yet? Where homes go is the player's to say.
-	sim = place(6, 0, 0)
-	on(sim)
-	if homes(sim) == 0 and sim.housing.free_beds(sim.housing.house_ids()[0] if not sim.housing.house_ids().is_empty() else "") == 0:
-		sim.grow.look()
-		check(homes(sim) == 0 and sim.grow.says.begins_with("Build the first House"), "the first one is the player's (%s)" % sim.grow.says)
 	# What if many have nothing to do?
 	sim = place(6, 0, 0)
 	a_house(sim)

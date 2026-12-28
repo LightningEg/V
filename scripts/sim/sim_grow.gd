@@ -10,6 +10,7 @@ const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Placement = preload("res://scripts/sim/sim_placement.gd")
 const KIND := "house"
 const NEAR := 5 # cells round a home where a new one may stand
+const LANDS := 4 # lands looked through for a far place at one look
 const TRIES := 3 # places judged at one look: each asks for all ways through the town
 const LIFTS := 0.5 # a level counts for all Houses and makes better people: it may cost twice as much as one more House
 const NEW_GOOD_DAYS := 5.0 # days in store of a good homes never used before and no machine here makes
@@ -22,7 +23,8 @@ var says := ""
 ## What it saves up for (sim_chores.gd lets the machines make that much).
 var wants := {}
 var _spots: Array = []
-var _spots_of := -1
+var _spots_of := []
+var _far: Array = [] # lands not looked at yet, the farthest from HQ last
 var _next := 0
 
 func configure(world) -> void:
@@ -32,7 +34,7 @@ func configure(world) -> void:
 func rest() -> void:
 	says = ""
 	wants = {}
-	_spots_of = -1
+	_spots_of = []
 
 func look() -> void:
 	wants = {}
@@ -56,8 +58,6 @@ func _turn() -> String:
 	if not enough and blocker["act"] != "build":
 		return blocker["text"]
 	var home := _any_house()
-	if home.is_empty():
-		return "Build the first House where you want them"
 	var level: int = town.kind_level(KIND)
 	var ways: Array = [] # [worth, level (1 = a new one), cost]
 	var short := ""
@@ -69,7 +69,7 @@ func _turn() -> String:
 			short = _never(cost)
 			if short == "":
 				ways.append([sim.skills.worth(cost), 1, cost])
-	if level < town.max_level(KIND):
+	if not home.is_empty() and level < town.max_level(KIND):
 		var cost: Dictionary = town.price(KIND, home["anchor"], level + 1)
 		var lacks := _never(cost)
 		if lacks == "":
@@ -91,9 +91,9 @@ func _turn() -> String:
 			wants = way[2]
 			return "Saves up for a new House" if new else "Saves up for Houses of level %d" % way[1]
 		if new:
-			return "A new home is being built" if _build() else "Looks for a place beside your Houses"
+			return "A new home is being built" if _build() else "Looks for a place for a new House"
 		return "Houses go to level %d" % way[1] if _raise(home["anchor"]) else ""
-	return "No free place beside your Houses"
+	return "No free place on your land"
 
 func _hire() -> String:
 	var home := Growth.free_home(sim.housing)
@@ -167,12 +167,15 @@ func _any_house() -> Dictionary:
 	return {}
 
 # --- where it stands ------------------------------------------------------------------------------------------------
-## The player's first House says where homes go. Cells near the Houses, on land for homes first (cheaper there), then the closest. Nothing that grows is built over.
+## Beside the Houses first: on land for homes (cheaper there), then the closest. With no room left there, or no House yet,
+## the free place farthest from HQ (owner, 2026-12-28: "the farthest away from HQ is good enough"), so the middle stays
+## free for machines; the next ones then stand beside that one. Nothing that grows is built over.
 func _look_round() -> void:
 	var town = sim.settlement
-	if _spots_of == town.revision:
+	var now := [sim.clock.day_index(), town.owned.size(), town.buildings.size(), town.sites.size()]
+	if _spots_of == now:
 		return
-	_spots_of = town.revision
+	_spots_of = now
 	_next = 0
 	var away := {}
 	for b in town.buildings:
@@ -184,14 +187,35 @@ func _look_round() -> void:
 				away[cell] = mini(int(away.get(cell, 1000)), x * x + y * y)
 	var rows: Array = []
 	for cell in away:
-		if town._footprint_preview(KIND, cell, false)["ok"] and not Placement.grows_on(sim, KIND, cell, false):
+		if _fits(cell):
 			rows.append([0 if sim.land.more_beds(town.section_of(cell)) > 0 else 1, away[cell], cell.x, cell.y, cell])
 	rows.sort()
 	_spots = rows.map(func(row): return row[4])
+	_far = town.owned.keys()
+	_far.sort_custom(func(a, b): return _from_hq(a * 8 + Vector2i(4, 4)) < _from_hq(b * 8 + Vector2i(4, 4)))
 
+func _fits(cell: Vector2i) -> bool:
+	return sim.settlement._footprint_preview(KIND, cell, false)["ok"] and not Placement.grows_on(sim, KIND, cell, false)
+
+func _from_hq(cell: Vector2i) -> float:
+	return sim.settlement.cell_center(cell).distance_squared_to(sim.settlement.HQ)
+
+## Is there nothing left to try? Goes on to the next far lands when it has to, a few at one look.
 func _no_place() -> bool:
 	_look_round()
-	return _next >= _spots.size()
+	for i in LANDS:
+		if _next < _spots.size() or _far.is_empty():
+			break
+		var land: Vector2i = _far.pop_back()
+		var cells: Array = []
+		for x in 8:
+			for y in 8:
+				var cell := land * 8 + Vector2i(x, y)
+				if not _spots.has(cell) and _fits(cell):
+					cells.append(cell)
+		cells.sort_custom(func(a, b): return _from_hq(a) > _from_hq(b))
+		_spots.append_array(cells)
+	return _next >= _spots.size() and _far.is_empty()
 
 func _build() -> bool:
 	var town = sim.settlement
@@ -199,7 +223,7 @@ func _build() -> bool:
 	var people: Array = sim.actor_points()
 	var done := false
 	for i in TRIES:
-		if _no_place():
+		if _no_place() or _next >= _spots.size(): # the rest at the next look
 			break
 		done = town.place_site(KIND, _spots[_next], false, people)
 		if done:

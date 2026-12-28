@@ -362,7 +362,7 @@ Owner: "give more meaning to the items we have", then "i dont know how to use th
 
 ### The town grows by itself (2026-12-28; a switch on the People page, off at the start; not in the practice land)
 - **It hires** when a bed is free, **makes Houses better** and **builds new Houses** beside those that stand. Which of the two comes next goes by what it gives for its price. One at a time, at the usual price, never with coins.
-- The player places the first House: it says where homes go. Nothing that grows is built over, the edge stays free for walls.
+- **Where:** beside the Houses that stand. With no room there, or no House yet: the free place on your land farthest from HQ (owner), and the next ones beside that one. Nothing that grows is built over, the edge stays free for walls.
 - **It decides:** nobody comes whom the town could not feed for a day; no level that uses goods it has none of; nothing nobody here makes is waited for; nobody new while a good part of the people has nothing to do; not during an attack; not before what the player has in line. What it is short of, the town brings in or makes.
 - "Always leave of each good" and what is kept safe hold here too. "Up to so many people": 20 to 150, 60 at the start.
 - One line under the switch says what it is doing or what it waits for.
