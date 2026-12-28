@@ -464,6 +464,8 @@ func site_price(item: Dictionary) -> Dictionary:
 
 func _shared(full: Dictionary,kind: String,anchor: Vector2i,level: int) -> Dictionary:
 	var share:=0.5 if level==1 and fallen.get(anchor,"")==kind else land.building_share(section_of(anchor),str(spec(kind).get("role","")))
+	if level>1:
+		share*=raise_share
 	if share==1.0:
 		return full
 	var less:={}
@@ -1813,6 +1815,8 @@ func complete_site(id: String) -> bool:
 				last_result=String(item["kind"]).replace("_"," ").capitalize()+" upgraded to level %d." % int(item["level_to"])
 				return true
 			fallen.erase(item["anchor"])
+			if first_level>1 and spec(item["kind"]).has("station") and level_together(item["kind"]) and kind_level(item["kind"])<first_level:
+				_lift(item["kind"],first_level)
 			var building: Dictionary={"kind":item["kind"],"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"level":kind_level(item["kind"]) if level_together(item["kind"]) else 1}
 			buildings.append(building)
 			_vacate(item["cells"])
@@ -1906,6 +1910,9 @@ func holder_capacity_of(building: Dictionary) -> int:
 	return floori(float(capacity)*store_factor+0.0001)
 
 ## The Town skills: stores that stand hold more at once.
+## Skills: what an upgrade costs (Quick raises 3), and the level a new machine starts at (Big works 3).
+var raise_share:=1.0
+var first_level:=1
 func set_skills(store: float,claim: float) -> void:
 	land_share=maxf(0.3,claim)
 	if is_equal_approx(store,store_factor):

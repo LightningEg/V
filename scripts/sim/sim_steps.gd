@@ -4,6 +4,7 @@ extends RefCounted
 ## by lot: one for work, one that helps, one for the fight. A gift works for the rest of the run and adds to the skill
 ## of the same kind (sim_skills.gift). No coins, no prizes, no list of past runs. Nothing in land 0.
 ## Words and figures: data/steps.json.
+const SkillsCheck = preload("res://scripts/core/skills_check.gd")
 const GROUPS := ["work", "help", "fight"]
 var _world_ref: WeakRef
 var sim:
@@ -108,9 +109,7 @@ static func problem_in(content: Dictionary) -> String:
 	var data: Variant = content.get("steps")
 	if not data is Dictionary or not data.get("steps") is Array or data["steps"].size() < 2 or not data["steps"].all(func(s): return s is Dictionary and ["id", "name", "how"].all(func(k): return s.get(k) is String)):
 		return "steps: id, name and how of each step"
-	var skills := {}
-	for p in content["skills"]["perks"]:
-		skills[p["id"]] = maxi(1, p.get("gains", []).size())
+	var skills: Dictionary = SkillsCheck.EFFECTS
 	if not data.get("gifts") is Dictionary:
 		return "steps.gifts"
 	for id in data["gifts"]:

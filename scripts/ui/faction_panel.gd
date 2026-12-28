@@ -179,6 +179,7 @@ func _show_order(order: Array) -> void:
 const SkillsPanel = preload("res://scripts/ui/skills_panel.gd")
 const Chores = preload("res://scripts/sim/sim_chores.gd")
 signal learn(id: String,coins: bool)
+signal list_skill(id: String,on: bool)
 var _level_open:=""
 var _level_key:=""
 func _show_levels(levels: Dictionary) -> void:
@@ -209,6 +210,10 @@ func _show_levels(levels: Dictionary) -> void:
 			Kit.label(one,_written(g,g["now"]),17,Kit.QUIET)
 			if not p["done"]:
 				Kit.label(one,"→ "+_written(g,g["next"]),18,Kit.GOOD)
+		var there:=int(p["level"])>=int(p["new_at"])
+		Kit.label(row["next"],str(p["new"]) if there else "Level %d: %s" % [int(p["new_at"])+1,p["new"]],16,Kit.GOOD if there else Kit.TEXT,true)
+		for pair in p["pairs"]:
+			Kit.label(row["next"],"With %s: %s" % [pair["with"],str(pair["text"]).left(1).to_lower()+str(pair["text"]).substr(1)],16,Kit.GOOD if pair["on"] else Kit.TEXT,true)
 		if p["done"]:
 			continue
 		var pay:=Kit.row(row["next"],10)
@@ -223,6 +228,11 @@ func _show_levels(levels: Dictionary) -> void:
 		go.disabled=not ready or int(p["coins"])>0
 		if int(p["coins"])>0 and not p["short"]:
 			Kit.coin_button(pay,int(p["coins"]),ready,func(): learn.emit(str(p["id"]),true))
+		if int(p["listed"])>0 or (p["can_list"] and not ready):
+			var on:=int(p["listed"])>0
+			var later:=Kit.button(pay,"On the list" if on else "Buy for me",func(): list_skill.emit(str(p["id"]),not on),false,null,120)
+			if on:
+				Kit.painted(later,Kit.PICKED,Kit.PICKED_EDGE,Kit.GOOD)
 
 ## What one person carries, in units; everything else as in the Skills tree.
 func _written(g: Dictionary,value: float) -> String:

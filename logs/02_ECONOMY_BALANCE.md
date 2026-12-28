@@ -326,3 +326,7 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 ## Fine goods (2026-12-28)
 - `trade.json` `fine`: share of batches 2% at level 3, +0.5% a level (4.5% at 8), Master +1.5%, each improvement +0.3%, way "Fine" x1.5, 12% at most. 20 of a good at most. Weapon: up to 3 of the dearest good. Pays x2.
 - So selling a good brings 2 to 12% more at most, less for goods that come two in a batch. A weapon at II saves 5 steel and 5 tools (spear, hammer, grenades: their own price) and the Master. Not measured in a long run yet.
+
+## Skills: fewer, bigger (2026-12-28)
+- `skills.json`: 74 skills with 239 levels worth 156412 coins in goods became 44 with 132 levels worth 189894 (without what goes on after level 3). A level 1 of the first row is worth about 70, level 3 of the last row 2600 to 4500. Every level makes the others 2% dearer (was 1%), 40% at most. Two levels of a skill are worth about four of the old ones. Not measured in a long run yet.
+- List: up to 30% of the store of a good is brought in for the first one (`LIST_MOST`).

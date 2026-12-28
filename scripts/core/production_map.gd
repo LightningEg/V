@@ -47,7 +47,7 @@ static func pays(content: Dictionary) -> Array:
 		for p in content["skills"]["perks"]:
 			if not branches.has(p["branch"]):
 				branches[p["branch"]] = []
-			branches[p["branch"]] += p["levels"].map(func(l): return l["cost"]) if p.has("levels") else [p["cost"]]
+			branches[p["branch"]] += p["levels"].map(func(l): return l["cost"])
 		for branch in branches:
 			if _mostly(branches[branch], i, worth):
 				here["skills"].append(str(branch))

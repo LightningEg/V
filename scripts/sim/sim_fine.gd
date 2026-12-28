@@ -40,9 +40,9 @@ func on() -> bool:
 
 ## The share of its batches that has a fine piece in it, 0.0 = none.
 func share(station) -> float:
-	if not on() or station.level_now < int(cfg["from"]) or not station.recipe_out.keys().any(func(good): return cfg["goods"].has(good)):
+	if not on() or station.level_now < (1 if sim.skills.has("x_fine") else int(cfg["from"])) or not station.recipe_out.keys().any(func(good): return cfg["goods"].has(good)):
 		return 0.0
-	var out: float = float(cfg["share"]) + float(cfg["each_level"]) * (station.level_now - int(cfg["from"]))
+	var out: float = float(cfg["share"]) + float(cfg["each_level"]) * maxi(0, station.level_now - int(cfg["from"]))
 	out += (float(cfg["master"]) if sim.masters.gives(station.kind) else 0.0) + float(cfg["improved"]) * sim.masters.improved(station.kind)
 	return minf(float(cfg["most"]), out * (float(cfg["way"]) if sim.styles.of(station) == "fine" else 1.0))
 
@@ -116,7 +116,7 @@ func sold(good: String, n: int, paid: int) -> Dictionary:
 	if fine <= 0:
 		return {"n": 0, "coins": 0}
 	_take(good, fine)
-	return {"n": fine, "coins": roundi(float(paid) * (float(cfg["pays"]) - 1.0) * fine / n)}
+	return {"n": fine, "coins": roundi(float(paid) * (float(cfg["pays"]) - (0.0 if sim.skills.has("d_dear") else 1.0)) * fine / n)}
 
 # --- save (optional field) ----------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:

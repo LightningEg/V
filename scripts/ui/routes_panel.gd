@@ -407,7 +407,7 @@ func _order_status(line: Control,sim,view: Dictionary) -> void:
 			words="%s limit %d" % [Kit.words(str(state["good"])),int(state["n"])]
 			art=Kit.good_texture(str(state["good"]))
 		"skill":
-			fix.call("Learn %s" % sim.skills._name(str(state["skill"])),func(): open_skill.emit(str(state["skill"])),Kit.good_texture(str(state["good"])))
+			fix.call("Learn %s" % sim.skills.asks(str(state["skill"])),func(): open_skill.emit(str(state["skill"])),Kit.good_texture(str(state["good"])))
 			return
 		"upgrade":
 			fix.call("%s: level %d" % [Kit.words(str(state["building"])),int(state["level"])] if int(state["level"])>1 else "Switch it on",func(): show_machine.emit(str(state["building"])),Kit.good_texture(str(state["good"])))

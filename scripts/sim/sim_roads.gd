@@ -281,6 +281,14 @@ func _kept(camp: Dictionary) -> bool:
 
 func _rob(w, id: String) -> void:
 	var camp: Dictionary = camps[id]
+	if sim.skills.has("x_grip"): # he runs home with everything; the road is closed all the same
+		camp["robbed"] = true
+		w.trade_leg["order"] = ""
+		sim.emit_event({"type": "robbed", "id": id, "worker": w.recruit_id, "goods": {}, "position": w.position, "from": camp["center"]})
+		if str(w.trade_leg["phase"]) == "village":
+			Trader.turn_home(w, sim)
+		_find(id)
+		return
 	var goods := {w.cargo_kind: int(w.cargo)}
 	camp["loot"][w.cargo_kind] = int(camp["loot"].get(w.cargo_kind, 0)) + int(w.cargo)
 	camp["robbed"] = true

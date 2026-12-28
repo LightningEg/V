@@ -128,6 +128,9 @@ func set_skills(self_starters: float, big_works: float, careful_work: int, fine_
 
 ## Each Maker counts as this many (the Maker levels of the People page).
 var hands := 1.0
+## Skills: every so many batches give double (Skilled hands 3; not for yards that need nobody), and so many more of each batch.
+var double_every := 0
+var one_more := 0
 
 func _refresh_auto() -> void:
 	auto_rate = base_auto
@@ -280,7 +283,7 @@ func has_inputs() -> bool:
 ## with a Fine gauge; `batch` counts from 0.
 func _bonus(good: String, batch: int) -> int:
 	var fine := 1 if extra > 0 and batch % extra == extra - 1 and FINE_GOODS.has(good) else 0
-	return fine + (part_many if part_every > 0 and batch % part_every == part_every - 1 else 0) + (int(recipe_out[good]) if fine_every > 0 and recipe_out.has(good) and batch % fine_every == fine_every - 1 else 0)
+	return fine + (part_many if part_every > 0 and batch % part_every == part_every - 1 else 0) + (int(recipe_out[good]) if fine_every > 0 and recipe_out.has(good) and batch % fine_every == fine_every - 1 else 0) + (int(recipe_out[good]) if double_every > 0 and alone.is_empty() and recipe_out.has(good) and batch % double_every == double_every - 1 else 0) + (one_more if recipe_out.has(good) else 0)
 
 ## Units of a good made by the batches from number `from` on.
 func made_since(from: int, good: String) -> int:

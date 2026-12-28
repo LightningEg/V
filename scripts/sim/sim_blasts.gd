@@ -28,7 +28,11 @@ func configure(world) -> void:
 	mines = 0
 	forget()
 
+## Blasts since the last one that went off twice.
+var _echo := 0
+
 func forget() -> void:
+	_echo = 0
 	shells = []
 	fires = []
 	_gaps = []
@@ -79,6 +83,14 @@ func step(delta: float) -> void:
 
 func _go_off(at: Vector3, reach: float, amount: int, push: float, by: Dictionary, from: Vector3, look: String) -> void:
 	sim.emit_event({"type": "blast", "look": look, "at": at, "radius": reach})
+	if look != "echo" and sim.skills.has("x_echo"): # every third one goes off twice
+		_echo = (_echo + 1) % 3
+		if _echo == 0:
+			shells.append({"at": at, "left": 0.4, "wide": reach, "amount": amount, "push": push, "by": by, "from": from, "look": "echo"})
+	if sim.skills.has("x_stun"):
+		for e in sim.combat.enemies():
+			if e.is_alive() and Rules.planar_delta(e.position, at).length() - e.radius <= reach:
+				sim.combat.stun(e, sim.skills.power("x_stun"))
 	sim.combat.blast(at, reach, amount, push, by, from, 1.0 + sim.skills.power("p_nest"))
 	var burns: float = sim.skills.power("p_burn")
 	if burns > 0.0:
@@ -97,14 +109,16 @@ func _step_mines(delta: float) -> void:
 		return
 	_look = 0.5
 	var foes: Array = sim.combat.enemies()
-	if foes.is_empty():
-		_gaps = []
+	if foes.is_empty() or sim.skills.has("x_relay"):
+		if foes.is_empty():
+			_gaps = []
 		_lay += 0.5
 		if mines < most and _lay >= float(cfg["mine"]["lay"]):
 			_lay = 0.0
 			if sim.inventory.available("powder") > int(cfg["mine"]["leaves"]) and sim.inventory.transact({"powder": 1}, {}):
 				mines += 1
-		return
+		if foes.is_empty():
+			return
 	if mines == 0:
 		return
 	for e in foes:

@@ -350,7 +350,7 @@ func tick_workers(delta: float, crew := -1) -> void:
 	if not job_board._later and crew <= 0: # where everybody waits can wait a step itself
 		rest.refresh(self)
 	_mark("rest.refresh")
-	var strong := skills.has("g_crew") or skills.has("w_haul")
+	var strong := skills.has("g_crew") or skills.has("w_haul") or skills.has("x_twice")
 	var pace := skills.gather_pace()
 	var crew_pace := 1.0 + skills.power("g_crew")
 	var finds := skills.has("g_finds")
@@ -778,7 +778,7 @@ func tick_sites(delta: float) -> void:
 	for id in site_ids():
 		var site = sites[id]
 		var units_before: int = site.work_done
-		site.step(delta, builders_at(site, target), skills.build_pace(id.begins_with("upgrade_")))
+		site.step(delta, builders_at(site, target) + (1.0 if skills.has("x_alone") else 0.0), skills.build_pace(id.begins_with("upgrade_")))
 		if site.work_done > units_before:
 			for worker in workers:
 				if worker.health_status == "healthy" and worker.state == "building" and worker.job.get("site") == site.id and site.within_reach(worker.position):
@@ -792,6 +792,9 @@ func finish_site(id: String) -> void:
 	for good in site.delivered:
 		construction_consumed[good] = int(construction_consumed.get(good, 0)) + int(site.delivered[good])
 	inventory.release_site(id)
+	if skills.has("d_back"):
+		for good in site.delivered:
+			facts.count_found(good, inventory.receive_worker(good, int(site.delivered[good]) / 10))
 	var kind: String = site.kind
 	var point: Vector3 = site.point
 	_mark("tick_sites")
@@ -1329,7 +1332,7 @@ func _open_step() -> void:
 		_mark("day: autostaff")
 		ambitions.on_day()
 		_mark("day: ambitions")
-	hero.move_speed = strategy.movement_speed() * gear.speed_factor() * spoils.walk()
+	hero.move_speed = strategy.movement_speed() * gear.speed_factor() * spoils.walk() * (1.25 if combat_active and skills.has("d_chase") else 1.0)
 	hero.step(fixed_step, settlement.hero_obstacles)
 	gear.walked(Vector2(hero.velocity.x, hero.velocity.z).length() * fixed_step)
 	paths.count_step(-1, hero.position)

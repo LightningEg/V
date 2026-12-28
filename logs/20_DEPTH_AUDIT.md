@@ -13,8 +13,8 @@ For each section: what it does today, what popular games do, ideas, where it lan
 | 6 | Production chains | fine goods: built; craft, second recipes and neighbours not wanted (owner) |
 | 7 | People and houses | the town hires, upgrades and builds homes by itself (switch): built; no talents, no kinds of houses (owner) |
 | 8 | Land and the Map | asked: stays as it is (owner) |
-| 9 | Skills | next |
-| 10 | The second city | open |
+| 9 | Skills | fewer and bigger, a new thing at level 3, pairs, a list the town buys from: built; nothing is taken back (owner) |
+| 10 | The second city | next |
 
 ## Rules for every idea
 Nothing makes attacks harder. No attack button. No advice, no badges. What costs nothing runs by itself, with a switch. No new button at the bottom of the screen. One plain line where a thing is met. Routes and prices stay automatic.
@@ -104,6 +104,11 @@ Gifts: Timberhold builds 20% faster; Ashforge weapons 15% harder; Greenrow farms
 **Today:** 64 lands, each with one small gain, four jobs, special places, nests with a prize of their own; claimed by hand.
 **Others:** Northgard: land is looked at first, dearer each time, the special ones are guarded. Civilization VI: natural wonders make a place worth planning for. Against the Storm: a glade is opened for a risk and a pick. Dorfromantik: what matches its neighbours pays.
 **Asked and answered by the owner:** nothing of it, see 05.
+
+## 9. Skills
+**Before:** 74 skills with one to five levels, most of them a few percent more of something.
+**Others:** Hades: few upgrades that each change how you play, and boons of two gods that only come together. Game Maker's Toolkit on skill trees: percentages are dull, new abilities are not. Frostpunk's Book of Laws: a choice closes another for good. Civilization VI: policies that work better beside each other.
+**Asked and answered by the owner:** see 05.
 
 ## How it all turns
 Clear a nest: material, prize, land. The land makes goods. Goods go to a village: it grows, the good gets famous, a special good comes back. Special goods make weapons, machines and lands better. Better weapons clear stronger nests.

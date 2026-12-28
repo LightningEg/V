@@ -274,7 +274,7 @@ func pace() -> float:
 ## The Master of the Herb garden: once a trip somebody who falls is carried home instead of dying.
 func carried(g) -> bool:
 	var q := by_id(g.squad)
-	if q.is_empty() or q.get("kit", false) or not sim.masters.gives("herb_garden"):
+	if q.is_empty() or not sim.skills.has("x_carry") and (q.get("kit", false) or not sim.masters.gives("herb_garden")):
 		return false
 	q["kit"] = true
 	q["members"].erase(g.id)
@@ -285,7 +285,7 @@ func carried(g) -> bool:
 
 ## The Master of the Farm: they eat well on the way and heal.
 func _rations() -> void:
-	if sim.clock.ticks % 10 != 0 or not sim.masters.gives("farm"):
+	if sim.clock.ticks % 10 != 0 or not sim.masters.gives("farm") and not sim.skills.has("x_rest"):
 		return
 	for q in squads:
 		if q["state"] != "there":
@@ -347,6 +347,8 @@ func _arrive(q: Dictionary) -> void:
 		"scout":
 			_look(Valley.section_center(s), float(cfg["scout_sees"]) * (1.0 + sim.skills.power("c_scout")))
 			q["won"] = true
+			if sim.skills.has("x_fetch"):
+				sim.land.open_at(sim, s)
 			_go_home(q, false)
 		"fetch":
 			q["won"] = sim.land.open_at(sim, s)

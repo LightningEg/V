@@ -1,352 +1,143 @@
 {
   "schema": 1,
   "coin_rate": 3,
-  "coin_share": 0.5, "coin_share_of": {"trade": 1.0}, "dearer": 1.01, "dearer_most": 1.4,
+  "coin_share": 0.5,
+  "coin_share_of": {"trade": 1.0},
+  "dearer": 1.02,
+  "dearer_most": 1.4,
   "gone": {"f_fit": [138, 264, 530, 974, 1792]},
   "branches": {"command": "settlers", "engineer": "engineers", "powder": "saltmarsh"},
+  "loot": {"metal": 4, "tools": 1},
+  "pairs": {
+    "d_boom": {"of": ["f_blood", "p_blast"], "text": "Every tenth kill explodes"},
+    "d_full": {"of": ["g_crew", "w_more"], "text": "Gatherers never walk back empty"},
+    "d_dear": {"of": ["m_fine", "t_price"], "text": "Fine goods sell for three times as much"},
+    "d_heal": {"of": ["f_drill", "c_more"], "text": "Guards heal everywhere, not only at home"},
+    "d_chase": {"of": ["f_arm", "g_feet"], "text": "You run while monsters are near"},
+    "d_alarm": {"of": ["f_tower", "e_walls"], "text": "Towers shoot faster while walls are struck"},
+    "d_back": {"of": ["m_pace", "w_build"], "text": "Every finished site gives a tenth back"},
+    "d_part": {"of": ["t_bonus", "m_early"], "text": "Finished orders also bring a machine part"}
+  },
+  "before": {
+    "m_hands": {"now": "m_early", "gives": [[1.5], [2], [2.5], [3], [4]], "was": 2},
+    "m_pace": {"now": "m_pace", "gives": [[0.08], [0.16], [0.25], [0.35], [0.5]]},
+    "m_slow": {"now": "m_pace", "opens": ["fuel_slow"]},
+    "m_early": {"now": "m_early", "gives": [[0.25], [0.4], [0.55], [0.75], [1]]},
+    "m_furn": {"now": "m_early", "opens": ["furniture"]},
+    "m_care": {"now": "m_more", "gives": [[6], [5], [4], [3], [2]], "was": 3},
+    "m_steel": {"now": "m_more", "opens": ["steel", "components_steel"]},
+    "m_mass": {"now": "m_mass", "gives": [[0.25], [0.4], [0.5], [0.75], [1]], "was": 3},
+    "m_more": {"now": "m_more", "step": 0.05},
+    "m_fine": {"now": "m_fine", "gives": [[5], [4], [3], [2], [1]], "was": 4},
+    "m_crew": {"now": "m_crew", "gives": [[1.5], [2], [3], [4], [5]]},
+    "g_crew": {"now": "g_crew", "gives": [[0.25, 4], [0.5, 8], [0.9, 16], [1.4, 26], [2, 42]]},
+    "g_bag": {"now": "g_bag", "gives": [[10], [16], [22], [30], [40]]},
+    "g_feet": {"now": "g_feet", "gives": [[0.14, 0.2], [0.18, 0.3], [0.22, 0.4], [0.26, 0.5], [0.3, 0.6]]},
+    "g_axe": {"now": "g_feet", "gives": [[1]]},
+    "g_camp": {"now": "g_camp", "gives": [[1], [2], [3]]},
+    "g_quick": {"now": "g_quick", "gives": [[0.1], [0.2], [0.33], [0.45], [0.6]]},
+    "g_melt": {"now": "m_pace", "opens": ["metal_scrap"]},
+    "g_finds": {"now": "g_more", "gives": [[10], [8], [7], [6], [5]]},
+    "g_broth": {"now": "w_more", "opens": ["medicine_broth"]},
+    "g_hero": {"now": "g_bag", "gives": [[2, 0.5], [2, 0.75], [3, 0.75], [3, 1], [4, 1]]},
+    "g_more": {"now": "g_more", "step": 0.05},
+    "f_arm": {"now": "f_arm", "gives": [[0.15, 0.12], [0.25, 0.25], [0.35, 0.35], [0.45, 0.45], [0.6, 0.6]], "was": 2},
+    "f_loot": {"now": "c_march", "gives": [[1]]},
+    "f_quick": {"now": "f_arm", "gives": [[3], [2]]},
+    "f_drill": {"now": "f_drill", "gives": [[0.15, 1, 0.15], [0.25, 1, 0.25], [0.35, 2, 0.4], [0.45, 2, 0.55], [0.6, 3, 0.75]], "was": 2},
+    "f_broth": {"now": "w_more", "opens": ["medicine_broth"]},
+    "f_blood": {"now": "f_blood", "gives": [[0.1], [0.16], [0.24]]},
+    "f_volley": {"now": "f_volley", "gives": [[0.6], [1.0], [1.5]]},
+    "f_steel": {"now": "m_more", "opens": ["steel", "components_steel"]},
+    "f_roads": {"now": "t_more", "gives": [[0.12, 0.3], [0.22, 0.6], [0.32, 1.0], [0.42, 1.5], [0.5, 2.0]]},
+    "f_tower": {"now": "f_tower", "gives": [[0.15, 0.25], [0.25, 0.4], [0.35, 0.5], [0.5, 0.6], [0.7, 0.7]], "was": 3},
+    "f_more": {"now": "f_more", "step": 0.05},
+    "f_spoils": {"now": "c_squads", "gives": [[2], [3], [4], [6], [8]]},
+    "t_pack": {"now": "t_pack", "gives": [[6], [12], [20], [30], [42]], "was": 2},
+    "t_price": {"now": "t_price", "gives": [[0.2], [0.3], [0.4], [0.5], [0.6]], "was": 5},
+    "t_route": {"now": "t_more", "gives": [[2], [3], [4]]},
+    "t_furn": {"now": "m_early", "opens": ["furniture"]},
+    "t_pick": {"now": "t_bonus", "gives": [[1]]},
+    "t_coin": {"now": "t_price", "gives": [[0.55, 0.1], [0.6, 0.2], [0.6667, 0.3333]], "was": 3},
+    "t_bonus": {"now": "t_bonus", "gives": [[0.4], [0.7], [1], [1.3], [1.6]], "was": 3},
+    "t_more": {"now": "t_more", "step": 0.05},
+    "t_fleet": {"now": "t_fleet", "gives": [[0.3], [0.5], [0.75], [1], [1.3]], "was": 4},
+    "w_store": {"now": "w_store", "gives": [[0.1], [0.2], [0.3], [0.4], [0.5]]},
+    "w_build": {"now": "w_build", "gives": [[0.15], [0.3], [0.45], [0.6], [0.8]]},
+    "w_haul": {"now": "w_haul", "gives": [[6], [12], [20], [30], [42]]},
+    "w_land": {"now": "w_land", "gives": [[0.06], [0.12], [0.18], [0.24], [0.3]]},
+    "w_raise": {"now": "w_raise", "gives": [[0.25], [0.5], [0.75], [1], [1.4]]},
+    "w_beds": {"now": "w_store", "gives": [[1], [2]]},
+    "w_heal": {"now": "w_more", "gives": [[0.25], [0.5], [0.75], [1], [1.5]]},
+    "w_roads": {"now": "w_more", "gives": [[0.05], [0.1], [0.15], [0.2], [0.25]]},
+    "w_more": {"now": "w_more", "step": 0.05},
+    "c_march": {"now": "c_march", "gives": [[0.1], [0.2], [0.3]]},
+    "c_squads": {"now": "c_squads", "gives": [[1], [2]]},
+    "c_food": {"now": "c_march", "gives": [[0.25], [0.5]]},
+    "c_size": {"now": "c_size", "gives": [[1], [2], [4]]},
+    "c_scout": {"now": "c_scout", "gives": [[0.5], [1]]},
+    "c_stripes": {"now": "c_squads", "gives": [[0.03], [0.06], [0.1]]},
+    "c_more": {"now": "c_more", "step": 0.04},
+    "e_wear": {"now": "e_wear", "gives": [[0.25], [0.5], [0.8], [1.2]]},
+    "e_walls": {"now": "e_walls", "gives": [[0.15], [0.3], [0.5], [0.75]]},
+    "e_range": {"now": "f_tower", "gives": [[0.08], [0.15], [0.22], [0.3]]},
+    "e_crack": {"now": "e_crack", "gives": [[0.2], [0.4], [0.6]]},
+    "e_mend": {"now": "e_mend", "gives": [[0.5], [1], [2]]},
+    "e_marks": {"now": "e_more", "gives": [[0.08], [0.16], [0.25]]},
+    "e_more": {"now": "e_more", "step": 0.04},
+    "p_blast": {"now": "p_blast", "gives": [[0.12], [0.25], [0.4]]},
+    "p_mill": {"now": "p_mill", "gives": [[0.25], [0.5], [0.8]]},
+    "p_cart": {"now": "p_mill", "gives": [[15], [30], [60]]},
+    "p_burn": {"now": "p_blast", "gives": [[2], [3], [4.5]]},
+    "p_range": {"now": "p_blast", "gives": [[0.1], [0.2], [0.3]]},
+    "p_nest": {"now": "p_nest", "gives": [[1], [2]]},
+    "p_mines": {"now": "p_mines", "gives": [[4], [8], [14]]},
+    "p_more": {"now": "p_more", "step": 0.05}
+  },
   "perks": [
-    {"id": "m_hands", "branch": "make", "tier": 1, "col": 0, "name": "Good hands", "icon": "hand", "text": "You work a machine like more people", "needs": [], "gains": [{"icon": "hand", "form": "times", "from": 1}], "was": 2, "levels": [
-      {"gives": [1.5], "cost": {"planks": 8}},
-      {"gives": [2], "cost": {"planks": 18}},
-      {"gives": [2.5], "cost": {"planks": 16, "furniture": 4}},
-      {"gives": [3], "cost": {"planks": 14, "furniture": 14}},
-      {"gives": [4], "cost": {"planks": 30, "furniture": 30}}
-    ]},
-    {"id": "m_pace", "branch": "make", "tier": 1, "col": 1, "name": "Well oiled", "icon": "wrench", "text": "All machines work faster", "needs": [], "gains": [{"icon": "cog", "form": "percent"}], "levels": [
-      {"gives": [0.08], "cost": {"planks": 10}},
-      {"gives": [0.16], "cost": {"planks": 23}},
-      {"gives": [0.25], "cost": {"planks": 21, "furniture": 5}},
-      {"gives": [0.35], "cost": {"planks": 18, "furniture": 18}},
-      {"gives": [0.5], "cost": {"planks": 39, "furniture": 39}}
-    ]},
-    {"id": "m_slow", "branch": "make", "tier": 1, "col": 2, "name": "Slow burn", "icon": "flame", "text": "Kiln: more fuel from less wood", "needs": [], "cost": {"planks": 7}, "recipes": ["fuel_slow"]},
-    {"id": "m_early", "branch": "make", "tier": 2, "col": 0.5, "name": "Self-starters", "icon": "play", "text": "New machines run alone, slowly", "needs": ["m_hands", "m_pace"], "gains": [{"icon": "users", "form": "plus"}], "levels": [
-      {"gives": [0.25], "cost": {"planks": 20}},
-      {"gives": [0.4], "cost": {"planks": 22, "furniture": 5}},
-      {"gives": [0.55], "cost": {"planks": 14, "furniture": 14}},
-      {"gives": [0.75], "cost": {"planks": 29, "furniture": 29}},
-      {"gives": [1], "cost": {"planks": 50, "furniture": 50}}
-    ]},
-    {"id": "m_furn", "branch": "make", "tier": 2, "col": 1.5, "name": "Furniture", "icon": "armchair", "text": "Every Sawmill also makes furniture", "needs": ["m_pace", "m_slow"], "cost": {"planks": 16}, "twin": "t_furn", "recipes": ["furniture"]},
-    {"id": "m_care", "branch": "make", "tier": 3, "col": 0.5, "name": "Careful work", "icon": "leaf", "text": "Some batches use no goods", "needs": ["m_early", "m_furn"], "gains": [{"icon": "leaf", "form": "every"}], "was": 3, "levels": [
-      {"gives": [6], "cost": {"planks": 29}},
-      {"gives": [5], "cost": {"planks": 12, "furniture": 12}},
-      {"gives": [4], "cost": {"planks": 21, "furniture": 21}},
-      {"gives": [3], "cost": {"planks": 35, "furniture": 35}},
-      {"gives": [2], "cost": {"planks": 61, "furniture": 61}}
-    ]},
-    {"id": "m_steel", "branch": "make", "tier": 3, "col": 1.5, "name": "Steel", "icon": "anvil", "text": "Every Smelter also makes steel", "needs": ["m_early", "m_furn"], "cost": {"metal": 16}, "twin": "f_steel", "recipes": ["steel", "components_steel"]},
-    {"id": "m_mass", "branch": "make", "tier": 4, "col": 0, "name": "Big works", "icon": "factory", "text": "All machines run alone much faster", "needs": ["m_care"], "fork": "m_fine", "gains": [{"icon": "users", "form": "plus"}], "was": 3, "levels": [
-      {"gives": [0.25], "cost": {"planks": 13, "furniture": 13}},
-      {"gives": [0.4], "cost": {"planks": 19, "furniture": 19}},
-      {"gives": [0.5], "cost": {"planks": 31, "furniture": 31}},
-      {"gives": [0.75], "cost": {"planks": 50, "furniture": 50}},
-      {"gives": [1], "cost": {"planks": 84, "furniture": 84}}
-    ]},
-    {"id": "m_more", "branch": "make", "tier": 4, "col": 1.5, "name": "Ever faster", "icon": "gauge", "text": "All machines work faster", "needs": ["m_care", "m_steel"], "gains": [{"icon": "cog", "form": "percent"}], "cost": {"furniture": 14}, "endless": {"step": 0.05, "rate": 1.2}},
-    {"id": "m_fine", "branch": "make", "tier": 4, "col": 0.75, "name": "Fine works", "icon": "gem", "text": "Some fine batches give one more", "needs": ["m_steel"], "fork": "m_mass", "gains": [{"icon": "gem", "form": "every"}], "was": 4, "levels": [
-      {"gives": [5], "cost": {"planks": 13, "furniture": 13}},
-      {"gives": [4], "cost": {"planks": 20, "furniture": 20}},
-      {"gives": [3], "cost": {"planks": 32, "furniture": 32}},
-      {"gives": [2], "cost": {"planks": 53, "furniture": 53}},
-      {"gives": [1], "cost": {"planks": 87, "furniture": 87}}
-    ]},
-    {"id": "m_crew", "job": "maker", "branch": "make", "tier": 1, "col": 3, "name": "Skilled hands", "icon": "hammer", "text": "Each Maker works like more people", "needs": [], "gains": [{"icon": "hammer", "form": "times", "from": 1}], "levels": [
-      {"gives": [1.5], "cost": {"planks": 11}},
-      {"gives": [2], "cost": {"planks": 26}},
-      {"gives": [3], "cost": {"planks": 25, "furniture": 6}},
-      {"gives": [4], "cost": {"planks": 19, "furniture": 19}},
-      {"gives": [5], "cost": {"planks": 35, "furniture": 35}}
-    ]},
-    {"id": "g_crew", "job": "gatherer", "branch": "gather", "tier": 1, "col": 3, "name": "Strong crew", "icon": "users", "text": "Gatherers work faster and carry more", "needs": [], "gains": [{"icon": "users", "form": "percent"}, {"icon": "backpack", "form": "plus"}], "levels": [
-      {"gives": [0.25, 4], "cost": {"planks": 5, "food": 8}},
-      {"gives": [0.5, 8], "cost": {"cloth": 7, "food": 14}},
-      {"gives": [0.9, 16], "cost": {"clothes": 9, "bread": 16}},
-      {"gives": [1.4, 26], "cost": {"clothes": 15, "bread": 27}},
-      {"gives": [2, 42], "cost": {"clothes": 28, "bread": 49}}
-    ]},
-    {"id": "g_bag", "branch": "gather", "tier": 1, "col": 0, "name": "Big bag", "icon": "backpack", "text": "You carry more", "needs": [], "gains": [{"icon": "backpack", "form": "plus"}], "levels": [
-      {"gives": [10], "cost": {"planks": 4, "food": 6}},
-      {"gives": [16], "cost": {"cloth": 6, "food": 12}},
-      {"gives": [22], "cost": {"clothes": 7, "bread": 12}},
-      {"gives": [30], "cost": {"clothes": 15, "bread": 26}},
-      {"gives": [40], "cost": {"clothes": 30, "bread": 53}}
-    ]},
-    {"id": "g_feet", "branch": "gather", "tier": 1, "col": 1, "name": "Light feet", "icon": "footprints", "text": "You walk and gather faster", "needs": [], "gains": [{"icon": "footprints", "form": "percent"}, {"icon": "axe", "form": "percent"}], "levels": [
-      {"gives": [0.14, 0.2], "cost": {"planks": 3, "food": 4}},
-      {"gives": [0.18, 0.3], "cost": {"cloth": 6, "food": 12}},
-      {"gives": [0.22, 0.4], "cost": {"clothes": 7, "bread": 12}},
-      {"gives": [0.26, 0.5], "cost": {"clothes": 15, "bread": 26}},
-      {"gives": [0.3, 0.6], "cost": {"clothes": 30, "bread": 53}}
-    ]},
-    {"id": "g_axe", "branch": "gather", "tier": 1, "col": 2, "name": "Sharp axe", "icon": "axe", "text": "One swing takes it, not two", "needs": [], "cost": {"planks": 14}},
-    {"id": "g_camp", "branch": "gather", "tier": 2, "col": 0, "name": "Bigger Camps", "icon": "tent", "text": "More people at every Camp", "needs": ["g_bag", "g_feet"], "fork": "g_quick", "gains": [{"icon": "users", "form": "plus"}], "levels": [
-      {"gives": [1], "cost": {"cloth": 6, "food": 12}},
-      {"gives": [2], "cost": {"cloth": 13, "bread": 17}},
-      {"gives": [3], "cost": {"clothes": 14, "bread": 24}}
-    ]},
-    {"id": "g_quick", "branch": "gather", "tier": 2, "col": 1, "name": "Quick fingers", "icon": "sprout", "text": "People gather faster", "needs": ["g_bag", "g_feet", "g_axe"], "fork": "g_camp", "gains": [{"icon": "users", "form": "percent"}], "levels": [
-      {"gives": [0.1], "cost": {"cloth": 6, "food": 12}},
-      {"gives": [0.2], "cost": {"cloth": 13, "bread": 17}},
-      {"gives": [0.33], "cost": {"clothes": 15, "bread": 26}},
-      {"gives": [0.45], "cost": {"clothes": 24, "bread": 43}},
-      {"gives": [0.6], "cost": {"clothes": 46, "bread": 82}}
-    ]},
-    {"id": "g_melt", "branch": "gather", "tier": 2, "col": 2, "name": "Scrap melt", "icon": "recycle", "text": "Smelter: more metal from less scrap", "needs": ["g_feet", "g_axe"], "cost": {"metal": 8}, "recipes": ["metal_scrap"]},
-    {"id": "g_finds", "branch": "gather", "tier": 3, "col": 0.5, "name": "Side finds", "icon": "search", "text": "People also find fuel, metal and medicine", "needs": ["g_camp", "g_quick"], "gains": [{"icon": "search", "form": "every"}], "levels": [
-      {"gives": [10], "cost": {"cloth": 11, "bread": 15}},
-      {"gives": [8], "cost": {"cloth": 20, "bread": 27}},
-      {"gives": [7], "cost": {"clothes": 22, "bread": 40}},
-      {"gives": [6], "cost": {"clothes": 36, "bread": 64}},
-      {"gives": [5], "cost": {"clothes": 64, "bread": 114}}
-    ]},
-    {"id": "g_broth", "branch": "gather", "tier": 3, "col": 1.5, "name": "Herb broth", "icon": "soup", "text": "Herb Garden: more medicine from less water", "needs": ["g_quick", "g_melt"], "cost": {"medicine": 18}, "twin": "f_broth", "recipes": ["medicine_broth"]},
-    {"id": "g_hero", "branch": "gather", "tier": 4, "col": 0, "name": "Long arms", "icon": "move-horizontal", "text": "You take more at once, from further", "needs": ["g_finds"], "gains": [{"icon": "axe", "form": "count", "from": 1}, {"icon": "move-horizontal", "form": "percent"}], "levels": [
-      {"gives": [2, 0.5], "cost": {"cloth": 19, "bread": 26}},
-      {"gives": [2, 0.75], "cost": {"clothes": 18, "bread": 33}},
-      {"gives": [3, 0.75], "cost": {"clothes": 31, "bread": 54}},
-      {"gives": [3, 1], "cost": {"clothes": 48, "bread": 85}},
-      {"gives": [4, 1], "cost": {"clothes": 78, "bread": 138}}
-    ]},
-    {"id": "g_more", "branch": "gather", "tier": 4, "col": 1, "name": "Rich harvest", "icon": "leaf", "text": "People and yards bring in more", "needs": ["g_finds", "g_broth"], "gains": [{"icon": "sprout", "form": "percent"}], "cost": {"clothes": 15, "bread": 20}, "endless": {"step": 0.05, "rate": 1.2}},
-    {"id": "f_arm", "branch": "fight", "tier": 1, "col": 0.5, "name": "Strong arm", "icon": "swords", "text": "You strike harder and faster", "needs": [], "gains": [{"icon": "sword", "form": "percent"}, {"icon": "zap", "form": "percent"}], "was": 2, "levels": [
-      {"gives": [0.15, 0.12], "cost": {"planks": 2, "metal": 2}},
-      {"gives": [0.25, 0.25], "cost": {"metal": 3, "scrap": 13}},
-      {"gives": [0.35, 0.35], "cost": {"tools": 3, "scrap": 22, "metal": 2}},
-      {"gives": [0.45, 0.45], "cost": {"steel": 7, "scrap": 26}},
-      {"gives": [0.6, 0.6], "cost": {"steel": 12, "components": 10}}
-    ]},
-    {"id": "f_loot", "branch": "fight", "tier": 1, "col": 1.5, "name": "Salvage", "icon": "package-open", "text": "Cleared nests also give metal and tools", "needs": [], "cost": {"scrap": 14}, "loot": {"metal": 4, "tools": 1}},
-    {"id": "f_quick", "branch": "fight", "tier": 2, "col": 0, "name": "Practice", "icon": "sword", "text": "Your strong move comes sooner", "needs": ["f_arm"], "gains": [{"icon": "sword", "form": "every", "from": 4}], "levels": [
-      {"gives": [3], "cost": {"metal": 4, "scrap": 20}},
-      {"gives": [2], "cost": {"tools": 6, "scrap": 60}}
-    ]},
-    {"id": "f_drill", "branch": "fight", "tier": 2, "col": 1, "name": "Drill", "icon": "shield-plus", "text": "Guards hit harder and stand more", "needs": ["f_arm", "f_loot"], "gains": [{"icon": "swords", "form": "percent"}, {"icon": "dumbbell", "form": "plus"}, {"icon": "heart", "form": "percent"}], "was": 2, "levels": [
-      {"gives": [0.15, 1, 0.15], "cost": {"metal": 5, "scrap": 28}},
-      {"gives": [0.25, 1, 0.25], "cost": {"metal": 12, "scrap": 42}},
-      {"gives": [0.35, 2, 0.4], "cost": {"tools": 10, "scrap": 66, "metal": 6}},
-      {"gives": [0.45, 2, 0.55], "cost": {"steel": 18, "scrap": 62}},
-      {"gives": [0.6, 3, 0.75], "cost": {"steel": 24, "components": 18}}
-    ]},
-    {"id": "f_broth", "branch": "fight", "tier": 2, "col": 2, "name": "Herb broth", "icon": "soup", "text": "Herb Garden: more medicine from less water", "needs": ["f_loot"], "cost": {"scrap": 18, "medicine": 6}, "twin": "g_broth", "recipes": ["medicine_broth"]},
-    {"id": "f_blood", "branch": "fight", "tier": 3, "col": 0, "name": "Hot blood", "icon": "flame", "text": "Each kill makes your blows harder", "needs": ["f_quick", "f_drill"], "fork": "f_volley", "gains": [{"icon": "skull", "form": "percent"}], "levels": [
-      {"gives": [0.1], "cost": {"metal": 6, "scrap": 48}},
-      {"gives": [0.16], "cost": {"tools": 11, "scrap": 62}},
-      {"gives": [0.24], "cost": {"steel": 20, "scrap": 66}}
-    ]},
-    {"id": "f_volley", "branch": "fight", "tier": 3, "col": 0.7, "name": "Volley", "icon": "users", "text": "Guards shoot along with your strong move", "needs": ["f_quick", "f_drill"], "fork": "f_blood", "gains": [{"icon": "swords", "form": "share"}], "levels": [
-      {"gives": [0.6], "cost": {"metal": 6, "scrap": 48}},
-      {"gives": [1.0], "cost": {"tools": 11, "scrap": 62}},
-      {"gives": [1.5], "cost": {"steel": 20, "scrap": 66}}
-    ]},
-    {"id": "f_steel", "branch": "fight", "tier": 3, "col": 2, "name": "Steel", "icon": "anvil", "text": "Every Smelter also makes steel", "needs": ["f_broth"], "cost": {"metal": 16, "scrap": 12}, "twin": "m_steel", "recipes": ["steel", "components_steel"]},
-    {"id": "f_roads", "branch": "fight", "tier": 3, "col": 1.35, "name": "Road watch", "icon": "route", "text": "Fewer raiders on the roads, bigger rewards", "needs": ["f_drill", "f_broth"], "gains": [{"icon": "signpost", "form": "less"}, {"icon": "coins", "form": "percent"}], "levels": [{"gives": [0.12, 0.3], "cost": {"tools": 2, "scrap": 26}}, {"gives": [0.22, 0.6], "cost": {"tools": 6, "scrap": 52, "metal": 3}}, {"gives": [0.32, 1.0], "cost": {"tools": 9, "metal": 12, "scrap": 52}}, {"gives": [0.42, 1.5], "cost": {"steel": 18, "scrap": 52}}, {"gives": [0.5, 2.0], "cost": {"steel": 22, "components": 17}}]},
-    {"id": "f_tower", "branch": "fight", "tier": 4, "col": 0, "name": "Sharp towers", "icon": "crosshair", "text": "Towers hit harder and save ammo", "needs": ["f_blood", "f_volley"], "gains": [{"icon": "crosshair", "form": "percent"}, {"icon": "leaf", "form": "share"}], "was": 3, "levels": [
-      {"gives": [0.15, 0.25], "cost": {"metal": 10, "scrap": 75}},
-      {"gives": [0.25, 0.4], "cost": {"metal": 22, "scrap": 77}},
-      {"gives": [0.35, 0.5], "cost": {"tools": 17, "scrap": 102, "metal": 10}},
-      {"gives": [0.5, 0.6], "cost": {"steel": 27, "scrap": 96}},
-      {"gives": [0.7, 0.7], "cost": {"steel": 34, "components": 26}}
-    ]},
-    {"id": "f_more", "branch": "fight", "tier": 4, "col": 1, "name": "Thick skin", "icon": "shield", "text": "You and your Guards take less", "needs": ["f_blood", "f_volley", "f_roads", "f_steel"], "gains": [{"icon": "shield", "form": "percent"}], "cost": {"steel": 6, "scrap": 38}, "endless": {"step": 0.05, "rate": 1.2}},
-    {"id": "f_spoils", "branch": "fight", "tier": 4, "col": 2, "name": "Old nests", "icon": "map-pinned", "text": "Cleared nests bring metal every day", "needs": ["f_roads", "f_steel"], "gains": [{"icon": "metal", "form": "plus"}], "levels": [
-      {"gives": [2], "cost": {"tools": 6, "metal": 6, "scrap": 45}},
-      {"gives": [3], "cost": {"metal": 22, "scrap": 77}},
-      {"gives": [4], "cost": {"tools": 17, "scrap": 106, "metal": 10}},
-      {"gives": [6], "cost": {"steel": 27, "scrap": 96}},
-      {"gives": [8], "cost": {"steel": 34, "components": 27}}
-    ]},
-    {"id": "t_pack", "job": "trader", "branch": "trade", "tier": 1, "col": 0.5, "name": "Big packs", "icon": "weight", "text": "Traders carry more", "needs": [], "gains": [{"icon": "weight", "form": "plus"}], "was": 2, "levels": [
-      {"gives": [6], "cost": {"planks": 6}},
-      {"gives": [12], "cost": {"planks": 8, "cloth": 6}},
-      {"gives": [20], "cost": {"furniture": 4, "clothes": 6}},
-      {"gives": [30], "cost": {"furniture": 7, "clothes": 11}},
-      {"gives": [42], "cost": {"furniture": 18, "clothes": 28}}
-    ]},
-    {"id": "t_price", "branch": "trade", "tier": 1, "col": 1.5, "name": "Firm price", "icon": "scale", "text": "Full villages pay nearly as much", "needs": [], "gains": [{"icon": "scale", "form": "share"}], "was": 5, "levels": [
-      {"gives": [0.2], "cost": {"planks": 8}},
-      {"gives": [0.3], "cost": {"planks": 8, "cloth": 6}},
-      {"gives": [0.4], "cost": {"furniture": 4, "clothes": 6}},
-      {"gives": [0.5], "cost": {"furniture": 7, "clothes": 11}},
-      {"gives": [0.6], "cost": {"furniture": 18, "clothes": 28}}
-    ]},
-    {"id": "t_route", "branch": "trade", "tier": 2, "col": 0.5, "name": "More trades", "icon": "route", "text": "More trades at the same time", "needs": ["t_pack", "t_price"], "gains": [{"icon": "route", "form": "plus"}], "levels": [
-      {"gives": [2], "cost": {"planks": 9, "cloth": 7}},
-      {"gives": [3], "cost": {"planks": 17, "cloth": 13}},
-      {"gives": [4], "cost": {"furniture": 8, "clothes": 11}}
-    ]},
-    {"id": "t_furn", "branch": "trade", "tier": 2, "col": 1.5, "name": "Furniture", "icon": "armchair", "text": "Every Sawmill also makes furniture", "needs": ["t_pack", "t_price"], "cost": {"planks": 16}, "twin": "m_furn", "recipes": ["furniture"]},
-    {"id": "t_pick", "branch": "trade", "tier": 3, "col": 0.5, "name": "Two offers", "icon": "list-checks", "text": "Choose one of two orders, swap daily", "needs": ["t_route", "t_furn"], "cost": {"furniture": 5, "clothes": 7}},
-    {"id": "t_coin", "branch": "trade", "tier": 3, "col": 1.5, "name": "Coins will do", "icon": "coins", "text": "Coins pay more of a skill, cheaper", "needs": ["t_route", "t_furn"], "gains": [{"icon": "coins", "form": "share", "from": 0.5}, {"icon": "coins", "form": "less"}], "was": 3, "levels": [
-      {"gives": [0.55, 0.1], "cost": {"furniture": 5, "clothes": 7}},
-      {"gives": [0.6, 0.2], "cost": {"furniture": 8, "clothes": 12}},
-      {"gives": [0.6667, 0.3333], "cost": {"furniture": 14, "clothes": 20}}
-    ]},
-    {"id": "t_bonus", "branch": "trade", "tier": 4, "col": 0, "name": "Good friends", "icon": "gift", "text": "Finished orders bring a bigger bonus", "needs": ["t_pick"], "fork": "t_fleet", "gains": [{"icon": "gift", "form": "percent"}], "was": 3, "levels": [
-      {"gives": [0.4], "cost": {"furniture": 8, "clothes": 12}},
-      {"gives": [0.7], "cost": {"furniture": 11, "clothes": 17}},
-      {"gives": [1], "cost": {"furniture": 18, "clothes": 26}},
-      {"gives": [1.3], "cost": {"furniture": 25, "clothes": 38}},
-      {"gives": [1.6], "cost": {"furniture": 50, "clothes": 74}}
-    ]},
-    {"id": "t_more", "branch": "trade", "tier": 4, "col": 1.5, "name": "Endless packs", "icon": "layers-2", "text": "Traders carry more", "needs": ["t_pick", "t_coin"], "gains": [{"icon": "weight", "form": "percent"}], "cost": {"furniture": 7, "clothes": 10}, "endless": {"step": 0.05, "rate": 1.2}},
-    {"id": "t_fleet", "branch": "trade", "tier": 4, "col": 0.75, "name": "Great packs", "icon": "truck", "text": "Traders carry much more", "needs": ["t_coin"], "fork": "t_bonus", "gains": [{"icon": "weight", "form": "percent"}], "was": 4, "levels": [
-      {"gives": [0.3], "cost": {"furniture": 8, "clothes": 12}},
-      {"gives": [0.5], "cost": {"furniture": 12, "clothes": 18}},
-      {"gives": [0.75], "cost": {"furniture": 19, "clothes": 29}},
-      {"gives": [1], "cost": {"furniture": 27, "clothes": 41}},
-      {"gives": [1.3], "cost": {"furniture": 53, "clothes": 80}}
-    ]},
-    {"id": "w_store", "branch": "town", "tier": 1, "col": 0.5, "name": "Full shelves", "icon": "package", "text": "HQ and every store hold more", "needs": [], "gains": [{"icon": "package", "form": "percent"}], "levels": [
-      {"gives": [0.1], "cost": {"planks": 9}},
-      {"gives": [0.2], "cost": {"planks": 10, "stone": 14}},
-      {"gives": [0.3], "cost": {"bricks": 14}},
-      {"gives": [0.4], "cost": {"bricks": 28}},
-      {"gives": [0.5], "cost": {"bricks": 67}}
-    ]},
-    {"id": "w_build", "branch": "town", "tier": 1, "col": 1.5, "name": "Fast builders", "icon": "hammer", "text": "Everything is built faster", "needs": [], "gains": [{"icon": "hammer", "form": "percent"}], "levels": [
-      {"gives": [0.15], "cost": {"planks": 10}},
-      {"gives": [0.3], "cost": {"planks": 9, "stone": 14}},
-      {"gives": [0.45], "cost": {"bricks": 14}},
-      {"gives": [0.6], "cost": {"bricks": 28}},
-      {"gives": [0.8], "cost": {"bricks": 67}}
-    ]},
-    {"id": "w_haul", "job": "hauler", "branch": "town", "tier": 1, "col": 3, "name": "Strong backs", "icon": "weight", "text": "Haulers carry more", "needs": [], "gains": [{"icon": "weight", "form": "plus"}], "levels": [
-      {"gives": [6], "cost": {"planks": 10}},
-      {"gives": [12], "cost": {"planks": 10, "stone": 14}},
-      {"gives": [20], "cost": {"bricks": 17}},
-      {"gives": [30], "cost": {"bricks": 31}},
-      {"gives": [42], "cost": {"bricks": 59}}
-    ]},
-    {"id": "w_land", "branch": "town", "tier": 2, "col": 0.5, "name": "Cheap land", "icon": "flag", "text": "New land costs less", "needs": ["w_store", "w_build"], "fork": "w_raise", "gains": [{"icon": "flag", "form": "less"}], "levels": [
-      {"gives": [0.06], "cost": {"planks": 8, "stone": 12}},
-      {"gives": [0.12], "cost": {"planks": 16, "stone": 23}},
-      {"gives": [0.18], "cost": {"bricks": 24}},
-      {"gives": [0.24], "cost": {"bricks": 43}},
-      {"gives": [0.3], "cost": {"bricks": 88}}
-    ]},
-    {"id": "w_raise", "branch": "town", "tier": 2, "col": 1.5, "name": "Quick raises", "icon": "taller", "text": "Upgrades are built faster", "needs": ["w_store", "w_build"], "fork": "w_land", "gains": [{"icon": "taller", "form": "percent"}], "levels": [
-      {"gives": [0.25], "cost": {"planks": 8, "stone": 13}},
-      {"gives": [0.5], "cost": {"planks": 16, "stone": 23}},
-      {"gives": [0.75], "cost": {"bricks": 24}},
-      {"gives": [1], "cost": {"bricks": 43}},
-      {"gives": [1.4], "cost": {"bricks": 92}}
-    ]},
-    {"id": "w_beds", "branch": "town", "tier": 3, "col": 0.5, "name": "Bunk beds", "icon": "bed", "text": "More beds in every home", "needs": ["w_land", "w_raise"], "gains": [{"icon": "bed", "form": "plus"}], "levels": [
-      {"gives": [1], "cost": {"planks": 16, "stone": 25}},
-      {"gives": [2], "cost": {"bricks": 35}}
-    ]},
-    {"id": "w_heal", "branch": "town", "tier": 3, "col": 1.5, "name": "Good care", "icon": "heart", "text": "Everybody heals faster at home", "needs": ["w_land", "w_raise"], "gains": [{"icon": "heart", "form": "percent"}], "levels": [
-      {"gives": [0.25], "cost": {"planks": 12, "stone": 18}},
-      {"gives": [0.5], "cost": {"bricks": 27}},
-      {"gives": [0.75], "cost": {"bricks": 41}},
-      {"gives": [1], "cost": {"bricks": 64}},
-      {"gives": [1.5], "cost": {"bricks": 133}}
-    ]},
-    {"id": "w_roads", "branch": "town", "tier": 4, "col": 0.5, "name": "Good roads", "icon": "signpost", "text": "Your people walk faster", "needs": ["w_beds", "w_heal"], "gains": [{"icon": "users", "form": "percent"}], "levels": [
-      {"gives": [0.05], "cost": {"bricks": 29}},
-      {"gives": [0.1], "cost": {"bricks": 47}},
-      {"gives": [0.15], "cost": {"bricks": 68}},
-      {"gives": [0.2], "cost": {"bricks": 101}},
-      {"gives": [0.25], "cost": {"bricks": 189}}
-    ]},
-    {"id": "w_more", "branch": "town", "tier": 4, "col": 1.5, "name": "More room", "icon": "plus", "text": "HQ and every store hold more", "needs": ["w_beds", "w_heal"], "gains": [{"icon": "package", "form": "percent"}], "cost": {"bricks": 30}, "endless": {"step": 0.05, "rate": 1.2}},
-    {"id": "c_march", "branch": "command", "tier": 1, "col": 0, "name": "Quick march", "icon": "footprints", "text": "Squads walk faster", "needs": [], "gains": [{"icon": "footprints", "form": "percent"}], "levels": [
-      {"gives": [0.1], "cost": {"bread": 8, "cloth": 6}},
-      {"gives": [0.2], "cost": {"clothes": 6, "bread": 12}},
-      {"gives": [0.3], "cost": {"clothes": 11, "medicine": 15}}
-    ]},
-    {"id": "c_squads", "branch": "command", "tier": 1, "col": 1, "name": "More squads", "icon": "flag", "text": "More squads at the same time", "needs": [], "gains": [{"icon": "flag", "form": "plus"}], "levels": [
-      {"gives": [1], "cost": {"clothes": 7, "bread": 12}},
-      {"gives": [2], "cost": {"clothes": 14, "medicine": 18}}
-    ]},
-    {"id": "c_food", "branch": "command", "tier": 1, "col": 2, "name": "Field kitchen", "icon": "soup", "text": "Squads need less food", "needs": [], "gains": [{"icon": "soup", "form": "less"}], "levels": [
-      {"gives": [0.25], "cost": {"bread": 8, "cloth": 6}},
-      {"gives": [0.5], "cost": {"clothes": 6, "bread": 11}}
-    ]},
-    {"id": "c_size", "branch": "command", "tier": 2, "col": 0.5, "name": "Bigger squads", "icon": "users", "text": "More Guards in every squad", "needs": ["c_march", "c_squads"], "fork": "c_scout", "gains": [{"icon": "users", "form": "plus"}], "levels": [
-      {"gives": [1], "cost": {"clothes": 7, "bread": 12}},
-      {"gives": [2], "cost": {"clothes": 10, "bread": 18}},
-      {"gives": [4], "cost": {"clothes": 24, "medicine": 32}}
-    ]},
-    {"id": "c_scout", "branch": "command", "tier": 2, "col": 1.5, "name": "Long look", "icon": "search", "text": "Scouts see more land at once", "needs": ["c_squads", "c_food"], "fork": "c_size", "gains": [{"icon": "search", "form": "percent"}], "levels": [
-      {"gives": [0.5], "cost": {"bread": 11, "cloth": 9}},
-      {"gives": [1], "cost": {"clothes": 8, "bread": 15}}
-    ]},
-    {"id": "c_stripes", "branch": "command", "tier": 3, "col": 1, "name": "Proud stripes", "icon": "award", "text": "Every stripe makes a Guard stronger", "needs": ["c_size", "c_scout"], "gains": [{"icon": "award", "form": "percent"}], "levels": [
-      {"gives": [0.03], "cost": {"clothes": 8, "bread": 13}},
-      {"gives": [0.06], "cost": {"clothes": 16, "medicine": 21}},
-      {"gives": [0.1], "cost": {"clothes": 36, "medicine": 48}}
-    ]},
-    {"id": "c_more", "branch": "command", "tier": 4, "col": 1, "name": "Old hands", "icon": "swords", "text": "Guards hit harder away from home", "needs": ["c_stripes"], "gains": [{"icon": "swords", "form": "percent"}], "cost": {"clothes": 10, "bread": 22}, "endless": {"step": 0.04, "rate": 1.2}},
-    {"id": "e_wear", "branch": "engineer", "tier": 1, "col": 0, "name": "Good steel", "icon": "anvil", "text": "Weapons and clothes last longer", "needs": [], "gains": [{"icon": "anvil", "form": "percent"}], "levels": [
-      {"gives": [0.25], "cost": {"metal": 10, "tools": 5}},
-      {"gives": [0.5], "cost": {"steel": 7, "tools": 7}},
-      {"gives": [0.8], "cost": {"steel": 14, "components": 12}},
-      {"gives": [1.2], "cost": {"steel": 22, "components": 19}}
-    ]},
-    {"id": "e_walls", "branch": "engineer", "tier": 1, "col": 1, "name": "Thick walls", "icon": "brick-wall", "text": "Everything you build stands more", "needs": [], "gains": [{"icon": "brick-wall", "form": "percent"}], "levels": [
-      {"gives": [0.15], "cost": {"bricks": 16}},
-      {"gives": [0.3], "cost": {"bricks": 31}},
-      {"gives": [0.5], "cost": {"bricks": 61}},
-      {"gives": [0.75], "cost": {"bricks": 100}}
-    ]},
-    {"id": "e_range", "branch": "engineer", "tier": 1, "col": 2, "name": "Tall towers", "icon": "tower", "text": "Towers reach further", "needs": [], "gains": [{"icon": "target", "form": "percent"}], "levels": [
-      {"gives": [0.08], "cost": {"bricks": 20}},
-      {"gives": [0.15], "cost": {"bricks": 30}},
-      {"gives": [0.22], "cost": {"bricks": 71}},
-      {"gives": [0.3], "cost": {"bricks": 110}}
-    ]},
-    {"id": "e_crack", "branch": "engineer", "tier": 2, "col": 0.5, "name": "Shell breaker", "icon": "gem", "text": "Shells stop less", "needs": ["e_wear", "e_walls"], "fork": "e_mend", "gains": [{"icon": "shield", "form": "less"}], "levels": [
-      {"gives": [0.2], "cost": {"steel": 6, "tools": 6}},
-      {"gives": [0.4], "cost": {"steel": 12, "components": 10}},
-      {"gives": [0.6], "cost": {"steel": 19, "components": 16}}
-    ]},
-    {"id": "e_mend", "branch": "engineer", "tier": 2, "col": 1.5, "name": "Quick repair", "icon": "wrench", "text": "Buildings mend faster after an attack", "needs": ["e_walls", "e_range"], "fork": "e_crack", "gains": [{"icon": "wrench", "form": "percent"}], "levels": [
-      {"gives": [0.5], "cost": {"bricks": 19}},
-      {"gives": [1], "cost": {"bricks": 38}},
-      {"gives": [2], "cost": {"bricks": 71}}
-    ]},
-    {"id": "e_marks", "branch": "engineer", "tier": 3, "col": 1, "name": "Fine weapons", "icon": "star", "text": "Better weapons get better still", "needs": ["e_crack", "e_mend"], "gains": [{"icon": "star", "form": "percent"}], "levels": [
-      {"gives": [0.08], "cost": {"steel": 11, "components": 10}},
-      {"gives": [0.16], "cost": {"steel": 19, "components": 16}},
-      {"gives": [0.25], "cost": {"steel": 31, "components": 27}}
-    ]},
-    {"id": "e_more", "branch": "engineer", "tier": 4, "col": 1, "name": "Ever sharper", "icon": "sword", "text": "All weapons hit harder", "needs": ["e_marks"], "gains": [{"icon": "swords", "form": "percent"}], "cost": {"steel": 9, "components": 7}, "endless": {"step": 0.04, "rate": 1.2}},
-    {"id": "p_blast", "branch": "powder", "tier": 1, "col": 0, "name": "Bigger blasts", "icon": "target", "text": "Grenades, mortars and mines reach further", "needs": [], "gains": [{"icon": "target", "form": "percent"}], "levels": [
-      {"gives": [0.12], "cost": {"powder": 16, "bricks": 8}},
-      {"gives": [0.25], "cost": {"powder": 23, "bricks": 11}},
-      {"gives": [0.4], "cost": {"powder": 53, "bricks": 27}}
-    ]},
-    {"id": "p_mill", "branch": "powder", "tier": 1, "col": 1, "name": "Fine grain", "icon": "factory", "text": "Powder mills work faster", "needs": [], "gains": [{"icon": "cog", "form": "percent"}], "levels": [
-      {"gives": [0.25], "cost": {"sulphur": 36}},
-      {"gives": [0.5], "cost": {"powder": 26, "bricks": 13}},
-      {"gives": [0.8], "cost": {"powder": 53, "bricks": 26}}
-    ]},
-    {"id": "p_cart", "branch": "powder", "tier": 1, "col": 2, "name": "Big wagon", "icon": "truck", "text": "The convoy carries more", "needs": [], "gains": [{"icon": "truck", "form": "plus"}], "levels": [
-      {"gives": [15], "cost": {"powder": 16, "bricks": 8}},
-      {"gives": [30], "cost": {"powder": 36, "bricks": 18}},
-      {"gives": [60], "cost": {"powder": 80, "bricks": 40}}
-    ]},
-    {"id": "p_burn", "branch": "powder", "tier": 2, "col": 0.5, "name": "Burning ground", "icon": "flame", "text": "Every blast leaves a fire behind", "needs": ["p_blast", "p_mill"], "gains": [{"icon": "clock", "form": "plus"}], "levels": [
-      {"gives": [2], "cost": {"powder": 18, "bricks": 9}},
-      {"gives": [3], "cost": {"powder": 28, "bricks": 14}},
-      {"gives": [4.5], "cost": {"powder": 61, "bricks": 30}}
-    ]},
-    {"id": "p_range", "branch": "powder", "tier": 2, "col": 1.5, "name": "Long throw", "icon": "move-horizontal", "text": "Grenades and mortars fly further", "needs": ["p_mill", "p_cart"], "gains": [{"icon": "move-horizontal", "form": "percent"}], "levels": [
-      {"gives": [0.1], "cost": {"powder": 18, "bricks": 9}},
-      {"gives": [0.2], "cost": {"powder": 41, "bricks": 21}},
-      {"gives": [0.3], "cost": {"powder": 52, "bricks": 26}}
-    ]},
-    {"id": "p_nest", "branch": "powder", "tier": 3, "col": 0.5, "name": "Nest breaker", "icon": "biohazard", "text": "Blasts tear up whatever sleeps in a nest", "needs": ["p_burn", "p_range"], "fork": "p_mines", "gains": [{"icon": "biohazard", "form": "percent"}], "levels": [
-      {"gives": [1], "cost": {"powder": 52, "bricks": 26}},
-      {"gives": [2], "cost": {"powder": 62, "bricks": 31}}
-    ]},
-    {"id": "p_mines", "branch": "powder", "tier": 3, "col": 1.5, "name": "Mine belt", "icon": "shield-plus", "text": "Mines lie before your land", "needs": ["p_burn", "p_range"], "fork": "p_nest", "gains": [{"icon": "shield-plus", "form": "plus"}], "levels": [
-      {"gives": [4], "cost": {"powder": 33, "bricks": 16}},
-      {"gives": [8], "cost": {"powder": 64, "bricks": 32}},
-      {"gives": [14], "cost": {"powder": 77, "bricks": 38}}
-    ]},
-    {"id": "p_more", "branch": "powder", "tier": 4, "col": 1, "name": "Loud thunder", "icon": "flame", "text": "Every blast hits harder", "needs": ["p_nest", "p_mines"], "gains": [{"icon": "flame", "form": "percent"}], "cost": {"powder": 28, "bricks": 14}, "endless": {"step": 0.05, "rate": 1.2}}
+    {"id": "m_pace", "branch": "make", "tier": 1, "col": 0.5, "name": "Well oiled", "icon": "wrench", "text": "All machines work faster", "needs": [], "gains": [{"of": "m_pace", "at": 0, "icon": "cog", "form": "percent"}], "levels": [{"gives": {"m_pace": [0.15]}, "cost": {"planks": 14}}, {"gives": {"m_pace": [0.3]}, "cost": {"planks": 80}}, {"gives": {"m_pace": [0.5], "o_fuel_slow": [1], "o_metal_scrap": [1]}, "cost": {"planks": 119, "furniture": 29}}], "new": "Kilns and Smelters make more from less", "recipes": ["fuel_slow", "metal_scrap"]},
+    {"id": "m_early", "branch": "make", "tier": 1, "col": 1.5, "name": "Self-starters", "icon": "play", "text": "New machines run alone, you work them faster", "needs": [], "gains": [{"of": "m_early", "at": 0, "icon": "users", "form": "plus"}, {"of": "m_hands", "at": 0, "icon": "hand", "form": "times", "from": 1}], "levels": [{"gives": {"m_early": [0.4], "m_hands": [2]}, "cost": {"planks": 14}}, {"gives": {"m_early": [0.7], "m_hands": [3]}, "cost": {"planks": 80}}, {"gives": {"m_early": [1], "m_hands": [4], "o_furniture": [1]}, "cost": {"planks": 200}}], "new": "Every Sawmill also makes furniture", "recipes": ["furniture"]},
+    {"id": "m_mass", "branch": "make", "tier": 2, "col": 0.5, "name": "Big works", "icon": "factory", "text": "All machines run alone much faster", "needs": ["m_pace", "m_early"], "fork": "m_fine", "gains": [{"of": "m_mass", "at": 0, "icon": "users", "form": "plus"}], "levels": [{"gives": {"m_mass": [0.35]}, "cost": {"planks": 50, "furniture": 7}}, {"gives": {"m_mass": [0.65]}, "cost": {"planks": 112, "furniture": 27}}, {"gives": {"m_mass": [1], "x_ahead": [1]}, "cost": {"planks": 180, "furniture": 95}}], "new": "New machines start at level 2"},
+    {"id": "m_fine", "branch": "make", "tier": 2, "col": 1.5, "name": "Fine works", "icon": "gem", "text": "Some batches of finer goods give one more", "needs": ["m_pace", "m_early"], "fork": "m_mass", "gains": [{"of": "m_fine", "at": 0, "icon": "gem", "form": "every"}], "levels": [{"gives": {"m_fine": [4]}, "cost": {"planks": 50, "furniture": 7}}, {"gives": {"m_fine": [3]}, "cost": {"planks": 112, "furniture": 27}}, {"gives": {"m_fine": [2], "x_fine": [1]}, "cost": {"planks": 180, "furniture": 95}}], "new": "Machines of every level make fine pieces"},
+    {"id": "m_more", "branch": "make", "tier": 3, "col": 1, "name": "Careful work", "icon": "leaf", "text": "Faster machines, some batches use no goods", "needs": ["m_mass", "m_fine"], "gains": [{"of": "m_more", "at": 0, "icon": "cog", "form": "percent"}, {"of": "m_care", "at": 0, "icon": "leaf", "form": "every"}], "levels": [{"gives": {"m_more": [0.05], "m_care": [5]}, "cost": {"planks": 90, "furniture": 12}}, {"gives": {"m_more": [0.1], "m_care": [4]}, "cost": {"planks": 140, "furniture": 34}}, {"gives": {"m_more": [0.15], "m_care": [3], "o_steel": [1], "o_components_steel": [1]}, "cost": {"planks": 160, "furniture": 84}}], "new": "Every Smelter also makes steel", "recipes": ["steel", "components_steel"], "endless": {"step": {"m_more": [0.05]}, "rate": 1.15, "cost": {"planks": 105, "furniture": 26}}},
+    {"id": "m_crew", "branch": "make", "tier": 1, "col": 3, "name": "Skilled hands", "icon": "hammer", "text": "Each Maker works like more people", "needs": [], "job": "maker", "gains": [{"of": "m_crew", "at": 0, "icon": "hammer", "form": "times", "from": 1}], "levels": [{"gives": {"m_crew": [2]}, "cost": {"planks": 12}}, {"gives": {"m_crew": [3.5]}, "cost": {"planks": 70}}, {"gives": {"m_crew": [5], "x_fifth": [1]}, "cost": {"planks": 105, "furniture": 26}}], "new": "Every fifth batch gives double"},
+    {"id": "g_crew", "branch": "gather", "tier": 1, "col": 3, "name": "Strong crew", "icon": "users", "text": "Gatherers work faster and carry more", "needs": [], "job": "gatherer", "gains": [{"of": "g_crew", "at": 0, "icon": "users", "form": "percent"}, {"of": "g_crew", "at": 1, "icon": "backpack", "form": "plus"}], "levels": [{"gives": {"g_crew": [0.6, 12]}, "cost": {"planks": 5, "food": 18}}, {"gives": {"g_crew": [1.2, 26]}, "cost": {"cloth": 22, "bread": 29}}, {"gives": {"g_crew": [2, 42], "x_spare": [1]}, "cost": {"clothes": 45, "bread": 100}}], "new": "What they gather from lasts a third longer"},
+    {"id": "g_bag", "branch": "gather", "tier": 1, "col": 0.5, "name": "Big bag", "icon": "backpack", "text": "You carry more and take more at once", "needs": [], "gains": [{"of": "g_bag", "at": 0, "icon": "backpack", "form": "plus"}, {"of": "g_hero", "at": 0, "icon": "axe", "form": "count", "from": 1}, {"of": "g_hero", "at": 1, "icon": "move-horizontal", "form": "percent"}], "levels": [{"gives": {"g_bag": [14], "g_hero": [2, 0.3]}, "cost": {"planks": 6, "food": 21}}, {"gives": {"g_bag": [26], "g_hero": [3, 0.6]}, "cost": {"cloth": 25, "bread": 33}}, {"gives": {"g_bag": [40], "g_hero": [4, 1], "x_home": [1]}, "cost": {"clothes": 51, "bread": 113}}], "new": "On your land your bag empties itself"},
+    {"id": "g_feet", "branch": "gather", "tier": 1, "col": 1.5, "name": "Light feet", "icon": "footprints", "text": "You walk and gather faster", "needs": [], "gains": [{"of": "g_feet", "at": 0, "icon": "footprints", "form": "percent"}, {"of": "g_feet", "at": 1, "icon": "axe", "form": "percent"}], "levels": [{"gives": {"g_feet": [0.16, 0.3]}, "cost": {"planks": 6, "food": 21}}, {"gives": {"g_feet": [0.23, 0.45]}, "cost": {"cloth": 25, "bread": 33}}, {"gives": {"g_feet": [0.3, 0.6], "g_axe": [1]}, "cost": {"clothes": 51, "bread": 113}}], "new": "One swing takes it, not two"},
+    {"id": "g_camp", "branch": "gather", "tier": 2, "col": 0.5, "name": "Bigger Camps", "icon": "tent", "text": "More people at every Camp", "needs": ["g_bag", "g_feet"], "fork": "g_quick", "gains": [{"of": "g_camp", "at": 0, "icon": "users", "form": "plus"}], "levels": [{"gives": {"g_camp": [1]}, "cost": {"cloth": 31, "bread": 42}}, {"gives": {"g_camp": [2]}, "cost": {"clothes": 48, "bread": 107}}, {"gives": {"g_camp": [3], "x_twice": [1]}, "cost": {"clothes": 169, "bread": 188}}], "new": "People at Camps carry twice as much"},
+    {"id": "g_quick", "branch": "gather", "tier": 2, "col": 1.5, "name": "Quick fingers", "icon": "sprout", "text": "People gather faster", "needs": ["g_bag", "g_feet"], "fork": "g_camp", "gains": [{"of": "g_quick", "at": 0, "icon": "users", "form": "percent"}], "levels": [{"gives": {"g_quick": [0.2]}, "cost": {"cloth": 31, "bread": 42}}, {"gives": {"g_quick": [0.4]}, "cost": {"clothes": 48, "bread": 107}}, {"gives": {"g_quick": [0.6], "x_regrow": [1]}, "cost": {"clothes": 169, "bread": 188}}], "new": "Everything grows back twice as fast"},
+    {"id": "g_more", "branch": "gather", "tier": 3, "col": 1, "name": "Rich harvest", "icon": "leaf", "text": "People and yards bring in more", "needs": ["g_camp", "g_quick"], "gains": [{"of": "g_more", "at": 0, "icon": "sprout", "form": "percent"}], "levels": [{"gives": {"g_more": [0.1]}, "cost": {"cloth": 56, "bread": 75}}, {"gives": {"g_more": [0.2]}, "cost": {"clothes": 60, "bread": 133}}, {"gives": {"g_more": [0.3], "g_finds": [5]}, "cost": {"clothes": 150, "bread": 167}}], "new": "People also find fuel, metal and medicine", "endless": {"step": {"g_more": [0.05]}, "rate": 1.15, "cost": {"clothes": 45, "bread": 100}}},
+    {"id": "f_arm", "branch": "fight", "tier": 1, "col": 0, "name": "Strong arm", "icon": "swords", "text": "You strike harder and faster", "needs": [], "gains": [{"of": "f_arm", "at": 0, "icon": "sword", "form": "percent"}, {"of": "f_arm", "at": 1, "icon": "zap", "form": "percent"}, {"of": "f_quick", "at": 0, "icon": "swords", "form": "every", "from": 4}], "levels": [{"gives": {"f_arm": [0.2, 0.2]}, "cost": {"scrap": 18, "metal": 3}}, {"gives": {"f_arm": [0.4, 0.4], "f_quick": [3]}, "cost": {"scrap": 80, "metal": 20}}, {"gives": {"f_arm": [0.6, 0.6], "f_quick": [2], "x_beside": [1]}, "cost": {"steel": 24, "components": 19}}], "new": "Every blow also hits those beside it"},
+    {"id": "f_drill", "branch": "fight", "tier": 1, "col": 1, "name": "Drill", "icon": "shield-plus", "text": "Guards hit harder and stand more", "needs": [], "gains": [{"of": "f_drill", "at": 0, "icon": "swords", "form": "percent"}, {"of": "f_drill", "at": 1, "icon": "dumbbell", "form": "plus"}, {"of": "f_drill", "at": 2, "icon": "heart", "form": "percent"}], "levels": [{"gives": {"f_drill": [0.2, 1, 0.25]}, "cost": {"scrap": 18, "metal": 3}}, {"gives": {"f_drill": [0.4, 2, 0.5]}, "cost": {"scrap": 80, "metal": 20}}, {"gives": {"f_drill": [0.6, 3, 0.75], "x_rise": [1]}, "cost": {"steel": 24, "components": 19}}], "new": "A fallen Guard gets up once every fight"},
+    {"id": "f_tower", "branch": "fight", "tier": 1, "col": 2, "name": "Sharp towers", "icon": "crosshair", "text": "Towers hit harder, further and save ammo", "needs": [], "gains": [{"of": "f_tower", "at": 0, "icon": "crosshair", "form": "percent"}, {"of": "e_range", "at": 0, "icon": "target", "form": "percent"}, {"of": "f_tower", "at": 1, "icon": "leaf", "form": "share"}], "levels": [{"gives": {"f_tower": [0.2, 0.3], "e_range": [0.1]}, "cost": {"scrap": 18, "metal": 3}}, {"gives": {"f_tower": [0.45, 0.5], "e_range": [0.2]}, "cost": {"scrap": 80, "metal": 20}}, {"gives": {"f_tower": [0.7, 0.7], "e_range": [0.3], "x_two": [1]}, "cost": {"steel": 24, "components": 19}}], "new": "Towers shoot at two at once"},
+    {"id": "f_blood", "branch": "fight", "tier": 2, "col": 0.5, "name": "Hot blood", "icon": "flame", "text": "Each kill makes your blows harder", "needs": ["f_arm", "f_drill"], "fork": "f_volley", "gains": [{"of": "f_blood", "at": 0, "icon": "skull", "form": "percent"}], "levels": [{"gives": {"f_blood": [0.12]}, "cost": {"scrap": 100, "metal": 25}}, {"gives": {"f_blood": [0.18]}, "cost": {"steel": 32, "scrap": 120}}, {"gives": {"f_blood": [0.25], "x_drink": [0.04]}, "cost": {"steel": 64, "components": 51}}], "new": "Each kill also heals you"},
+    {"id": "f_volley", "branch": "fight", "tier": 2, "col": 1.5, "name": "Volley", "icon": "users", "text": "Guards shoot along with your strong move", "needs": ["f_drill", "f_tower"], "fork": "f_blood", "gains": [{"of": "f_volley", "at": 0, "icon": "swords", "form": "share"}], "levels": [{"gives": {"f_volley": [0.7]}, "cost": {"scrap": 100, "metal": 25}}, {"gives": {"f_volley": [1.1]}, "cost": {"steel": 32, "scrap": 120}}, {"gives": {"f_volley": [1.5], "x_along": [1]}, "cost": {"steel": 64, "components": 51}}], "new": "Towers shoot along too"},
+    {"id": "f_more", "branch": "fight", "tier": 3, "col": 1, "name": "Thick skin", "icon": "shield", "text": "You and your Guards take less", "needs": ["f_blood", "f_volley"], "gains": [{"of": "f_more", "at": 0, "icon": "shield", "form": "percent"}], "levels": [{"gives": {"f_more": [0.12]}, "cost": {"scrap": 180, "metal": 45}}, {"gives": {"f_more": [0.24]}, "cost": {"steel": 40, "scrap": 150}}, {"gives": {"f_more": [0.36], "x_last": [1]}, "cost": {"steel": 57, "components": 46}}], "new": "Badly hurt, you take only half", "endless": {"step": {"f_more": [0.05]}, "rate": 1.15, "cost": {"steel": 30, "scrap": 112}}},
+    {"id": "t_pack", "branch": "trade", "tier": 1, "col": 0.5, "name": "Big packs", "icon": "weight", "text": "Traders carry more", "needs": [], "job": "trader", "gains": [{"of": "t_pack", "at": 0, "icon": "weight", "form": "plus"}], "levels": [{"gives": {"t_pack": [10]}, "cost": {"planks": 14}}, {"gives": {"t_pack": [24]}, "cost": {"planks": 40, "cloth": 25}}, {"gives": {"t_pack": [42], "x_round": [1]}, "cost": {"furniture": 20, "clothes": 47}}], "new": "A Trader sells in two villages each trip"},
+    {"id": "t_price", "branch": "trade", "tier": 1, "col": 1.5, "name": "Firm price", "icon": "scale", "text": "Full villages pay nearly as much", "needs": [], "gains": [{"of": "t_price", "at": 0, "icon": "scale", "form": "share"}], "levels": [{"gives": {"t_price": [0.3]}, "cost": {"planks": 14}}, {"gives": {"t_price": [0.45]}, "cost": {"planks": 40, "cloth": 25}}, {"gives": {"t_price": [0.6], "t_coin": [0.6667, 0.3333]}, "cost": {"furniture": 20, "clothes": 47}}], "new": "Coins pay two thirds of any skill"},
+    {"id": "t_bonus", "branch": "trade", "tier": 2, "col": 0.5, "name": "Good friends", "icon": "gift", "text": "Finished orders bring a bigger bonus", "needs": ["t_pack", "t_price"], "fork": "t_fleet", "gains": [{"of": "t_bonus", "at": 0, "icon": "gift", "form": "percent"}], "levels": [{"gives": {"t_bonus": [0.6]}, "cost": {"furniture": 6, "clothes": 14}}, {"gives": {"t_bonus": [1.1]}, "cost": {"furniture": 19, "clothes": 44}}, {"gives": {"t_bonus": [1.6], "t_pick": [1]}, "cost": {"furniture": 53, "clothes": 124}}], "new": "Choose one of two orders, swap daily"},
+    {"id": "t_fleet", "branch": "trade", "tier": 2, "col": 1.5, "name": "Great packs", "icon": "truck", "text": "Traders carry much more", "needs": ["t_pack", "t_price"], "fork": "t_bonus", "gains": [{"of": "t_fleet", "at": 0, "icon": "weight", "form": "percent"}], "levels": [{"gives": {"t_fleet": [0.4]}, "cost": {"furniture": 6, "clothes": 14}}, {"gives": {"t_fleet": [0.8]}, "cost": {"furniture": 19, "clothes": 44}}, {"gives": {"t_fleet": [1.3], "x_ride": [1]}, "cost": {"furniture": 53, "clothes": 124}}], "new": "Traders walk twice as fast"},
+    {"id": "t_more", "branch": "trade", "tier": 3, "col": 1, "name": "Safe roads", "icon": "route", "text": "More trades at once, fewer raiders on roads", "needs": ["t_bonus", "t_fleet"], "gains": [{"of": "t_route", "at": 0, "icon": "route", "form": "plus"}, {"of": "t_more", "at": 0, "icon": "weight", "form": "percent"}, {"of": "f_roads", "at": 0, "icon": "signpost", "form": "less"}, {"of": "f_roads", "at": 1, "icon": "coins", "form": "percent"}], "levels": [{"gives": {"t_more": [0.05], "t_route": [2], "f_roads": [0.2, 0.5]}, "cost": {"furniture": 11, "clothes": 25}}, {"gives": {"t_more": [0.1], "t_route": [3], "f_roads": [0.35, 1.2]}, "cost": {"furniture": 24, "clothes": 55}}, {"gives": {"t_more": [0.15], "t_route": [4], "f_roads": [0.5, 2], "x_grip": [1]}, "cost": {"furniture": 47, "clothes": 110}}], "new": "Robbed Traders keep their goods", "endless": {"step": {"t_more": [0.05]}, "rate": 1.15, "cost": {"furniture": 18, "clothes": 41}}},
+    {"id": "w_store", "branch": "town", "tier": 1, "col": 0.5, "name": "Full shelves", "icon": "package", "text": "HQ and every store hold more", "needs": [], "gains": [{"of": "w_store", "at": 0, "icon": "package", "form": "percent"}], "levels": [{"gives": {"w_store": [0.15]}, "cost": {"planks": 14}}, {"gives": {"w_store": [0.3]}, "cost": {"planks": 32, "stone": 80}}, {"gives": {"w_store": [0.5], "w_beds": [2]}, "cost": {"bricks": 142}}], "new": "Two more beds in every home"},
+    {"id": "w_build", "branch": "town", "tier": 1, "col": 1.5, "name": "Fast builders", "icon": "hammer", "text": "Everything is built faster", "needs": [], "gains": [{"of": "w_build", "at": 0, "icon": "hammer", "form": "percent"}], "levels": [{"gives": {"w_build": [0.25]}, "cost": {"planks": 14}}, {"gives": {"w_build": [0.5]}, "cost": {"planks": 32, "stone": 80}}, {"gives": {"w_build": [0.8], "x_alone": [1]}, "cost": {"bricks": 142}}], "new": "Sites go on when nobody is there"},
+    {"id": "w_haul", "branch": "town", "tier": 1, "col": 3, "name": "Strong backs", "icon": "weight", "text": "Haulers carry more", "needs": [], "job": "hauler", "gains": [{"of": "w_haul", "at": 0, "icon": "weight", "form": "plus"}], "levels": [{"gives": {"w_haul": [10]}, "cost": {"planks": 12}}, {"gives": {"w_haul": [24]}, "cost": {"planks": 28, "stone": 70}}, {"gives": {"w_haul": [42], "x_run": [1]}, "cost": {"bricks": 125}}], "new": "Haulers run when their hands are empty"},
+    {"id": "w_land", "branch": "town", "tier": 2, "col": 0.5, "name": "Cheap land", "icon": "flag", "text": "New land costs less", "needs": ["w_store", "w_build"], "fork": "w_raise", "gains": [{"of": "w_land", "at": 0, "icon": "flag", "form": "less"}], "levels": [{"gives": {"w_land": [0.1]}, "cost": {"planks": 50, "stone": 83}}, {"gives": {"w_land": [0.2]}, "cost": {"bricks": 133}}, {"gives": {"w_land": [0.3], "x_gift": [40]}, "cost": {"bricks": 188, "furniture": 59}}], "new": "New land brings 40 of its own good"},
+    {"id": "w_raise", "branch": "town", "tier": 2, "col": 1.5, "name": "Quick raises", "icon": "taller", "text": "Upgrades are built faster", "needs": ["w_store", "w_build"], "fork": "w_land", "gains": [{"of": "w_raise", "at": 0, "icon": "taller", "form": "percent"}], "levels": [{"gives": {"w_raise": [0.5]}, "cost": {"planks": 50, "stone": 83}}, {"gives": {"w_raise": [0.9]}, "cost": {"bricks": 133}}, {"gives": {"w_raise": [1.4], "x_cheap": [0.2]}, "cost": {"bricks": 188, "furniture": 59}}], "new": "Upgrades cost a fifth less"},
+    {"id": "w_more", "branch": "town", "tier": 3, "col": 1, "name": "Good life", "icon": "heart", "text": "Faster people, faster healing, more in stores", "needs": ["w_land", "w_raise"], "gains": [{"of": "w_roads", "at": 0, "icon": "users", "form": "percent"}, {"of": "w_heal", "at": 0, "icon": "heart", "form": "percent"}, {"of": "w_more", "at": 0, "icon": "package", "form": "percent"}], "levels": [{"gives": {"w_more": [0.05], "w_roads": [0.08], "w_heal": [0.5]}, "cost": {"bricks": 75}}, {"gives": {"w_more": [0.1], "w_roads": [0.16], "w_heal": [1]}, "cost": {"bricks": 167}}, {"gives": {"w_more": [0.15], "w_roads": [0.25], "w_heal": [1.5], "o_medicine_broth": [1]}, "cost": {"bricks": 183, "furniture": 47}}], "new": "Herb Gardens make more medicine from less water", "recipes": ["medicine_broth"], "endless": {"step": {"w_more": [0.05]}, "rate": 1.15, "cost": {"bricks": 125}}},
+    {"id": "c_march", "branch": "command", "tier": 1, "col": 0.5, "name": "Quick march", "icon": "footprints", "text": "Squads walk faster and need less food", "needs": [], "gains": [{"of": "c_march", "at": 0, "icon": "footprints", "form": "percent"}, {"of": "c_food", "at": 0, "icon": "soup", "form": "less"}], "levels": [{"gives": {"c_march": [0.12], "c_food": [0.2]}, "cost": {"cloth": 12, "bread": 25}}, {"gives": {"c_march": [0.22], "c_food": [0.35]}, "cost": {"clothes": 18, "bread": 40}}, {"gives": {"c_march": [0.3], "c_food": [0.5], "f_loot": [1]}, "cost": {"clothes": 32, "medicine": 65}}], "new": "Cleared nests also give metal and tools"},
+    {"id": "c_squads", "branch": "command", "tier": 1, "col": 1.5, "name": "More squads", "icon": "flag", "text": "More squads, stripes make Guards stronger", "needs": [], "gains": [{"of": "c_squads", "at": 0, "icon": "flag", "form": "plus"}, {"of": "c_stripes", "at": 0, "icon": "award", "form": "percent"}], "levels": [{"gives": {"c_squads": [1], "c_stripes": [0.04]}, "cost": {"cloth": 12, "bread": 25}}, {"gives": {"c_squads": [1], "c_stripes": [0.07]}, "cost": {"clothes": 18, "bread": 40}}, {"gives": {"c_squads": [2], "c_stripes": [0.1], "f_spoils": [8]}, "cost": {"clothes": 32, "medicine": 65}}], "new": "Cleared nests bring metal every day"},
+    {"id": "c_size", "branch": "command", "tier": 2, "col": 0.5, "name": "Bigger squads", "icon": "users", "text": "More Guards in every squad", "needs": ["c_march", "c_squads"], "fork": "c_scout", "gains": [{"of": "c_size", "at": 0, "icon": "users", "form": "plus"}], "levels": [{"gives": {"c_size": [1]}, "cost": {"cloth": 20, "bread": 40}}, {"gives": {"c_size": [2]}, "cost": {"clothes": 27, "bread": 60}}, {"gives": {"c_size": [4], "x_carry": [1]}, "cost": {"clothes": 50, "medicine": 100}}], "new": "Nobody in a squad dies any more"},
+    {"id": "c_scout", "branch": "command", "tier": 2, "col": 1.5, "name": "Long look", "icon": "search", "text": "Scouts see more land at once", "needs": ["c_march", "c_squads"], "fork": "c_size", "gains": [{"of": "c_scout", "at": 0, "icon": "search", "form": "percent"}], "levels": [{"gives": {"c_scout": [0.5]}, "cost": {"cloth": 20, "bread": 40}}, {"gives": {"c_scout": [1]}, "cost": {"clothes": 27, "bread": 60}}, {"gives": {"c_scout": [1.5], "x_fetch": [1]}, "cost": {"clothes": 50, "medicine": 100}}], "new": "Scouts also open what they find"},
+    {"id": "c_more", "branch": "command", "tier": 3, "col": 1, "name": "Old hands", "icon": "swords", "text": "Guards hit harder away from home", "needs": ["c_size", "c_scout"], "gains": [{"of": "c_more", "at": 0, "icon": "swords", "form": "percent"}], "levels": [{"gives": {"c_more": [0.05]}, "cost": {"cloth": 25, "bread": 50}}, {"gives": {"c_more": [0.1]}, "cost": {"clothes": 36, "bread": 80}}, {"gives": {"c_more": [0.15], "x_rest": [1]}, "cost": {"clothes": 70, "medicine": 140}}], "new": "Squads heal while they walk", "endless": {"step": {"c_more": [0.04]}, "rate": 1.15, "cost": {"clothes": 33, "bread": 73}}},
+    {"id": "e_wear", "branch": "engineer", "tier": 1, "col": 0.5, "name": "Good steel", "icon": "anvil", "text": "Weapons and clothes last longer", "needs": [], "gains": [{"of": "e_wear", "at": 0, "icon": "anvil", "form": "percent"}], "levels": [{"gives": {"e_wear": [0.4]}, "cost": {"metal": 20, "tools": 6}}, {"gives": {"e_wear": [0.8]}, "cost": {"steel": 13, "tools": 21}}, {"gives": {"e_wear": [1.2], "x_whole": [1]}, "cost": {"steel": 31, "components": 31}}], "new": "They never break any more"},
+    {"id": "e_walls", "branch": "engineer", "tier": 1, "col": 1.5, "name": "Thick walls", "icon": "brick-wall", "text": "Everything you build stands more", "needs": [], "gains": [{"of": "e_walls", "at": 0, "icon": "brick-wall", "form": "percent"}], "levels": [{"gives": {"e_walls": [0.25]}, "cost": {"bricks": 33}}, {"gives": {"e_walls": [0.5]}, "cost": {"bricks": 92}}, {"gives": {"e_walls": [0.75], "x_thorns": [0.05]}, "cost": {"bricks": 200}}], "new": "Whoever strikes a wall gets hurt"},
+    {"id": "e_crack", "branch": "engineer", "tier": 2, "col": 0.5, "name": "Shell breaker", "icon": "gem", "text": "Shells stop less", "needs": ["e_wear", "e_walls"], "fork": "e_mend", "gains": [{"of": "e_crack", "at": 0, "icon": "shield", "form": "less"}], "levels": [{"gives": {"e_crack": [0.2]}, "cost": {"metal": 30, "tools": 9}}, {"gives": {"e_crack": [0.4]}, "cost": {"steel": 15, "tools": 25}}, {"gives": {"e_crack": [0.6], "x_split": [1]}, "cost": {"steel": 31, "components": 31}}], "new": "Your strong move goes through every shell"},
+    {"id": "e_mend", "branch": "engineer", "tier": 2, "col": 1.5, "name": "Quick repair", "icon": "wrench", "text": "Buildings mend faster after an attack", "needs": ["e_wear", "e_walls"], "fork": "e_crack", "gains": [{"of": "e_mend", "at": 0, "icon": "wrench", "form": "percent"}], "levels": [{"gives": {"e_mend": [0.7]}, "cost": {"bricks": 50}}, {"gives": {"e_mend": [1.3]}, "cost": {"bricks": 108}}, {"gives": {"e_mend": [2], "x_now": [1]}, "cost": {"bricks": 200}}], "new": "They mend during an attack too"},
+    {"id": "e_more", "branch": "engineer", "tier": 3, "col": 1, "name": "Ever sharper", "icon": "sword", "text": "All weapons hit harder, better ones most", "needs": ["e_crack", "e_mend"], "gains": [{"of": "e_more", "at": 0, "icon": "swords", "form": "percent"}, {"of": "e_marks", "at": 0, "icon": "star", "form": "percent"}], "levels": [{"gives": {"e_more": [0.06], "e_marks": [0.08]}, "cost": {"steel": 11, "components": 13}}, {"gives": {"e_more": [0.12], "e_marks": [0.16]}, "cost": {"steel": 29, "components": 28}}, {"gives": {"e_more": [0.18], "e_marks": [0.25], "x_half": [1]}, "cost": {"steel": 59, "components": 58}}], "new": "Every second shot of yours is free", "endless": {"step": {"e_more": [0.04]}, "rate": 1.15, "cost": {"steel": 18, "components": 21}}},
+    {"id": "p_blast", "branch": "powder", "tier": 1, "col": 0.5, "name": "Bigger blasts", "icon": "target", "text": "Blasts reach further and fly further", "needs": [], "gains": [{"of": "p_blast", "at": 0, "icon": "target", "form": "percent"}, {"of": "p_range", "at": 0, "icon": "move-horizontal", "form": "percent"}], "levels": [{"gives": {"p_blast": [0.15], "p_range": [0.1]}, "cost": {"powder": 23, "bricks": 10}}, {"gives": {"p_blast": [0.28], "p_range": [0.2]}, "cost": {"powder": 58, "bricks": 26}}, {"gives": {"p_blast": [0.4], "p_range": [0.3], "p_burn": [4.5]}, "cost": {"powder": 124, "bricks": 55}}], "new": "Every blast leaves a fire behind"},
+    {"id": "p_mill", "branch": "powder", "tier": 1, "col": 1.5, "name": "Fine grain", "icon": "factory", "text": "Faster Powder mills, bigger convoy", "needs": [], "gains": [{"of": "p_mill", "at": 0, "icon": "cog", "form": "percent"}, {"of": "p_cart", "at": 0, "icon": "truck", "form": "plus"}], "levels": [{"gives": {"p_mill": [0.3], "p_cart": [20]}, "cost": {"sulphur": 117}}, {"gives": {"p_mill": [0.55], "p_cart": [40]}, "cost": {"powder": 58, "bricks": 26}}, {"gives": {"p_mill": [0.8], "p_cart": [60], "x_grain": [1]}, "cost": {"powder": 124, "bricks": 55}}], "new": "Every batch gives one more powder"},
+    {"id": "p_nest", "branch": "powder", "tier": 2, "col": 0.5, "name": "Nest breaker", "icon": "biohazard", "text": "Blasts tear up whatever sleeps in nests", "needs": ["p_blast", "p_mill"], "fork": "p_mines", "gains": [{"of": "p_nest", "at": 0, "icon": "biohazard", "form": "percent"}], "levels": [{"gives": {"p_nest": [1]}, "cost": {"powder": 52, "bricks": 23}}, {"gives": {"p_nest": [1.5]}, "cost": {"powder": 98, "bricks": 44}}, {"gives": {"p_nest": [2], "x_stun": [1.2]}, "cost": {"powder": 169, "bricks": 76}}], "new": "Every blast stuns whoever it hits"},
+    {"id": "p_mines", "branch": "powder", "tier": 2, "col": 1.5, "name": "Mine belt", "icon": "shield-plus", "text": "Mines lie before your land", "needs": ["p_blast", "p_mill"], "fork": "p_nest", "gains": [{"of": "p_mines", "at": 0, "icon": "shield-plus", "form": "plus"}], "levels": [{"gives": {"p_mines": [4]}, "cost": {"powder": 52, "bricks": 23}}, {"gives": {"p_mines": [8]}, "cost": {"powder": 98, "bricks": 44}}, {"gives": {"p_mines": [14], "x_relay": [1]}, "cost": {"powder": 169, "bricks": 76}}], "new": "New mines are laid during attacks too"},
+    {"id": "p_more", "branch": "powder", "tier": 3, "col": 1, "name": "Loud thunder", "icon": "flame", "text": "Every blast hits harder", "needs": ["p_nest", "p_mines"], "gains": [{"of": "p_more", "at": 0, "icon": "flame", "form": "percent"}], "levels": [{"gives": {"p_more": [0.06]}, "cost": {"powder": 46, "bricks": 20}}, {"gives": {"p_more": [0.12]}, "cost": {"powder": 104, "bricks": 47}}, {"gives": {"p_more": [0.18], "x_echo": [1]}, "cost": {"powder": 188, "bricks": 85}}], "new": "Every third blast goes off twice", "endless": {"step": {"p_more": [0.05]}, "rate": 1.15, "cost": {"powder": 65, "bricks": 29}}}
   ]
 }

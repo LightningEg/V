@@ -52,9 +52,9 @@ func _every_fourth() -> void:
 			if e["type"] in ["hero_impact", "hero_move"]:
 				order.append(e["type"])
 	check(order.size() >= 8 and order.slice(0, 8) == ["hero_impact", "hero_impact", "hero_impact", "hero_move", "hero_impact", "hero_impact", "hero_impact", "hero_move"], "every fourth blow is the strong one, all by itself")
-	sim.skills.perks = {"f_quick": 2}
+	sim.skills.perks = {"f_arm": 2}
 	sim.skills._apply()
-	check(sim.moves.every() == 2, "Practice brings it sooner")
+	check(sim.moves.every() == int(sim.skills.power("f_quick")) and sim.moves.every() < 4, "Strong arm brings it sooner")
 
 func _each_weapon() -> void:
 	var sim = armed("machete")
@@ -147,7 +147,7 @@ func check_guard(sim) -> bool:
 func _forks() -> void:
 	var sim := make()
 	rich(sim, 900)
-	for id in ["f_arm", "f_quick", "f_blood"]:
+	for id in ["f_arm", "f_blood"]:
 		check(sim.skills.learn(id)["ok"], "learned: " + id)
 	var closed: Dictionary = sim.skills.learn("f_volley")
 	check(not closed["ok"] and closed["reason"] == "You chose Hot blood.", "the other side is closed now")

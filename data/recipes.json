@@ -20,12 +20,12 @@
   {"id": "gun_parts", "station": "gunsmith", "inputs": {"metal": 1, "tools": 1}, "outputs": {"gun_parts": 1}, "work_seconds": 20, "min_tier": "settlers"},
   {"id": "bricks", "station": "kiln", "inputs": {"stone": 3}, "outputs": {"bricks": 1}, "work_seconds": 14, "min_tier": "engineers", "line": 3},
   {"id": "clothes", "station": "loom", "inputs": {"cloth": 2}, "outputs": {"clothes": 1}, "work_seconds": 17, "min_tier": "engineers", "line": 3},
-  {"id": "fuel_slow", "station": "kiln", "inputs": {"wood": 3}, "outputs": {"fuel": 2}, "work_seconds": 13, "min_tier": "survivors", "skill": ["m_slow"], "replaces": "fuel"},
-  {"id": "metal_scrap", "station": "smelter", "inputs": {"scrap": 4}, "outputs": {"metal": 2}, "work_seconds": 22, "min_tier": "settlers", "skill": ["g_melt"], "replaces": "metal"},
-  {"id": "medicine_broth", "station": "herb_garden", "inputs": {"water": 3}, "outputs": {"medicine": 2}, "work_seconds": 22, "min_tier": "settlers", "skill": ["g_broth", "f_broth"], "replaces": "medicine"},
-  {"id": "steel", "station": "smelter", "inputs": {"metal": 3}, "outputs": {"steel": 1}, "work_seconds": 20, "min_tier": "settlers", "skill": ["m_steel", "f_steel"], "line": 3},
-  {"id": "components_steel", "station": "electronics_lab", "inputs": {"steel": 1, "scrap": 2}, "outputs": {"components": 2}, "work_seconds": 29, "min_tier": "engineers", "skill": ["m_steel", "f_steel"], "line": 3},
-  {"id": "furniture", "station": "sawmill", "inputs": {"planks": 4}, "outputs": {"furniture": 1}, "work_seconds": 20, "min_tier": "settlers", "skill": ["m_furn", "t_furn"], "line": 3},
+  {"id": "fuel_slow", "station": "kiln", "inputs": {"wood": 3}, "outputs": {"fuel": 2}, "work_seconds": 13, "min_tier": "survivors", "skill": ["m_pace"], "replaces": "fuel"},
+  {"id": "metal_scrap", "station": "smelter", "inputs": {"scrap": 4}, "outputs": {"metal": 2}, "work_seconds": 22, "min_tier": "settlers", "skill": ["m_pace"], "replaces": "metal"},
+  {"id": "medicine_broth", "station": "herb_garden", "inputs": {"water": 3}, "outputs": {"medicine": 2}, "work_seconds": 22, "min_tier": "settlers", "skill": ["w_more"], "replaces": "medicine"},
+  {"id": "steel", "station": "smelter", "inputs": {"metal": 3}, "outputs": {"steel": 1}, "work_seconds": 20, "min_tier": "settlers", "skill": ["m_more"], "line": 3},
+  {"id": "components_steel", "station": "electronics_lab", "inputs": {"steel": 1, "scrap": 2}, "outputs": {"components": 2}, "work_seconds": 29, "min_tier": "engineers", "skill": ["m_more"], "line": 3},
+  {"id": "furniture", "station": "sawmill", "inputs": {"planks": 4}, "outputs": {"furniture": 1}, "work_seconds": 20, "min_tier": "settlers", "skill": ["m_early"], "line": 3},
   {"id": "sulphur", "station": "sulphur_pit", "inputs": {}, "outputs": {"sulphur": 1}, "work_seconds": 10, "min_tier": "pioneers", "source": true, "alone": [2, 4, 7, 11, 16]},
   {"id": "powder", "station": "powder_mill", "inputs": {"sulphur": 3}, "outputs": {"powder": 2}, "work_seconds": 16, "min_tier": "pioneers"}
  ]

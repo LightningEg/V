@@ -96,9 +96,9 @@ func _effects() -> void:
 	var hp: int = u.hp
 	sim.combat._strike(Vector3(13, 0, 14), Vector3(1, 0, 0), sim.gear.rule("rifle"), 20, 8.0, u, 1.0, {"type": "hero"})
 	check(hp - u.hp == 20, "the Master of the Ammo bench: shots go through")
-	sim.skills.perks["c_squads"] = 2
+	sim.skills.perks["c_squads"] = 3
 	sim.skills.perks["c_size"] = 3
-	sim.skills.perks["c_food"] = 2
+	sim.skills.perks["c_march"] = 3
 	sim.skills._apply()
 	check(sim.squads.slots() == 3 and sim.squads.price(4) == {"bread": 4}, "Command: three squads, half the bread")
 

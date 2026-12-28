@@ -53,9 +53,11 @@ func prepare(sim, id: String) -> Array:
 	check(cmd(sim, "learn", needs[0])["ok"], "fixture: %s before %s" % [needs[0], id])
 	return out + [needs[0]]
 
-func teach(sim, id: String) -> void:
-	if sim.skills.has(id):
+func teach(sim, id: String, level: int = 1) -> void:
+	if sim.skills.level(id) >= level:
 		return
+	if level > 1:
+		teach(sim, id, level - 1)
 	prepare(sim, id)
 	rich(sim)
 	var done := cmd(sim, "learn", id)
@@ -85,12 +87,14 @@ func _every_skill() -> void:
 		var goods := stored(sim)
 		var coins := int(sim.neighbors.coins)
 		var done := cmd(sim, "learn", id)
-		var paid: bool = perk_rows[id]["cost"].keys().all(func(g): return int(stored(sim)[g]) == int(goods[g]) - int(perk_rows[id]["cost"][g]))
-		var known: bool = sim.skills.has(id) and (not perk_rows[id].has("twin") or sim.skills.has(perk_rows[id]["twin"]))
+		var paid: bool = perk_rows[id]["levels"][0]["cost"].keys().all(func(g): return int(stored(sim)[g]) == int(goods[g]) - int(perk_rows[id]["levels"][0]["cost"][g]))
+		var known: bool = sim.skills.has(id) and sim.skills.level(id) == 1
 		check(done["ok"] and paid and known and int(sim.neighbors.coins) == coins, "%s: learned for its price (%s)" % [id, done["reason"]])
+		empty(sim)
+		sim.neighbors.coins = 0
 		goods = stored(sim)
-		check(not cmd(sim, "learn", id)["ok"] and stored(sim) == goods, "%s: never paid twice" % id)
-	check(not cmd(town(), "forget", "m_hands")["ok"], "what is bought stays bought")
+		check(not cmd(sim, "learn", id)["ok"] and stored(sim) == goods, "%s: nothing without its price" % id)
+	check(not cmd(town(), "forget", "m_pace")["ok"], "what is bought stays bought")
 
 func _blocks() -> void:
 	var sim := town()
@@ -101,23 +105,21 @@ func _blocks() -> void:
 			out[p["id"]] = p
 		return out
 	sim.neighbors.coins = 0
-	check(rows.call("make")["m_hands"]["block"] == "goods" and rows.call("make")["m_hands"]["words"] == "Not enough" and sim.skills.snapshot() == {}, "a new town knows nothing and saves nothing")
+	check(rows.call("make")["m_pace"]["block"] == "goods" and rows.call("make")["m_pace"]["words"] == "Not enough" and sim.skills.snapshot() == {}, "a new town knows nothing and saves nothing")
 	var before: String = state_without_price(sim)
-	check(not cmd(sim, "learn", "m_hands")["ok"] and state_without_price(sim) == before and not sim.skills.can_learn_any("make"), "without goods or gold nothing is learned")
+	check(not cmd(sim, "learn", "m_pace")["ok"] and state_without_price(sim) == before and not sim.skills.can_learn_any("make"), "without goods or gold nothing is learned")
 	rich(sim)
-	check(rows.call("make")["m_fine"]["block"] == "link" and rows.call("make")["m_fine"]["words"] == "First: Steel" and not cmd(sim, "learn", "m_fine")["ok"], "Fine works needs Steel first")
-	teach(sim, "f_steel")
-	check(rows.call("make")["m_steel"]["twin"] and rows.call("make")["m_fine"]["block"] != "link", "Steel learned as a fighter counts for the maker")
+	check(rows.call("make")["m_fine"]["block"] == "link" and rows.call("make")["m_fine"]["words"] == "First: Well oiled or Self-starters" and not cmd(sim, "learn", "m_fine")["ok"], "Fine works needs one of the first row")
 	teach(sim, "m_fine")
-	check(sim.skills.has("m_fine") and not cmd(sim, "learn", "m_mass")["ok"] and rows.call("make")["m_mass"]["words"] == "You chose Fine works", "a fork: only one of the two in the last row can be had")
-	teach(sim, "t_coin")
+	check(sim.skills.has("m_fine") and not cmd(sim, "learn", "m_mass")["ok"] and rows.call("make")["m_mass"]["words"] == "You chose Fine works", "a fork: only one of the two in a row can be had")
+	teach(sim, "t_price")
 	empty(sim)
 	sim.neighbors.coins = 1000
 	var row: Dictionary = rows.call("gather")["g_bag"]
 	var price := 0
 	for good in row["cost"]:
 		price += maxi(0, int(row["cost"][good]) - sim.inventory.available(good)) * sim.skills.coin_price(good)
-	check(row["coins"] == price and price > 0 and row["block"] == "" and cmd(sim, "learn", "g_bag")["ok"] and sim.neighbors.coins == 1000 - price and sim.inventory.cargo_capacity == 30, "gold pays for goods that are missing (%d)" % price)
+	check(row["coins"] == price and price > 0 and row["block"] == "" and cmd(sim, "learn", "g_bag")["ok"] and sim.neighbors.coins == 1000 - price and sim.inventory.cargo_capacity == 34, "gold pays for goods that are missing (%d)" % price)
 
 func _switch() -> void:
 	var sim := town()
@@ -126,14 +128,14 @@ func _switch() -> void:
 	check(sim.lines(smelter.id).size() == 1 and sim.skills.line_chips(smelter)[1]["line"] == null and sim.skills.line_chips(smelter)[1]["perk"] != "", "a small Smelter makes metal only: steel needs level 3 or its skill")
 	smelter.accept_input("scrap", 4)
 	smelter.output["metal"] = 3
-	teach(sim, "m_steel")
+	teach(sim, "m_more", 3)
 	check(sim.lines(smelter.id).map(func(l): return l.recipe_id) == ["metal", "steel"] and smelter.input["scrap"] == 4 and smelter.output["metal"] == 3, "learned: the machine makes both, and keeps what lay in it")
 	var kiln = machine(sim, "kiln", 1)
 	kiln.accept_input("wood", 7)
 	kiln.output["fuel"] = 2
 	kiln.progress = 12.0
-	teach(sim, "m_slow")
-	check(kiln.recipe_id == "fuel_slow" and kiln.input["wood"] == 7 and kiln.output["fuel"] == 2 and is_equal_approx(kiln.progress, 18.0) and machine(sim, "kiln", 1).recipe_id == "fuel_slow", "Slow burn changes every Kiln in place, also a new one")
+	teach(sim, "m_pace", 3)
+	check(kiln.recipe_id == "fuel_slow" and kiln.input["wood"] == 7 and kiln.output["fuel"] == 2 and is_equal_approx(kiln.progress, 18.0) and machine(sim, "kiln", 1).recipe_id == "fuel_slow", "Well oiled 3 changes every Kiln in place, also a new one")
 	check(sim.skills.line_chips(kiln).size() == 2, "a Kiln shows fuel and the bricks to come")
 
 func _fine_works() -> void:
@@ -144,7 +146,7 @@ func _fine_works() -> void:
 	shop.accept_input("metal", 5)
 	while shop.has_inputs():
 		shop.step(1.0, 1.0)
-	check(shop.cycles == 5 and shop.produced["tools"] == 7 and shop.output["tools"] == 7 and shop.made_since(0, "tools") == 7, "Fine works: 7 tools from 5 batches")
+	check(shop.cycles == 5 and shop.produced["tools"] == 6 and shop.output["tools"] == 6 and shop.made_since(0, "tools") == 6, "Fine works: 6 tools from 5 batches")
 	var twin = load("res://scripts/sim/sim_station.gd").for_building(sim.config, sim.settlement, sim.settlement.buildings[sim.settlement.building_at_anchor(shop.anchor)])
 	check(twin.restore(shop.snapshot()) and twin.produced == shop.produced and twin.consumed == shop.consumed, "the made total survives a save")
 
@@ -212,7 +214,7 @@ func _same_twice() -> void:
 			w.request_role("gatherer")
 		for kind in ["sawmill", "kiln"]:
 			machine(sim, kind, 1)
-		for id in ["m_slow", "m_early", "g_crew", "g_finds", "f_loot"]:
+		for id in ["m_pace", "m_early", "g_crew", "g_more", "f_arm"]:
 			teach(sim, id)
 		for i in 1500:
 			sim.step()
@@ -272,7 +274,7 @@ func _old_save(world: World) -> void:
 	check(busy > 0 and not Save.decode(works, sim.config).is_empty(), "an old save with %d machines at work loads" % busy)
 	var staged: Dictionary = Save.decode(age(raw, [2, 1, 0]), sim.config)
 	world._restore_session(staged)
-	check(world.sim.skills.has("g_bag") and world.sim.inventory.cargo_capacity == 30 and world.sim.inventory.stock_snapshot()["wood"] == raw["ledger"]["stock"]["wood"], "training became skills, storage is the same")
+	check(world.sim.skills.has("g_bag") and world.sim.inventory.cargo_capacity == 34 and world.sim.inventory.stock_snapshot()["wood"] == raw["ledger"]["stock"]["wood"], "training became skills, storage is the same")
 	check(world.save_checkpoint(SAVE_PATH) and world.load_checkpoint(SAVE_PATH) and world.sim.strategy.traits == {"packing": 0, "fieldcraft": 0, "craftsmanship": 0}, "and it saves in the new way")
 
 ## Goods the hero took for an order pass a machine that would like them.
@@ -315,7 +317,7 @@ func _full_cache(world: World) -> void:
 func _save_again(world: World) -> void:
 	var sim = world.sim
 	var room: int = sim.inventory.holder_capacity("hq")
-	for id in ["m_slow", "m_care", "g_crew", "t_coin"]:
+	for id in ["m_pace", "m_more", "g_crew", "t_price"]:
 		teach(sim, id)
 	empty(sim)
 	sim.inventory.set_holder_capacity("hq", room)
@@ -331,7 +333,7 @@ func _save_again(world: World) -> void:
 	var differ: Array = before.keys().filter(func(k): return var_to_str(before[k]) != var_to_str(after[k]))
 	check(differ.is_empty() and world.sim.workers.map(func(w): return w.cap) == caps, "exactly as it was (%s)" % str(differ))
 	var raw: Dictionary = Save.read_raw(SAVE_PATH)
-	for change in [{"looted": -1}, {"looted": 99}, {"perks": ["m_hands", "m_hands"]}]:
+	for change in [{"looted": -1}, {"looted": 99}, {"perks": ["m_pace", "m_pace"]}, {"set": 3}, {"queue": "g_bag"}, {"kept": {"g_bag": [NAN]}}, {"kept": {"no_such": [1.0]}}]:
 		var wrong := raw.duplicate(true)
 		wrong["skills"].merge(change, true)
 		check(Save.decode(wrong, sim.config).is_empty(), "a broken record is refused (%s)" % str(change))

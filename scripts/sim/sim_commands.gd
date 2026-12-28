@@ -353,6 +353,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				sim.neighbors.coins -= coin_cost
 				_event(result, "section_claimed", {"cell": cell})
 				sim.raids.town_grew(cell)
+				sim.skills.land_claimed(cell)
 				var moves := Borders.push(sim, cell)
 				if second != settlement.NO_SQUARE: # the other half of this land
 					settlement.owned[second] = true
@@ -422,12 +423,16 @@ static func _deal(sim, c: Dictionary, result: Dictionary) -> void:
 	result["ok"] = done["ok"]
 	result["reason"] = done["reason"]
 
-## Skills: {action: "learn", id}. With coins: true (here, for gear and for hiring) coins stand in for short goods.
+## Skills: {action: "learn" | "list" | "unlist", id}; the list is what the town buys next. With coins: true (here, for gear and for hiring) coins stand in for short goods.
 static func _skills(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown skills action."}
 	match str(c.get("action", "")):
 		"learn":
 			done = sim.skills.learn(str(c.get("id", "")), c.get("coins") == true)
+		"list":
+			done = sim.skills.list_add(str(c.get("id", "")))
+		"unlist":
+			done = sim.skills.list_drop(str(c.get("id", "")))
 	result["ok"] = bool(done["ok"])
 	result["reason"] = str(done["reason"])
 

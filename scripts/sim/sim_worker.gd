@@ -239,6 +239,10 @@ func go_wait() -> void:
 		state = "going_home"
 
 ## The sim's resource nodes (null in a bare test worker without a board).
+## Is a skill there that changes how people gather?
+func _knows(effect: String) -> bool:
+	return board != null and board.sim() != null and board.sim().skills.has(effect)
+
 func _fields():
 	return board.sim().fields if board != null and board.sim() != null else null
 
@@ -441,6 +445,10 @@ func step(delta: float, ledger: Ledger) -> void:
 		elif _travel(delta):
 			state = "gathering"
 			elapsed = 0.0
+			if cargo == 0 and work_kind() in ["wood", "scrap", "food"] and _knows("d_full"): # picked up on the way out
+				cargo_kind = work_kind()
+				cargo = mini(cap / 4, cap - 1)
+				produced += cargo
 	elif state == "gathering":
 		if requested_role != role:
 			_begin_return()
@@ -453,7 +461,8 @@ func step(delta: float, ledger: Ledger) -> void:
 				elapsed -= cadence
 				cargo_kind = work_kind()
 				if _fields() != null:
-					if _fields().take_node(gather_node, 1) < 1:
+					var spares: bool = produced % 4 == 3 and _fields().units_of(gather_node) > 0 and _knows("x_spare") # it stays where it grows
+					if not spares and _fields().take_node(gather_node, 1) < 1:
 						break
 				cargo += 1
 				produced += 1

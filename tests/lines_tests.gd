@@ -37,8 +37,7 @@ func _open() -> void:
 	check(sim.lines(t[1]).map(func(l): return l.recipe_out.keys()[0]) == ["planks", "furniture"], "level 3 adds furniture, planks go on")
 	check(sim.machine_ids() == [t[1]] and sim.station_ids().size() == 2, "one machine, two lines")
 	t = town_with("sawmill", 1)
-	t[0].skills.perks["m_hands"] = true
-	t[0].skills.perks["m_furn"] = true
+	t[0].skills.perks["m_early"] = 3
 	t[0].skills._apply()
 	t[0].sync_lines()
 	check(t[0].lines(t[1]).size() == 2, "the skill opens it on a small one")

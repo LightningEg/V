@@ -366,3 +366,27 @@ Owner: "give more meaning to the items we have", then "i dont know how to use th
 - **It decides:** nobody comes whom the town could not feed for a day; no level that uses goods it has none of; nothing nobody here makes is waited for; nobody new while a good part of the people has nothing to do; not during an attack; not before what the player has in line. What it is short of, the town brings in or makes.
 - "Always leave of each good" and what is kept safe hold here too. "Up to so many people": 20 to 150, 60 at the start.
 - One line under the switch says what it is doing or what it waits for.
+
+## Skills: fewer, bigger (2026-12-28; replaces what stands above about skills)
+- **44 skills instead of 74**, three levels each. The third one also does something new. The top one of every tree goes on after that without an end. One "or" in every tree, as before. What is picked stays picked (owner).
+- **Two together:** with both learned (one level each is enough) something extra, at no price; both cards say so.
+- Hot blood + Bigger blasts: every tenth kill explodes.
+- Strong crew + Good life: gatherers never walk back empty.
+- Fine works + Firm price: fine goods sell for three times as much.
+- Drill + Old hands: guards heal everywhere, not only at home.
+- Strong arm + Light feet: you run while monsters are near.
+- Sharp towers + Thick walls: towers shoot faster while walls are struck.
+- Well oiled + Fast builders: every finished site gives a tenth back.
+- Good friends + Self-starters: finished orders also bring a machine part.
+- **Buy for me:** puts the next level of a skill on a list, in the player's order; a second tap takes it off. The town saves up for the first one, buys it when the goods are there, and goes on. Never with coins, never with what is kept safe, and it leaves 20 of food, water, medicine and fuel. Other things the town buys by itself leave those goods alone. Not in the practice land.
+
+| Tree | Level 3 of each |
+|---|---|
+| Make | **Well oiled**: kilns and Smelters make more from less; **Self-starters**: every Sawmill also makes furniture; **Big works**: new machines start at level 2; **Fine works**: machines of every level make fine pieces; **Careful work**: every Smelter also makes steel; **Skilled hands**: every fifth batch gives double |
+| Gather | **Strong crew**: what they gather from lasts a third longer; **Big bag**: on your land your bag empties itself; **Light feet**: one swing takes it, not two; **Bigger Camps**: people at Camps carry twice as much; **Quick fingers**: everything grows back twice as fast; **Rich harvest**: people also find fuel, metal and medicine |
+| Fight | **Strong arm**: every blow also hits those beside it; **Drill**: a fallen Guard gets up once every fight; **Sharp towers**: towers shoot at two at once; **Hot blood**: each kill also heals you; **Volley**: towers shoot along too; **Thick skin**: badly hurt, you take only half |
+| Trade | **Big packs**: a Trader sells in two villages each trip; **Firm price**: coins pay two thirds of any skill; **Good friends**: choose one of two orders, swap daily; **Great packs**: traders walk twice as fast; **Safe roads**: robbed Traders keep their goods |
+| Town | **Full shelves**: two more beds in every home; **Fast builders**: sites go on when nobody is there; **Strong backs**: haulers run when their hands are empty; **Cheap land**: new land brings 40 of its own good; **Quick raises**: upgrades cost a fifth less; **Good life**: herb Gardens make more medicine from less water |
+| Command | **Quick march**: cleared nests also give metal and tools; **More squads**: cleared nests bring metal every day; **Bigger squads**: nobody in a squad dies any more; **Long look**: scouts also open what they find; **Old hands**: squads heal while they walk |
+| Engineer | **Good steel**: they never break any more; **Thick walls**: whoever strikes a wall gets hurt; **Shell breaker**: your strong move goes through every shell; **Quick repair**: they mend during an attack too; **Ever sharper**: every second shot of yours is free |
+| Powder | **Bigger blasts**: every blast leaves a fire behind; **Fine grain**: every batch gives one more powder; **Nest breaker**: every blast stuns whoever it hits; **Mine belt**: new mines are laid during attacks too; **Loud thunder**: every third blast goes off twice |

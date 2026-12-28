@@ -205,7 +205,7 @@ func broken(id: int) -> bool:
 func use(id: int, amount: int = 1) -> void:
 	if not items.has(id) or broken(id):
 		return
-	items[id]["wear"] = mini(most_wear(id), int(items[id]["wear"]) + amount)
+	items[id]["wear"] = mini(most_wear(id) - (1 if sim.skills.has("x_whole") else 0), int(items[id]["wear"]) + amount)
 	if broken(id):
 		sim.emit_event({"type": "item_broken", "item": id, "name": name_of(id)})
 

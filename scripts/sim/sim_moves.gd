@@ -8,6 +8,7 @@ extends RefCounted
 ## All of it lasts moments and is not saved.
 const HEAT_MOST := 5
 const HEAT_SECONDS := 8.0
+const BOOM := 2.2
 var _world_ref: WeakRef
 var sim:
 	get:
@@ -63,7 +64,17 @@ func step(delta: float) -> void:
 func fury() -> float:
 	return 1.0 + sim.skills.power("f_blood") * heat
 
-func killed() -> void:
+## The hero killed one: it heats the blood, and with Hot blood 3 it heals him. With Bigger blasts beside it every tenth goes off.
+var _tenth := 0
+func killed(e) -> void:
+	var hero = sim.hero
+	if sim.skills.has("x_drink") and hero.hp > 0:
+		hero.hp = mini(hero.max_hp, hero.hp + maxi(1, roundi(float(hero.max_hp) * sim.skills.power("x_drink"))))
+	if sim.skills.has("d_boom"):
+		_tenth = (_tenth + 1) % 10
+		if _tenth == 0: # a moment later, so that one blast does not set off the next within itself
+			var at := Vector3(e.position.x, 0, e.position.z)
+			sim.blasts.shells.append({"at": at, "left": 0.05, "wide": BOOM * sim.blasts.wide(), "amount": maxi(1, roundi(float(sim.gear.weapon()["damage"]) * 2.0 * sim.blasts.might())), "push": 1.6, "by": {}, "from": at, "look": "grenade"})
 	if sim.skills.has("f_blood"):
 		heat = mini(heat + 1, HEAT_MOST)
 		_heat_left = HEAT_SECONDS
@@ -82,7 +93,7 @@ func strike(weapon: Dictionary, amount: int, target) -> int:
 	arm["reach"] = float(weapon["reach"]) * float(move.get("reach", 1.0))
 	arm["arc"] = float(move.get("arc", weapon["arc"]))
 	arm["push"] = float(move.get("push", weapon["push"]))
-	if move.get("through", false):
+	if move.get("through", false) or sim.skills.has("x_split"):
 		arm["through"] = true
 	var hit := maxi(1, roundi(float(amount) * float(move["damage"]) * float(weapon.get("move_part", 1.0)) * sim.trips.move_factor()))
 	var shots := int(move.get("shots", 1))
@@ -107,6 +118,8 @@ func strike(weapon: Dictionary, amount: int, target) -> int:
 	else:
 		aims.append(at)
 		struck = combat.strike_all(hero.position, hero.facing, arm, hit, float(arm["reach"]), target, 1.0, by)
+	if weapon["look"] != "blast":
+		combat.beside(target, struck, hit, arm)
 	var stun := float(move.get("stun", 0.0))
 	var ends := float(move.get("ends", 0.0))
 	var fell := false

@@ -38,7 +38,7 @@ func _one_swing() -> void:
 		check(sim.fields.valid_data(kept) and sim.fields.restore(kept) and vein.all(func(x): return sim.fields.cut.has(x)), "and that is saved")
 		sim.hero_work.gather_once(sim)
 		check(not vein.any(func(x): return sim.fields.nodes.has(x)) and int(sim.inventory.cargo_snapshot()[kind]) == had + holds, "the second takes the whole %s, and what stands in one vein with it (%d)" % [kind, vein.size()])
-	sim.skills.perks["g_axe"] = true
+	sim.skills.perks["g_feet"] = 3
 	sim.skills._apply()
 	sim.inventory.cargo_capacity = 60
 	# A full bag leaves the rest where it is.

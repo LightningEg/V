@@ -24,6 +24,10 @@ var most := MOST
 ## things below waited for goods the town never kept that many of. At most this share of all storage for each good.
 var wish := {}
 const WISH_MOST := 0.125
+## The list of skills is what the player asked for: up to this share.
+const LIST_MOST := 0.3
+## Goods people live on: of these the usual rest stays also when the list buys; of others only what is kept safe.
+const NEEDED := ["food", "water", "medicine", "fuel"]
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -57,18 +61,29 @@ func set_most(n: int) -> bool:
 	return true
 
 ## Does the store have this without touching what stays? Also asked for what Engineers improve (sim_masters.gd).
-func spare(cost: Dictionary) -> bool:
+## `for_skill`: the first skill of the player's list, what everything else here leaves alone.
+func spare(cost: Dictionary, for_skill := false) -> bool:
+	return short_of(cost, for_skill).is_empty()
+
+## Good -> how many of a price are not to spare yet.
+func short_of(cost: Dictionary, for_skill := true) -> Dictionary:
+	var out := {}
+	if cost.is_empty():
+		return out
 	var need: Dictionary = sim.job_board.pending_need()
+	var saved: Dictionary = {} if for_skill else sim.skills.saves_for()
 	for good in cost:
-		var stays: int = maxi(leave, sim.job_board.safe_of(good)) + int(need.get(good, 0))
-		if sim.inventory.available(good) - stays < int(cost[good]):
-			return false
-	return true
+		var stays: int = maxi(0 if for_skill and not good in NEEDED else leave, sim.job_board.safe_of(good)) + int(need.get(good, 0)) + int(saved.get(good, 0))
+		var short: int = int(cost[good]) + stays - sim.inventory.available(good)
+		if short > 0:
+			out[good] = short
+	return out
 
 func _wishes() -> void:
 	wish = {}
 	if sim.settlement.land.number == 0:
 		return
+	_want(sim.skills.saves_for(), LIST_MOST)
 	if on.has("grow"):
 		_want(sim.grow.wants)
 	if does("raise"):
@@ -81,15 +96,18 @@ func _wishes() -> void:
 		if spare({"wood": hot}):
 			_want({"fuel": hot})
 
-func _want(cost: Dictionary) -> void:
+func _want(cost: Dictionary, share := WISH_MOST) -> void:
 	for good in cost:
 		var many: int = maxi(leave, sim.job_board.safe_of(good)) + int(cost[good])
-		wish[good] = maxi(int(wish.get(good, 0)), mini(many, int(sim.inventory.storage_capacity * WISH_MOST)))
+		wish[good] = maxi(int(wish.get(good, 0)), mini(many, int(sim.inventory.storage_capacity * share)))
 
 func step() -> void:
 	if sim.clock.ticks % EVERY == 24:
 		_wishes()
-	if on.is_empty() or sim.clock.ticks % EVERY != 25:
+	if sim.clock.ticks % EVERY != 25:
+		return
+	sim.skills.buy_next()
+	if on.is_empty():
 		return
 	if on.has("repair"):
 		_repair()

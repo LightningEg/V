@@ -272,6 +272,11 @@ func _finish(id: String) -> void:
 	var points := roundi(float(_worth_done(order)) * float(_cfg()["friendship"]))
 	var bonus := bonus_coins(int(order["gifts"]))
 	sim.neighbors.coins += bonus
+	if sim.skills.has("d_part"):
+		var kinds: Array = sim.trips.part_rules().keys().filter(func(part): return sim.trips.tier_of(part) == 1)
+		kinds.sort()
+		var part: String = kinds[(int(finished.get(id, 0)) + absi(hash(id))) % kinds.size()]
+		sim.trips.parts[part] = mini(int(sim.trips.parts.get(part, 0)) + 1, sim.trips.MAX_COUNT)
 	finished[id] = int(finished.get(id, 0)) + 1
 	last[id] = order["lines"][0]["good"]
 	open.erase(id)

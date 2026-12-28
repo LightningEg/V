@@ -150,7 +150,7 @@ func _in_the_city(world) -> void:
 		if sim.gear.items[id]["kind"] == "launcher":
 			sim.gear.worn["weapon"] = id
 	sim.skills.perks["p_mines"] = 2
-	sim.skills.perks["p_burn"] = 2
+	sim.skills.perks["p_blast"] = 3
 	sim.skills._apply()
 	sim.blasts.mines = 8
 	world.place_hero(Vector3(20, 0.8, 20))

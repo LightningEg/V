@@ -3,7 +3,7 @@ extends "res://tests/automation_tests.gd"
 ## the town makes the goods, a Trader and then the hero bring them, coins arrive, a skill opens a recipe,
 ## a machine changes to it and works, the game is saved, loaded and goes on the same.
 ## Fixtures: land, machines and raw goods are given. Coins and everything the skills cost are earned here.
-const TEACH := {"make": ["m_hands", "m_furn"]}
+const TEACH := {"make": ["m_pace", "m_early"]}
 
 func _run() -> void:
 	root.size = Vector2i(540, 960)
@@ -123,7 +123,7 @@ func _play(world: World) -> void:
 	check(finished(sim, id) == 2, "the hero finishes an order in %d trips" % trips)
 	world._apply_sim_events()
 
-	# 4. Two skills are paid with what the town made; the second opens Furniture.
+	# 4. Two skills are paid with what the town made; level 3 of the Sawmill opens Furniture.
 	var shop = null
 	for st in sim.stations.values():
 		if st.kind == "sawmill" and st.line_of == "":

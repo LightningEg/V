@@ -1467,3 +1467,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 ## 2026-12-28 — Where a new House goes when there is no room
 - **Asked (owner):** the free place farthest from HQ, once there is no room beside the Houses. Also for the first House (before: the player had to place it).
 - **Seen on a desktop in a staged scene** (four lands, no House, a full store): the House was built on the farthest land, 31 m from HQ, reached and finished; one look round took 1.4 ms. `grow_tests` has cases for it, written and never run, nor any other suite or the gate (owner). NOT on a phone, not on land in many pieces or with nests between.
+
+## 2026-12-28 — Skills: fewer, bigger
+- **Asked (owner):** see 05. Rules in 01, figures in 02, structure in 03.
+- **Old saves** keep everything their skills gave (`before`, `kept`).
+- **New suite** `skills_tests` (in the quick gate). Suites that name old skills were changed: attack, lines, moves, order_loop, orders_skills, play_flow, powder, round2_core, tiers, and `audit/city_tour`; expectations changed with the rules (three levels, more slots from Big bag, no twins).
+- **Not tested (owner: "Dont test till we finish all points"):** `skills_tests` was written and never run, nor the changed suites or the gate. The scripts load and the data passes its check. The game was started on a desktop (software drawing) in a staged scene: the list bought Big bag 1 for goods and went on saving for the next, a made-up old record was turned into the new skills and kept what it had, about 500 steps ran without a script error, two pages were looked at. The third levels and the pairs were NOT seen at work, nor the balance or the speed. NOT on a phone.

@@ -231,6 +231,19 @@ static func deposit(sim) -> Dictionary:
 	sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": 0, "full": rest > 0, "holder": holder})
 	return {"ok": true, "amount": amount, "holder": holder, "reason": "Deposited %d unit(s)." % amount + (" Storage is full; %d stay in the backpack." % rest if rest > 0 else "")}
 
+## Big bag 3: anywhere on his own land what he gathered goes into the nearest store with room, every few seconds. What he
+## took out for a machine stays with him.
+static func _send_home(sim) -> void:
+	if sim.combat_active or depositable(sim) <= 0 or not sim.combat.inside(sim.hero.position):
+		return
+	var holder: String = Hubs.drop_target(sim, sim.hero.position, 1)
+	if holder == "":
+		return
+	_trim_fetch(sim)
+	var amount: int = sim.inventory.deposit(holder, sim.hero_fetch)
+	if amount > 0:
+		sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": 0, "full": false, "holder": holder})
+
 ## What was taken by choice goes back first and is no new delivery.
 static func _put_back(sim, holder: String) -> int:
 	_trim_picked(sim)
@@ -744,6 +757,8 @@ func tick(sim, delta: float) -> void:
 		sim.hero_picked_at = ""
 	recover(sim)
 	serve_buildings(sim)
+	if sim.clock.ticks % 40 == 7 and sim.skills.has("x_home"):
+		_send_home(sim)
 	update_gather(sim, delta)
 
 ## Seconds of a swing at this good: his weapons help (sim_gear.gathers).

@@ -93,7 +93,7 @@ func _card() -> void:
 
 func _burning() -> void:
 	var sim := with_powder(20)
-	learn(sim, "p_burn", 1)
+	learn(sim, "p_blast", 3)
 	var u = dummy(sim, Vector3(20, 0, 14))
 	u.speed = 0.0
 	sim.combat._collect()
@@ -127,8 +127,7 @@ func _mines() -> void:
 func _skills_of_powder() -> void:
 	var sim := with_powder(300)
 	check(sim.skills.learn("p_blast")["ok"] and sim.blasts.wide() > 1.0, "bigger blasts")
-	check(sim.skills.learn("p_cart")["ok"] and sim.cities.load_most() > int(sim.cities.cfg["convoy"]["load"]), "a bigger wagon")
-	learn(sim, "p_range", 1)
+	check(sim.skills.learn("p_mill")["ok"] and sim.cities.load_most() > int(sim.cities.cfg["convoy"]["load"]), "a bigger wagon")
 	learn(sim, "p_more", 1)
 	check(sim.blasts.far() > 1.0 and sim.blasts.might() > 1.0, "further and harder")
 

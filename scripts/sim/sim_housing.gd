@@ -567,6 +567,8 @@ func load_of(worker) -> int:
 		total += int(sim.skills.power("w_haul"))
 	if sim.out.lives_out(worker) and Roles.job_of(worker.requested_role) == "gatherer":
 		total *= sim.out.LOADS # whoever lives on a land brings one big load
+	elif worker.camp_id != "" and sim.skills.has("x_twice"):
+		total *= 2
 	return total
 
 ## Strong: +4 carry; Quick: +10% speed (static, applied here).
@@ -600,7 +602,9 @@ func speed_for(worker) -> float:
 	if worker.job.get("type") == "transport" and specialist(worker, "transport"):
 		base *= 1.0 + float(content["roles"]["specialist"]["bonus"])
 	if worker.requested_role == "trader":
-		base *= sim.trips.wagon_speed()
+		base *= sim.trips.wagon_speed() * (2.0 if sim.skills.has("x_ride") else 1.0)
+	elif worker.cargo == 0 and worker.job.get("type") == "transport" and sim.skills.has("x_run") and Roles.job_of(worker.requested_role) == "hauler":
+		base *= 1.5
 	return base
 
 func count_action(worker, role: String) -> void:

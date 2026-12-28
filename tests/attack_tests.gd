@@ -350,19 +350,19 @@ func _people() -> void:
 func _skills() -> void:
 	var sim := make()
 	var learn := func(id): return sim.apply({"cmd": "skills", "action": "learn", "id": id})
-	check(not learn.call("m_hands")["ok"], "a skill needs goods or coins")
+	check(not learn.call("m_pace")["ok"], "a skill needs goods or coins")
 	rich(sim)
 	var planks: int = sim.inventory.stock_of("planks")
-	check(learn.call("m_hands")["ok"] and sim.inventory.stock_of("planks") < planks, "goods buy a skill, no level needed")
-	check(not learn.call("m_care")["ok"], "a deeper skill needs one below it")
-	check(learn.call("m_early")["ok"] and learn.call("m_care")["ok"], "then the way up is open")
+	check(learn.call("m_pace")["ok"] and sim.inventory.stock_of("planks") < planks, "goods buy a skill, no level needed")
+	check(not learn.call("m_fine")["ok"], "a deeper skill needs one below it")
+	check(learn.call("m_early")["ok"] and learn.call("m_fine")["ok"], "then the way up is open")
 	sim.inventory.transact({"planks": sim.inventory.stock_of("planks")}, {})
 	sim.neighbors.coins = 5000
 	var coins: int = sim.neighbors.coins
 	check(not learn.call("t_pack")["ok"] and sim.neighbors.coins == coins, "with goods short the plain button learns nothing and takes no coins")
 	learn = func(id): return sim.apply({"cmd": "skills", "action": "learn", "id": id, "coins": true})
 	check(learn.call("t_pack")["ok"] and sim.neighbors.coins < coins, "the coin button pays for goods that are short")
-	check(learn.call("f_arm")["ok"] and learn.call("f_loot")["ok"], "nothing is closed off by another choice")
+	check(learn.call("f_arm")["ok"] and learn.call("f_drill")["ok"], "nothing is closed off by another choice")
 
 func _records() -> void:
 	var sim := make()

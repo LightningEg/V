@@ -1070,7 +1070,7 @@ func apply_event(event: Dictionary) -> bool:
 		"robbed":
 			world.recruits[int(event["worker"])].hurt(event["from"])
 			_show_goods(event["goods"], "−", event["position"], LOST)
-			world.hud.toast.push_urgent("Raiders took %s. Road to %s closed" % [_goods_text(event["goods"]), sim.neighbors.stop_name(str(event["id"]))], "⚔", "road:%s" % event["id"])
+			world.hud.toast.push_urgent("Raiders %s. Road to %s closed" % ["took " + _goods_text(event["goods"]) if not event["goods"].is_empty() else "got nothing", sim.neighbors.stop_name(str(event["id"]))], "⚔", "road:%s" % event["id"])
 			world.sound.feedback("hurt")
 			world._save_soon()
 		"raiders_seen":
@@ -1139,6 +1139,11 @@ func apply_event(event: Dictionary) -> bool:
 			world._save_soon()
 		"first_fine":
 			world.hud.toast.push("A fine piece: %s. Sells double, or makes a better weapon" % Kit.words(event["good"]).to_lower(), "✦")
+			world._save_soon()
+		"skill_learned":
+			world.player.move_speed = world.strategy.movement_speed()
+			world.hud.toast.push("%s %d learned" % [event["name"], int(event["level"])], "★")
+			world.sound.feedback("complete")
 			world._save_soon()
 		"power_picked":
 			world.hud.toast.push("%s is yours" % sim.spoils.data["powers"][event["id"]]["name"], "★")

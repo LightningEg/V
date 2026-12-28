@@ -597,9 +597,10 @@ func units_factor(s: Vector2i) -> int:
 static func rich(s: Vector2i) -> int:
 	return maxi(1, Valley.depth(s))
 
-## How much sooner things grow back here.
+## How much sooner things grow back here. `sooner`: everywhere (Quick fingers 3).
+var sooner := 1.0
 func regrow_factor(s: Vector2i) -> float:
-	return float(trait_of(s).get("regrow", 1.0)) * _of_job(s, "regrow", 1.0) * (float(data["rim_regrow"]) if Valley.is_rim(s) else 1.0)
+	return sooner * float(trait_of(s).get("regrow", 1.0)) * _of_job(s, "regrow", 1.0) * (float(data["rim_regrow"]) if Valley.is_rim(s) else 1.0)
 
 ## How much harder a tower hits here.
 func hit_factor(anchor: Vector2i) -> float:

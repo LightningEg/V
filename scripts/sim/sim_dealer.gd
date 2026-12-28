@@ -320,6 +320,7 @@ func plan(w) -> bool:
 		route = {"id": nb.next_route_id, "trader_id": w.recruit_id, "auto": true}
 		nb.next_route_id += 1
 		nb.routes.append(route)
+	_go_round(w, best["stops"])
 	route["stops"] = best["stops"]
 	return true
 
@@ -331,6 +332,32 @@ func _tidy() -> void:
 		var id := int(r["trader_id"])
 		if id < 0 or id >= sim.workers.size() or sim.workers[id].health_status == "dead" or Roles.job_of(sim.workers[id].requested_role) != "trader":
 			sim.neighbors.remove_route(int(r["id"]))
+
+## Big packs 3: on the way he also stops at a second village that buys the same good. The first one gets half of it, so its
+## price falls less. Not on a trip that also buys something.
+func _go_round(w, stops: Array) -> void:
+	if not sim.skills.has("x_round") or stops.size() != 3 or stops[0]["load"].is_empty() or stops[1]["unload"].is_empty() or not stops[1]["load"].is_empty():
+		return
+	var nb = sim.neighbors
+	var first := str(stops[1]["village"])
+	var good := str(stops[0]["load"][0]["good"])
+	var many := int(stops[0]["load"][0]["up_to"])
+	if many < 4:
+		return
+	var from: Vector3 = nb.post(first)
+	var best := ""
+	var near := INF
+	for id in villages():
+		var gap: float = Vector2(nb.post(id).x - from.x, nb.post(id).z - from.z).length()
+		if id == first or gap >= near or sim.roads.closed(id) or not nb.def(id)["wants"].has(good) or nb.room_for(id, good) < many / 2 or sim.trade_post.sell_limit(id, good, many / 2) < many / 2:
+			continue
+		best = id
+		near = gap
+	# Not further than the whole way home from the first one: else a second trip is quicker.
+	if best == "" or near > Vector2(from.x - w.position.x, from.z - w.position.z).length():
+		return
+	stops[1]["unload"][0]["keep"] = many / 2
+	stops.insert(2, {"village": best, "load": [], "unload": [{"good": good, "keep": 0}]})
 
 func _trip(w, id: String) -> Dictionary:
 	if sim.roads.closed(id):

@@ -313,12 +313,26 @@ func _keep_target(last, reach: float):
 	var far: float = _gap(last.position, sim.hero.position) - last.radius
 	return last if far <= reach and far - (_gap(best.position, sim.hero.position) - best.radius) < NEARER else best
 
+var _free_hand := false
+
+## Strong arm 3: a blow or shot of the hero also hits those right beside the one it was meant for, half as hard. Not in the
+## same blow twice: a slash that reached them already is enough.
+const BESIDE := 1.6
+func beside(target, struck: Array, amount: int, weapon: Dictionary) -> void:
+	if target == null or not sim.skills.has("x_beside"):
+		return
+	for e in nearest_enemies(target.position, BESIDE, 4):
+		if e != target and not struck.has(e):
+			hit_enemy(e, maxi(1, roundi(float(amount) * 0.5)), sim.hero.position, float(weapon["push"]) * 0.5, weapon.get("through", false), {"type": "hero"}, weapon)
+
 func _hero_strike() -> void:
 	var weapon: Dictionary = sim.gear.weapon()
 	var amount := int(float(weapon["damage"]) * (1.0 + sim.skills.power("f_arm")) * sim.moves.fury())
 	var strong: bool = sim.moves.ready(weapon)
 	if int(weapon["ammo"]) > 0:
-		sim.strategy.take_ammo(int(weapon["ammo"]))
+		_free_hand = not _free_hand and sim.skills.has("x_half") # every second shot costs nothing
+		if not _free_hand:
+			sim.strategy.take_ammo(int(weapon["ammo"]))
 	if int(weapon.get("item", 0)) > 0:
 		sim.gear.use(int(weapon["item"]))
 	if weapon["look"] == "blast":
@@ -333,6 +347,7 @@ func _hero_strike() -> void:
 			sim.blasts.throw(sim.hero.position, _hero_target, float(weapon["splash"]), amount, float(weapon["push"]), {"type": "hero"}, "grenade")
 		return
 	var struck := strike_all(sim.hero.position, sim.hero.facing, weapon, amount, float(weapon["reach"]), _hero_target, float(weapon.get("cleave", cfg["hero"]["cleave"])), {"type": "hero"})
+	beside(_hero_target, struck, amount, weapon)
 	sim.emit_event({"type": "hero_impact", "look": weapon["look"], "hits": struck.size(), "aims": struck.map(func(e): return e.position) if weapon.has("shots") else [], "from": sim.hero.position, "to": _hero_target.position if _hero_target != null else sim.hero.position + sim.hero.facing * float(weapon["reach"])})
 
 ## Everything a blow or shot reaches. A slash and a spread take all in the arc, a shot one. `cleave`: what a swung
@@ -417,6 +432,9 @@ func stun(e, seconds: float) -> void:
 
 ## Every Guard who has somebody within reach shoots once more, at once.
 func volley(times: float) -> void:
+	if sim.skills.has("x_along"): # the towers are ready at once too
+		for key in _towers:
+			_towers[key] = 0.0
 	for g in sim.guards.units:
 		if g.away or g.hp <= 0 or g.state == "down":
 			continue
@@ -462,7 +480,7 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 	sim.emit_event({"type": "infected_hit", "enemy": e.id, "damage": before - e.hp, "position": e.position, "killed": not e.is_alive(), "stopped": stopped})
 	_brood(e)
 	if not e.is_alive() and str(by.get("type", "")) == "hero":
-		sim.moves.killed()
+		sim.moves.killed(e)
 		sim.spoils.killed(e)
 	if not e.is_alive() and str(_rule(e).get("attack", "")) == "burst":
 		fuses.append({"at": Vector3(e.position.x, 0, e.position.z), "left": FUSE, "blast": float(_rule(e)["blast"]), "damage": e.damage_out, "kind": e.kind, "band": e.band})
@@ -477,6 +495,8 @@ func hurt_hero(amount: int, from: Vector3) -> void:
 	var taken := _soften(-1, maxi(1, int(round(float(amount) * (1.0 - sim.gear.block())))))
 	if id > 0:
 		sim.gear.use(id)
+	if sim.skills.has("x_last") and hero.hp * 4 <= hero.max_hp:
+		taken = ceili(taken * 0.5)
 	hero.hp = maxi(0, hero.hp - taken)
 	hero_calm = 0.0
 	hero_rest = 0.0
@@ -1161,7 +1181,7 @@ func _blow(u) -> void:
 		"hq":
 			hurt_hq(_breaks(u))
 		_:
-			hurt_building(u.focus["anchor"], _breaks(u))
+			_strikes_building(u)
 
 ## What a blow does to a building: a band only scratches.
 func _breaks(u) -> float:
@@ -1210,7 +1230,16 @@ func _burst(u, attack: String) -> void:
 		if str(u.focus["type"]) == "hq":
 			hurt_hq(_breaks(u))
 		else:
-			hurt_building(u.focus["anchor"], _breaks(u))
+			_strikes_building(u)
+
+## Thick walls 3: who strikes a wall, a gate or a tower hurts himself.
+func _strikes_building(u) -> void:
+	var anchor: Vector2i = u.focus["anchor"]
+	var index: int = sim.settlement.building_at_anchor(anchor)
+	var wall: bool = index >= 0 and sim.settlement.is_defence(sim.settlement.buildings[index]["kind"])
+	hurt_building(anchor, _breaks(u))
+	if wall and u.is_alive() and sim.skills.has("x_thorns"):
+		hit_enemy(u, maxi(1, roundi(float(u.max_hp) * sim.skills.power("x_thorns"))), u.position, 0.0, true)
 
 ## Driven on by a howl, or a boss that is badly hurt: faster on foot, less warning.
 func furious(u) -> bool:
@@ -1385,12 +1414,19 @@ func _soften(who: int, amount: int) -> int:
 	_soaked[who] = exact - floorf(exact)
 	return floori(exact)
 
+## Guards who got up again in this fight (Drill 3); forgotten when nobody is left to fight.
+var _rose := {}
+
 func hurt_guard(g, amount: int) -> void:
 	if g == null or g.hp <= 0:
 		return
 	g.damage(_soften(g.id, amount))
 	sim.emit_event({"type": "guard_hit", "id": g.id, "position": g.position})
 	if g.hp > 0:
+		return
+	if sim.skills.has("x_rise") and not _rose.has(g.id): # once in every fight
+		_rose[g.id] = true
+		g.hp = maxi(1, g.max_hp / 2)
 		return
 	if inside(g.position):
 		g.state = "down"
@@ -1409,6 +1445,8 @@ func hurt_guard(g, amount: int) -> void:
 	sim.emit_event({"type": "guard_died", "id": g.id, "name": sim.guards.title_of(g), "position": g.position})
 
 func _step_guards(delta: float) -> void:
+	if _enemies.is_empty() and not _rose.is_empty():
+		_rose = {}
 	_forget_gone()
 	_look_for_rings()
 	for g in sim.guards.units:
@@ -1699,7 +1737,12 @@ var _towers_at := -1
 func _tower_reach(b: Dictionary, level: Dictionary) -> float:
 	return float(level["range"]) * sim.land.reach_factor(b["anchor"]) * (1.0 + sim.skills.power("e_range")) * (sim.blasts.far() if level.has("near") else 1.0)
 
+## Seconds the towers are roused because somebody struck a wall (Sharp towers with Thick walls).
+var _alarm := 0.0
+
 func _step_towers(delta: float) -> void:
+	_alarm = maxf(0.0, _alarm - delta)
+	var two: bool = sim.skills.has("x_two")
 	if _towers_at != sim.settlement.revision: # the list changes only when the town does
 		_towers_at = sim.settlement.revision
 		_tower_list = sim.settlement.buildings.filter(func(b): return sim.settlement.level_spec(b["kind"], int(b.get("level", 1))).has("range"))
@@ -1713,7 +1756,7 @@ func _step_towers(delta: float) -> void:
 		var target = _nearest_enemy(from, _tower_reach(b, level)) if not level.has("near") else _thickest(from, float(level["near"]), _tower_reach(b, level), float(level["splash"]))
 		if target == null:
 			continue
-		_towers[key] = float(level["every"]) / sim.trips.tower_speed(key)
+		_towers[key] = float(level["every"]) / sim.trips.tower_speed(key) * (0.5 if _alarm > 0.0 else 1.0)
 		_spared_shots += sim.skills.power("f_tower", 1) # this part of all shots takes nothing
 		_free_shot = _spared_shots > 0.9999
 		_spared_shots -= 1.0 if _free_shot else 0.0
@@ -1721,21 +1764,31 @@ func _step_towers(delta: float) -> void:
 			_towers[key] = 2.0
 			continue
 		var amount := int(float(level["damage"]) * (1.0 + sim.skills.power("f_tower")) * sim.settlement.land.hit_factor(key))
-		var look := str(level.get("look", "shot"))
-		var by := {"type": "building", "anchor": key, "rect": b["rect"], "kind": b["kind"]}
-		sim.emit_event({"type": "tower_shot", "anchor": key, "from": from, "to": target.position, "look": look, "radius": float(level.get("splash", 0.0))})
-		match look:
-			"shell":
-				blast(target.position, float(level["splash"]), amount, 1.6, by, from)
-			"mortar":
-				sim.blasts.throw(from, target, float(level["splash"]), amount, 1.8, by, look)
-			"fire":
-				for e in _enemies:
-					if e.is_alive() and _gap(e.position, from) - e.radius <= _tower_reach(b, level):
-						hit_enemy(e, amount, from, 0.15, true, by, {}, "fire")
-			_:
-				var round: Dictionary = _load_steel(TOWER_ROUND, from, target)
-				hit_enemy(target, amount, from, 0.6, round.get("through", false), by, round if round.has("through") else {})
+		_tower_fires(b, level, from, target, amount)
+		if two and str(level.get("look", "shot")) != "fire": # fire takes them all as it is
+			var near := float(level.get("near", 0.0))
+			for e in nearest_enemies(from, _tower_reach(b, level), 6):
+				if e != target and e.is_alive() and _gap(e.position, from) >= near:
+					_tower_fires(b, level, from, e, amount)
+					break
+
+func _tower_fires(b: Dictionary, level: Dictionary, from: Vector3, target, amount: int) -> void:
+	var key: Vector2i = b["anchor"]
+	var look := str(level.get("look", "shot"))
+	var by := {"type": "building", "anchor": key, "rect": b["rect"], "kind": b["kind"]}
+	sim.emit_event({"type": "tower_shot", "anchor": key, "from": from, "to": target.position, "look": look, "radius": float(level.get("splash", 0.0))})
+	match look:
+		"shell":
+			blast(target.position, float(level["splash"]), amount, 1.6, by, from)
+		"mortar":
+			sim.blasts.throw(from, target, float(level["splash"]), amount, 1.8, by, look)
+		"fire":
+			for e in _enemies:
+				if e.is_alive() and _gap(e.position, from) - e.radius <= _tower_reach(b, level):
+					hit_enemy(e, amount, from, 0.15, true, by, {}, "fire")
+		_:
+			var round: Dictionary = _load_steel(TOWER_ROUND, from, target)
+			hit_enemy(target, amount, from, 0.6, round.get("through", false), by, round if round.has("through") else {})
 
 ## Where a mortar shell does most: the one with most others round it, not closer than `near` (it cannot aim down).
 func _thickest(from: Vector3, near: float, reach: float, wide: float):
@@ -1956,6 +2009,8 @@ func hurt_building(anchor: Vector2i, amount: float) -> void:
 		return
 	var b: Dictionary = sim.settlement.buildings[index]
 	hurt[anchor] = float(hurt.get(anchor, 0.0)) + amount
+	if sim.skills.has("d_alarm") and sim.settlement.is_defence(b["kind"]):
+		_alarm = 2.0
 	sim.emit_event({"type": "building_hit", "anchor": anchor, "left": building_left(b)})
 	if float(hurt[anchor]) >= building_most(b):
 		_ruin(b)
@@ -2000,7 +2055,7 @@ func moved(places: Dictionary) -> void:
 
 ## Between attacks everything mends by itself.
 func _mend(delta: float) -> void:
-	if (hurt.is_empty() and hq_hurt <= 0.0) or (sim.raids.here() and not sim.spoils.has("walls")):
+	if (hurt.is_empty() and hq_hurt <= 0.0) or (sim.raids.here() and not sim.spoils.has("walls") and not sim.skills.has("x_now")):
 		return
 	var share: float = float(cfg["structures"]["mend"]) * delta * (1.0 + sim.skills.power("e_mend")) * (1.0 + sim.spoils.power("walls"))
 	hq_hurt = maxf(0.0, hq_hurt - hq_most() * share)
@@ -2033,11 +2088,12 @@ func _heal(delta: float) -> void:
 	if _tick % 5 != 0:
 		return
 	var half := delta * 5.0
+	var everywhere: bool = sim.skills.has("d_heal")
 	for g in sim.guards.units:
 		if g.hp <= 0 or g.hp >= g.max_hp or g.away:
 			continue
 		var rate := 0.0
-		if inside(g.position):
+		if everywhere or inside(g.position):
 			rate = fast if g.calm >= calm_after else slow
 		for m in sim.guards.units:
 			if m != g and m.hp > 0 and not m.away and sim.guards.rule(m.kind).has("heals") and _gap(m.position, g.position) <= 6.0:
