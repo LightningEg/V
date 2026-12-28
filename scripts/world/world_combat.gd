@@ -198,6 +198,8 @@ func nest_figures() -> Array:
 func _figure(unit, guard: bool) -> FighterView:
 	var view := FighterView.new()
 	var tall := float(FighterView.GUARD_HEIGHT.get(unit.kind, 1.45)) if guard else float(sim.combat.cfg["enemies"][unit.kind]["height"])
+	if not guard and unit.small:
+		tall *= sim.raids.SMALL
 	view.bind(unit, guard, tall)
 	view.thick = not guard and not sim.hides.of(unit.kind).is_empty()
 	view.lies_for = float(sim.combat.cfg["people"]["down_seconds"])

@@ -66,7 +66,7 @@
   "guard_cap": 12,
   "guard_sight": 13.0,
   "structures": {"default": 220, "hq": 1200, "warehouse": 380, "depot": 260, "house": 280, "shelter": 240, "wall": 240, "gate": 240, "guard_tower": 340, "fire_tower": 360, "cannon_tower": 460, "mortar_tower": 420, "level": 0.9, "mend": 0.03, "loot_share": 1.0},
-  "raids": {"first": 750, "every": 750, "every_luck": 150, "luck": 0.2, "base": 5, "per_minute": 0.35, "per_land": 2.2, "per_land_2": 0.15, "fresh_land": 4, "fresh_seconds": 360, "most_units": 20, "spawn_gap": 0.45, "pushes": 3, "push_units": 3, "push_gap": 20, "push_soon": 14, "sight": 5.5, "distance": 12.0, "patience": 240, "bored": 30, "bored_per_point": 2.2, "coins_per_point": 1, "early_coins": 30, "start_ammo": 12, "danger": {
+  "raids": {"first": 750, "every": 750, "every_luck": 150, "luck": 0.2, "base": 5, "per_minute": 0.35, "per_land": 2.2, "per_land_2": 0.15, "fresh_land": 4, "fresh_seconds": 360, "most_units": 20, "crowd": {"of": ["walker", "runner"], "from": [2, 5, 8], "most": 40, "hp": 0.65, "damage": 0.65}, "spawn_gap": 0.45, "pushes": 3, "push_units": 3, "push_gap": 20, "push_soon": 14, "sight": 5.5, "distance": 12.0, "patience": 240, "bored": 30, "bored_per_point": 2.2, "coins_per_point": 1, "early_coins": 30, "start_ammo": 12, "danger": {
       "every": 480, "top": 10, "tougher": 0.18, "more": 0.08, "hurts": 0.05, "bands": 0.08, "relief": 3, "slower": 0.5, "old_save": 3,
       "kinds": {"runner": 1, "burster": 2, "bearer": 2, "stomper": 3, "spitter": 3, "leaper": 4, "howler": 4, "looter": 5, "brute": 5, "dragger": 6},
       "two_sides": 6, "two_bosses": 8, "always_boss": 9

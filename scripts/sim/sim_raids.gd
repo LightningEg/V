@@ -58,6 +58,7 @@ var helped := 0
 ## Danger levels climbed so far (0 = level 1).
 var danger := 0.0
 var _seen_key := []
+var _seen_each := 1
 var _seen: Array = []
 
 func configure(world) -> void:
@@ -286,6 +287,22 @@ func party(points: int, minutes: float) -> Array:
 			out.insert(out.size() / 2, all[(all.find(boss) + 1) % all.size()])
 	return out
 
+## CROWDS (owner, 2026-12-28: "bigger crowds of weak monsters", for the strong moves that hit many, "without making it
+## harder for me"): from some danger level on a Walker or Runner comes as two, three or four weak ones that together have
+## less health and hit less hard than the one did. How many each one is, for this party: 1 = as before.
+func crowd_of(kinds: Array, level: int) -> int:
+	var c: Dictionary = rules()["crowd"]
+	var small: int = kinds.filter(func(k): return c["of"].has(k)).size()
+	var each: int = 1 + c["from"].filter(func(at): return level >= int(at)).size() if grows() else 1
+	return clampi((int(c["most"]) - (kinds.size() - small)) / maxi(1, small), 1, each)
+
+func in_crowd(kinds: Array, each: int) -> Array:
+	var out: Array = []
+	for k in kinds:
+		for i in each if rules()["crowd"]["of"].has(k) else 1:
+			out.append(k)
+	return out
+
 func _bosses() -> Array:
 	return cfg["enemies"].keys().filter(func(k): return bool(cfg["enemies"][k].get("boss", false)) and not cfg["enemies"][k].has("only"))
 
@@ -309,6 +326,8 @@ func coming() -> Dictionary:
 		if key != _seen_key:
 			_seen_key = key
 			_seen = party(next_points(), _minutes_at(clock + wait))
+			_seen_each = crowd_of(_seen, level_in(wait))
+			_seen = in_crowd(_seen, _seen_each)
 		list = _seen
 	var out := {}
 	for kind in cfg["enemies"]:
@@ -349,7 +368,7 @@ func _step_queue(delta: float) -> void:
 		sim.emit_event({"type": "raid_push", "side": side, "left": raid["pushes"].size(), "position": spawn_point()})
 	if _gap > 0.0:
 		return
-	_gap = float(rules()["spawn_gap"])
+	_gap = float(rules()["spawn_gap"]) / float(raid.get("crowd", 1)) # a crowd comes as a crowd
 	_enter(str(queue.pop_front()))
 	var pushes: Array = raid.get("pushes", [])
 	if not pushes.is_empty():
@@ -392,7 +411,9 @@ func _arrive() -> void:
 	raid = {"points": points, "time": 0.0, "lost": 0, "scale": _scale(points), "boss": boss_of(count), "rest": 0.0, "calm": 0.0}
 	if level_in(0.0) >= int(rules()["danger"]["two_sides"]):
 		raid["side2"] = _other_side()
-	var order := in_pushes(party(points, _minutes_at(clock)))
+	var comes := party(points, _minutes_at(clock))
+	raid["crowd"] = crowd_of(comes, level_in(0.0))
+	var order := in_pushes(in_crowd(comes, raid["crowd"]))
 	queue = order["queue"]
 	raid["pushes"] = order["pushes"]
 	units = units.filter(func(u): return u.band)
@@ -415,20 +436,32 @@ func _enter(kind: String) -> void:
 		from = _spawn_point(raid["side2"])
 	var at := from + Vector3(float((k * 5) % 7) - 3.0, 0, float((k * 3) % 5) - 2.0) * 0.8
 	var u = _make(ID_BASE + queue.size(), kind, at if not sim.combat.blocked(at) else from)
-	var made := figures(kind, float(raid["scale"]), _minutes_at(clock))
+	var made := figures(kind, float(raid["scale"]), _minutes_at(clock), int(raid.get("crowd", 1)))
 	u.max_hp = made[0]
 	u.hp = u.max_hp
+	if int(raid.get("crowd", 1)) > 1 and rules()["crowd"]["of"].has(kind):
+		_make_small(u)
 	u.damage_out = made[1]
 
 ## [health, damage] of one that comes in a wave of this scale at that time.
-func figures(kind: String, scale: float, minutes: float) -> Array:
+func figures(kind: String, scale: float, minutes: float, each: int = 1) -> Array:
 	var tough := scale
 	if bool(cfg["enemies"][kind].get("boss", false)):
 		tough = 1.0 + float(rules()["boss_growth"]) * minutes
 	var up := float(level_in(minutes * 60.0 - clock) - 1)
 	if up > 0.0:
 		tough = (1.0 if bool(cfg["enemies"][kind].get("boss", false)) else tough) * (1.0 + float(rules()["danger"]["tougher"]) * up)
-	return [int(float(cfg["enemies"][kind]["hp"]) * tough), int(float(cfg["enemies"][kind]["damage"]) * sqrt(scale) * (1.0 + float(rules()["danger"]["hurts"]) * up))]
+	var hurts := sqrt(scale) * (1.0 + float(rules()["danger"]["hurts"]) * up)
+	if each > 1 and rules()["crowd"]["of"].has(kind):
+		tough *= float(rules()["crowd"]["hp"]) / float(each)
+		hurts *= float(rules()["crowd"]["damage"]) / float(each)
+	return [maxi(1, int(float(cfg["enemies"][kind]["hp"]) * tough)), maxi(1, int(float(cfg["enemies"][kind]["damage"]) * hurts))]
+
+## One of a crowd is smaller, to see and to stand beside.
+func _make_small(u) -> void:
+	u.small = true
+	u.radius *= SMALL
+const SMALL := 0.8
 
 ## The small groups grow too, but slowly: a tower and two Guards stay enough for long.
 func _harden(u) -> void:
@@ -708,7 +741,7 @@ func faces(party_now: Dictionary) -> Dictionary:
 	var scale := float(raid["scale"]) if here() else _scale(next_points())
 	for kind in party_now:
 		var e: Dictionary = cfg["enemies"][kind]
-		var made := figures(kind, scale, _minutes_at(clock if here() else clock + wait))
+		var made := figures(kind, scale, _minutes_at(clock if here() else clock + wait), int(raid.get("crowd", 1)) if here() else _seen_each)
 		var hide: String = sim.hides.words(kind, level_in(0.0 if here() else wait))
 		out[kind] = {"name": str(e["name"]), "text": (hide + ". " if hide != "" else "") + str(e.get("text", "")), "hp": made[0], "damage": made[1], "boss": bool(e.get("boss", false))}
 	return out
@@ -724,7 +757,7 @@ func view() -> Dictionary:
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
 	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "band_side": band_side, "claims": claims.duplicate(), "danger": danger, "stray_wait": stray_wait, "strays": strays, "raid": raid.duplicate(true), "queue": queue.duplicate(),
-		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left, "broods": u.broods})}
+		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left, "broods": u.broods, "small": u.small})}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
 	if not record is Dictionary or not record.get("enabled") is bool or not SIDES.has(record.get("side")) or not record.get("raid") is Dictionary or not record.get("queue") is Array or not record.get("units") is Array:
@@ -759,12 +792,14 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	for key in ["rest", "calm"]:
 		if not r.get(key, 0.0) is float or not is_finite(r.get(key, 0.0)) or r.get(key, 0.0) < 0.0:
 			return false
+	if not r.get("crowd", 1) is int or r.get("crowd", 1) < 1 or r.get("crowd", 1) > 10:
+		return false
 	if r.has("pushes") and (not r["pushes"] is Array or not r["pushes"].all(func(many): return many is int and many > 0) or r["pushes"].reduce(func(sum, many): return sum + many, 0) != record["queue"].size()):
 		return false
 	for u in record["units"]:
 		if not u is Dictionary or not content["enemies"].has(u.get("kind")) or not u.get("id") is int or u["id"] < ID_BASE or u["id"] > ID_BASE + 300 or not u.get("hp") is int or not u.get("max") is int or not u.get("out") is int or u["hp"] < 1 or u["hp"] > u["max"] or not u.get("position") is Vector3 or not u["position"].is_finite() or not Valley.inside(u["position"], -2.0):
 			return false
-		if not u.get("band", false) is bool or not u.get("left", 0.0) is float or not is_finite(u.get("left", 0.0)) or not u.get("broods", 0) is int or u.get("broods", 0) < 0 or u.get("broods", 0) > 5:
+		if not u.get("band", false) is bool or not u.get("small", false) is bool or not u.get("left", 0.0) is float or not is_finite(u.get("left", 0.0)) or not u.get("broods", 0) is int or u.get("broods", 0) < 0 or u.get("broods", 0) > 5:
 			return false
 		if not u.get("home", Vector3.ZERO) is Vector3 or not u.get("home", Vector3.ZERO).is_finite() or not u.get("loot", {}) is Dictionary or not u.get("loot", {}).keys().all(func(good): return Ledger.KINDS.has(good) and u["loot"][good] is int and u["loot"][good] > 0 and u["loot"][good] <= 1000):
 			return false
@@ -800,4 +835,6 @@ func restore(record: Dictionary) -> void:
 		u.loot = row.get("loot", {}).duplicate()
 		u.band = row.get("band", false)
 		u.left = row.get("left", 0.0)
+		if row.get("small", false):
+			_make_small(u)
 		u.broods = row.get("broods", 0)

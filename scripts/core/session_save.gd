@@ -43,6 +43,7 @@ const Trips=preload("res://scripts/sim/sim_trips.gd")
 const Squads=preload("res://scripts/sim/sim_squads.gd")
 const Styles=preload("res://scripts/sim/sim_styles.gd")
 const Masters=preload("res://scripts/sim/sim_masters.gd")
+const Chores=preload("res://scripts/sim/sim_chores.gd")
 const Steps=preload("res://scripts/sim/sim_steps.gd")
 const Warden=preload("res://scripts/sim/sim_warden.gd")
 const Cities=preload("res://scripts/sim/sim_cities.gd")
@@ -120,7 +121,7 @@ static func _town(sim,people: Array) -> Dictionary:
 		"stations":sim.station_ids().reduce(func(acc,id):
 			acc[id]=sim.stations[id].snapshot()
 			return acc,{}),
-		"jobs":{"orders":sim.job_board.orders.duplicate(),"safe":sim.job_board.safe.duplicate(true),"max_stock":sim.job_board.max_stock.duplicate(),"first":sim.job_board.load_order.duplicate()},
+		"jobs":{"orders":sim.job_board.orders.duplicate(),"safe":sim.job_board.safe.duplicate(true),"max_stock":sim.job_board.max_stock.duplicate(),"first":sim.job_board.load_order.duplicate(),"raw":sim.job_board.raw_marks.duplicate()},
 		"paths":sim.paths.snapshot(),
 		"neighbors":sim.neighbors.snapshot(),
 		"nests":sim.nests.snapshot(),
@@ -157,6 +158,9 @@ static func _town(sim,people: Array) -> Dictionary:
 	var masters: Dictionary=sim.masters.snapshot()
 	if not masters.is_empty():
 		data["masters"]=masters
+	var chores: Dictionary=sim.chores.snapshot()
+	if not chores.is_empty():
+		data["chores"]=chores
 	var styles: Dictionary=sim.styles.snapshot()
 	if not styles.is_empty():
 		data["styles"]=styles
@@ -1540,6 +1544,8 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		return {}
 	if not Masters.valid_data(data.get("masters",{}),cfg["content"],data["workers"].size()):
 		return {}
+	if not Chores.valid_data(data.get("chores",{})):
+		return {}
 	if not Styles.valid_data(data.get("styles",{}),cfg["content"]):
 		return {}
 	refused="steps"
@@ -1632,6 +1638,10 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if not first is Array or first.size()!=JOB_LOADS.size() or not JOB_LOADS.all(func(what): return first.has(what)):
 		return {}
 	jobs_data["first"]=first.duplicate()
+	# Which raw good Gatherers go for (2026-12-28, optional): only what is marked First or Last.
+	jobs_data["raw"]=jobs_data.get("raw",{})
+	if not jobs_data["raw"] is Dictionary or not jobs_data["raw"].keys().all(func(kind): return kind in JobBoard.RAW and jobs_data["raw"][kind] in ["high","low"]):
+		return {}
 	# Stock limits arrived with the economy audit. Since v27 (Stage 1, G1) max_stock holds the player's
 	# overrides only; every other limit is automatic (days of use). Since v28 an override may also be
 	# NO_LIMIT (the player's "no limit"). Saves from before stock limits have no overrides.

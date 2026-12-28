@@ -185,6 +185,8 @@ func _few_searches() -> void:
 	for good in ["wood", "scrap", "food", "planks", "metal", "fuel", "water", "tools"]:
 		sim.inventory.receive_worker(good, 150)
 	sim.autostaff.set_enabled(true)
+	sim.autostaff.looks = -100000 # nobody is moved for what it learns: the limits below were set with that split, and more
+	# Haulers and Makers who stand idle ask for lists more often (the time of a step stays the same, logs/02)
 	var town = sim.settlement
 	var most := {"loads": 0, "machines": 0, "picks": 0}
 	var all := most.duplicate()

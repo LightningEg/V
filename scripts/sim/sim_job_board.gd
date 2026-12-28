@@ -53,6 +53,10 @@ const MARKS := {"high": -10, "normal": 0, "low": 10}
 const EXTRAS := 8 # comforts: after the four kinds
 var load_order: Array = LOADS.duplicate()
 
+## Which raw good Gatherers go for (owner, 2026-12-28: "give me the tools"): "high" (First) or "low" (Last), as the player
+## marked it; without a mark the town goes for what runs out first. The limits of the store hold for all of them.
+var raw_marks: Dictionary = {}
+
 func rank_of(what: String, mark: String = "normal") -> int:
 	return (EXTRAS if what == "extras" else load_order.find(what)) + int(MARKS.get(mark, 0))
 
@@ -159,6 +163,7 @@ func configure(sim, cfg: Dictionary) -> void:
 	_held = null
 	category_order = cfg["jobs"]["category_order"].duplicate()
 	load_order = LOADS.duplicate()
+	raw_marks = {}
 	_dry = {}
 	forget_people()
 	_homes = {}
@@ -671,6 +676,11 @@ func machine_room(station, good: String, counts: Dictionary = {}) -> int:
 			raw += ledger.available(each)
 	if raw < raw_most("all") and free > raw_most("free"):
 		return room
+	# With less than a day of it left, half of that room too, as for people who gather (_picked_kind): a Scrap yard stood
+	# still beside Smelters that waited for scrap (2026-12-28).
+	var half := free - ceili(raw_most("free") * 0.5)
+	if RAW.has(good) and is_auto(good) and raw < raw_most("all") and half > 0 and sim().facts.cover_days(good) < 1.0:
+		return mini(room, half)
 	var wanted := maxi(maxi(FEW, safe_of(good)), int(pending_need().get(good, 0)) + sim().village_orders.missing(good) + house_wants(good) + sim().dealer.holds(good))
 	return clampi(wanted - ledger.available(good), 0, mini(room, free))
 
@@ -1725,6 +1735,7 @@ func _picked_kind(worker, center: Vector3, radius: float, load: int) -> String:
 	var best_cover := INF
 	var best_dist := INF
 	var best_short := 0
+	var best_mark := 0
 	var need := pending_need().duplicate() # the figures kept for the step stay as they are
 	var required := order_needs()
 	for input in required:
@@ -1775,14 +1786,18 @@ func _picked_kind(worker, center: Vector3, radius: float, load: int) -> String:
 		# people never fill it with one thing and block everything else.
 		# With less than a day of it left that share does not count; the room kept free does, unless it is food or
 		# there is next to none.
+		# (Half of that room, 2026-12-28: a town with 280 places free sat on 5 wood while its Sawmills stood still.)
 		# What the town saves up for may use that room too while it fits: else it would wait for ever.
-		if crowded and (cover >= 1.0 or (kind != "food" and int(have[kind]) >= worker.cap)) and (short <= 0 or cover < 1.0 or room < mini(short, worker.cap)):
+		if crowded and (cover >= 1.0 or (kind != "food" and int(have[kind]) >= worker.cap and room * 2 <= raw_most("free"))) and (short <= 0 or cover < 1.0 or room < mini(short, worker.cap)):
 			continue
 		if cover >= 1.0 and int(have[kind]) >= maxf(raw_most(kind) * (1.25 if short > 0 else 1.0), safe_of(kind)):
 			continue
 		var dist: float = distances[kind]
 		var better := false
-		if short != best_short and (short > 0 or best_short > 0):
+		var mark := int(MARKS[raw_marks.get(kind, "normal")])
+		if best != "" and mark != best_mark:
+			better = mark < best_mark
+		elif short != best_short and (short > 0 or best_short > 0):
 			better = short > best_short
 		else:
 			better = cover < best_cover - 0.000001 or (absf(cover - best_cover) <= 0.000001 and dist < best_dist)
@@ -1791,6 +1806,7 @@ func _picked_kind(worker, center: Vector3, radius: float, load: int) -> String:
 			best_cover = cover
 			best_dist = dist
 			best_short = short
+			best_mark = mark
 	return best
 
 ## Something grows or lies in reach, but there is enough of it (or no room for more).

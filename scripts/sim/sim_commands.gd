@@ -80,6 +80,9 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 		"style":
 			# All machines of a kind on level 5 work fast or fine: {kind, way}.
 			result.merge(sim.styles.choose(str(command.get("kind", "")), str(command.get("way", ""))), true)
+		"chores":
+			# What the town does by itself: {name, on} | {leave: how much of everything stays in the store}.
+			result["ok"] = sim.chores.set_leave(int(command["leave"])) if command.has("leave") else sim.chores.set_on(str(command.get("name", "")), bool(command.get("on", false)))
 		"master":
 			# One Engineer looks after all buildings of a kind: {kind, action: "choose" | "free"}.
 			result.merge(sim.masters.release(str(command.get("kind", ""))) if str(command.get("action", "")) == "free" else sim.masters.choose(str(command.get("kind", ""))), true)
@@ -562,9 +565,7 @@ static func _pinned_count(sim, sid: String) -> int:
 
 static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 	var board = sim.job_board
-	# V2: setting jobs by hand is the Advanced option; it switches automatic staffing off.
-	if str(c.get("action", "")) in ["workplace", "count", "staff", "route", "trade_route"]:
-		sim.autostaff.manual_change()
+	# Whoever is pinned or has a route is left alone by the automatic jobs, so those go on (owner, 2026-12-28).
 	match str(c.get("action", "")):
 		"auto":
 			sim.autostaff.set_enabled(bool(c.get("value", true)))
@@ -613,6 +614,23 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["reason"] = ("Pinned to %s." % wtarget.replace("_", " ") if wtarget != "" else "Back to automatic.") + ((" " + problem) if problem != "" else "")
 		"count":
 			_job_count(sim, c, result)
+		"let_go":
+			# The number the player set for a job: the town picks it again.
+			sim.autostaff.let_go(str(c.get("job", "")))
+			result["ok"] = true
+		"gather":
+			# Which raw good Gatherers go for: {good, value: "high" (First) | "normal" | "low" (Last)}.
+			var raw := str(c.get("good", ""))
+			var said_raw := str(c.get("value", ""))
+			if not board.RAW.has(raw) or not board.MARKS.has(said_raw):
+				result["reason"] = "Pick wood, scrap or food."
+				return
+			if said_raw == "normal":
+				board.raw_marks.erase(raw)
+			else:
+				board.raw_marks[raw] = said_raw
+			board.forget()
+			result["ok"] = true
 		"balance":
 			# Balance is what automatic jobs do themselves, so it never counts as a job set by hand.
 			var was_running: bool = sim.autostaff.running
@@ -881,8 +899,14 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
 	var job := Roles.canonical(str(c.get("job", "")))
 	var delta := int(c.get("delta", 0))
-	if not Roles.COUNTED.has(job) or not (delta == 1 or delta == -1):
+	var own: bool = sim.autostaff.enabled and sim.autostaff.JOBS.has(job)
+	if not Roles.COUNTED.has(job) or not (delta == 1 or delta == -1 or (own and delta == 0)):
 		result["reason"] = "Pick a job and + or -."
+		return
+	if own:
+		# The others go on by themselves: only this number is the player's now (0: keep it as it is).
+		result["reason"] = sim.autostaff.fix(job, delta)
+		result["ok"] = result["reason"] == ""
 		return
 	var trading: int = sim.dealer.traders().size()
 	_move_one(sim, job, delta, result)
@@ -961,7 +985,7 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	sim.dealer.staff()
 	var people: Array = []
 	for w in sim.workers:
-		if w.health_status != "healthy" or w.workplace != "" or w.route_def.has("trade"):
+		if w.health_status != "healthy" or w.workplace != "" or not w.route_def.is_empty():
 			continue
 		# A Trader who runs a Trading-post route (M4-04 routes live on sim.neighbors, not route_def).
 		if Roles.job_of(w.requested_role) == "trader" and (sim.dealer.active() or sim.dealer.holds_crew() or not sim.neighbors.route_of(w.recruit_id).is_empty()):
@@ -970,6 +994,62 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	if people.is_empty():
 		result["reason"] = "Nobody to balance."
 		return
+	var quota := _quota(sim, people)
+	var plan := {}
+	var left: Array = people.duplicate()
+	# Keep people who already hold a fitting job (lowest ids first), so pressing it twice changes nothing.
+	for job in ["gatherer", "maker", "hauler"]:
+		for w in people:
+			if int(quota[job]) > 0 and Roles.job_of(w.requested_role) == job and left.has(w):
+				plan[w.recruit_id] = job
+				quota[job] = int(quota[job]) - 1
+				left.erase(w)
+	# Fill the rest of each quota from the others: best trait fit, then lowest id.
+	for job in ["gatherer", "maker", "hauler"]:
+		while int(quota[job]) > 0 and not left.is_empty():
+			var best = left[0]
+			for w in left:
+				if Roles.fits(w.survivor_trait, job) and not Roles.fits(best.survivor_trait, job):
+					best = w
+			plan[best.recruit_id] = job
+			quota[job] = int(quota[job]) - 1
+			left.erase(best)
+	# Whoever is left gathers. With all three numbers the player's own, the rest has no job and helps where it can.
+	for w in left:
+		plan[w.recruit_id] = "gatherer" if quota["gatherer"] < 0 else "unassigned"
+	var changed := 0
+	for w in people:
+		var want: String = plan[w.recruit_id]
+		if Roles.job_of(w.requested_role) != want:
+			sim.apply({"cmd": "faction", "action": "assign", "id": w.recruit_id, "value": want})
+			changed += 1
+	result["ok"] = true
+	var now := {}
+	for w in people:
+		now[plan[w.recruit_id]] = int(now.get(plan[w.recruit_id], 0)) + 1
+	result["reason"] = "Balanced: %d Makers, %d Haulers, %d Gatherers (%d changed)." % [int(now.get("maker", 0)), int(now.get("hauler", 0)), int(now.get("gatherer", 0)), changed]
+
+## How many of these people do what: {gatherer, hauler, maker}; gatherer -1 = everybody who is left. What the player set
+## (autostaff.fixed) is taken out first, as far as there are people.
+static func _quota(sim, people: Array) -> Dictionary:
+	var out := {"gatherer": -1, "hauler": 0, "maker": 0}
+	var own: Dictionary = sim.autostaff.fixed if sim.autostaff.enabled else {}
+	var left_count: int = people.size()
+	for job in sim.autostaff.JOBS:
+		if own.has(job):
+			var elsewhere: int = sim.workers.filter(func(w): return w.health_status == "healthy" and Roles.job_of(w.requested_role) == job and not people.has(w)).size()
+			out[job] = clampi(int(own[job]) - elsewhere, 0, left_count)
+			left_count -= int(out[job])
+	var now := {}
+	for job in sim.autostaff.JOBS:
+		if not own.has(job):
+			now[job] = people.filter(func(w): return Roles.job_of(w.requested_role) == job).size()
+	var known: Dictionary = sim.autostaff.split(now, left_count)
+	if not known.is_empty():
+		out.merge(known, true)
+		return out
+	var picks_makers := not own.has("maker")
+	var picks_haulers := not own.has("hauler")
 	var maker_spots := 0
 	var more_spots := 0
 	var stations := 0
@@ -992,63 +1072,47 @@ static func _job_balance(sim, result: Dictionary) -> void:
 		more_spots += maxi(0, int(station.spots) - maxi(wanted, taken))
 	var open_sites: int = mini(sim.site_ids().size(), 2)
 	var carry_places: int = stations + sim.housing.house_ids().size()
-	var left_count: int = people.size()
-	# While machines wait for hands no more than four in ten gather, however much one of them could swallow.
-	var gatherers: int = mini(maxi(1, gatherers_needed(sim, false)), left_count)
-	if maker_spots + open_sites > 0:
-		gatherers = mini(gatherers, ceili(float(left_count) * 0.4))
-	elif more_spots > 0:
-		# Machines that go on alone want hands and goods too: never the whole town in the woods.
-		gatherers = mini(gatherers, ceili(float(left_count) * 0.6))
+	var gatherers := 0
+	var savers := 0
+	var part_stays := false # a quarter of those left still gathers, unless the yards bring in all the town needs
+	if not own.has("gatherer"):
+		# While machines wait for hands no more than four in ten gather, however much one of them could swallow.
+		gatherers = mini(maxi(1, gatherers_needed(sim, false)), left_count)
+		if maker_spots + open_sites > 0:
+			gatherers = mini(gatherers, ceili(float(left_count) * 0.4))
+		elif more_spots > 0:
+			# Machines that go on alone want hands and goods too: never the whole town in the woods.
+			gatherers = mini(gatherers, ceili(float(left_count) * 0.6))
+		savers = gatherers_needed(sim, true)
+		part_stays = savers > 0 or gatherers_needed(sim, false) > 0
 	left_count -= gatherers
 	# The first Maker comes before the Hauler: Makers fetch for themselves when nobody else does.
-	var makers: int = mini(mini(1, maker_spots + open_sites), left_count)
-	left_count -= makers
-	var haulers: int = mini(haulers_called(sim, people), left_count) if carry_places > 0 else 0
-	left_count -= haulers
-	var next_makers: int = mini(maker_spots + open_sites - makers, left_count)
-	makers += next_makers
-	left_count -= next_makers
-	var to_save := gatherers_needed(sim, true)
-	var savers: int = mini(to_save, left_count)
-	left_count -= savers
-	var more_haulers: int = (maxi(1, int(round(float(carry_places) / 4.0))) - haulers) if carry_places > 0 else 0
-	more_haulers = mini(maxi(0, more_haulers), left_count)
-	haulers += more_haulers
-	left_count -= more_haulers
-	# A quarter of them still gathers, unless the yards bring in all the town needs.
-	var stay: int = left_count / 4 if to_save > 0 or gatherers_needed(sim, false) > 0 else 0
-	makers += mini(more_spots, left_count - stay)
-	var quota := {"maker": makers, "hauler": haulers}
-	var plan := {}
-	var left: Array = people.duplicate()
-	# Keep people who already hold a fitting job (lowest ids first), so pressing it twice changes nothing.
-	for job in ["maker", "hauler"]:
-		for w in people:
-			if int(quota[job]) > 0 and Roles.job_of(w.requested_role) == job and left.has(w):
-				plan[w.recruit_id] = job
-				quota[job] = int(quota[job]) - 1
-				left.erase(w)
-	# Fill the rest of each quota from the others: best trait fit, then lowest id.
-	for job in ["maker", "hauler"]:
-		while int(quota[job]) > 0 and not left.is_empty():
-			var best = left[0]
-			for w in left:
-				if Roles.fits(w.survivor_trait, job) and not Roles.fits(best.survivor_trait, job):
-					best = w
-			plan[best.recruit_id] = job
-			quota[job] = int(quota[job]) - 1
-			left.erase(best)
-	for w in left:
-		plan[w.recruit_id] = "gatherer"
-	var changed := 0
-	for w in people:
-		var want: String = plan[w.recruit_id]
-		if Roles.job_of(w.requested_role) != want:
-			sim.apply({"cmd": "faction", "action": "assign", "id": w.recruit_id, "value": want})
-			changed += 1
-	result["ok"] = true
-	result["reason"] = "Balanced: %d Makers, %d Haulers, %d Gatherers (%d changed)." % [makers, haulers, left.size(), changed]
+	if picks_makers:
+		out["maker"] = mini(mini(1, maker_spots + open_sites), left_count)
+		left_count -= int(out["maker"])
+	if picks_haulers and carry_places > 0:
+		out["hauler"] = mini(haulers_called(sim, people), left_count)
+		left_count -= int(out["hauler"])
+	if picks_makers:
+		var next_makers: int = mini(maxi(0, maker_spots + open_sites - int(out["maker"])), left_count)
+		out["maker"] += next_makers
+		left_count -= next_makers
+	left_count -= mini(savers, left_count)
+	if picks_haulers and carry_places > 0:
+		var more_haulers: int = clampi(maxi(1, int(round(float(carry_places) / 4.0))) - int(out["hauler"]), 0, left_count)
+		out["hauler"] += more_haulers
+		left_count -= more_haulers
+	if picks_makers:
+		var hands := mini(more_spots, left_count - (left_count / 4 if part_stays else 0))
+		out["maker"] += hands
+		left_count -= hands
+	# Nobody is left over because of a number that is set: the jobs that go on by themselves take them.
+	if own.has("gatherer") and left_count > 0:
+		if picks_makers:
+			out["maker"] += left_count
+		elif picks_haulers:
+			out["hauler"] += left_count
+	return out
 
 ## Haulers before anything else is staffed (owner, 2026-12-24: "I wait 5 mins for someone to bring fuel"): one more for
 ## every four machines that stand empty beside a full store, up to a third of the people. Who then still has nothing
@@ -1080,6 +1144,8 @@ static func gatherers_needed(sim, saving: bool) -> int:
 static func gather_yield(sim, kind: String) -> float:
 	var cfg: Dictionary = sim.config
 	var cargo: float = float(cfg["workers"]["cargo"]) + sim.skills.power("g_crew", 1)
+	if sim.autostaff.trips.has(kind): # how long it really took yesterday, with every way round a building
+		return cargo * float(cfg["clock"]["day_seconds"]) / maxf(1.0, float(sim.autostaff.trips[kind]))
 	var distance: float = sim.fields.nearest_gatherable_distance(kind, sim.settlement.HQ)
 	if distance == INF:
 		return 1.0e9

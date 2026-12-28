@@ -303,3 +303,12 @@ This goes over everything older about stores, carts, filters and keep rules per 
 - **Steel rounds**, the end of the scrap chain: scrap, metal, steel, 10 rounds. An Ammo bench of level 3 makes them. The hero, Guards and Guard towers take one from storage by themselves when a shell or a thick hide would stop the shot; it goes through. Never for a shot that needs none.
 - **Fast or fine.** On level 5 every kind of machine that uses goods takes one: 40 % faster (and eats as much more), or double from every 3rd batch for the same goods. It holds for all machines of the kind and can be changed at any time.
 - **Gather buttons.** Wood, scrap and food each have a button at the right edge, always in sight. Struck through: the hero leaves it. For the hero only.
+
+## People, Engineers, chores, crowds (2026-12-28)
+- **Automatic jobs** go by what really holds things up: machines that wait for a raw good, for something that lies in town, or for hands. Once a minute a few people move from the job that brings least to the one that brings most. Below ten people the town reckons from what it needs, as before.
+- **A number of your own:** + and − on Gatherers, Haulers or Makers (or a tap on "Auto") set that job; it then says "Yours" and the other jobs go on by themselves. A tap on "Yours" gives it back. A pin, a person's own route or a Trader no longer switches the automatic jobs off; giving a person a job by name still does.
+- **Raw goods:** Gatherers go for wood, scrap and food as First, Normal or Last. The limits of the store hold.
+- **What waits** stands under each job as a plain fact ("3 wait for scrap", "5 wait for goods in town", "4 free places"). No advice.
+- **More Engineers at one kind of machine:** the first is the Master (+30%), each further one +10%, and the further ones go on improving it: +5% for good each time, longer and dearer each time, without an end. They take goods only when the store has them to spare.
+- **By itself (all off at the start):** repair worn gear, best guns to the Guards, upgrade machines one at a time, free Engineers find a place. "Always leave of each good" (0 to 200), what is kept safe and what plans wait for are never touched. No coins are spent.
+- **Crowds:** from danger level 2 a Walker or Runner of a big attack comes as two (level 5: three, level 8: four) small weak ones, at most 40 bodies in all. Together they have less health and hit less hard than the one did.

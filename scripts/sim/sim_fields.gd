@@ -267,7 +267,8 @@ func has_gatherable(kind: String, center: Vector3 = Vector3.INF, radius: float =
 
 ## What a gatherer may walk to, by kind, in the order of `order`: [{the nodes themselves}]. Most of the map is not
 ## the town's land, and people ask all the time, so this is only made again when something changed: what grows, the
-## land, or a nest nearby. Whoever reads it still has to look whether a node holds something.
+## land, a nest nearby or the ways. What stands boxed in by buildings is left out: the nearest four bushes behind
+## Houses once kept 23 of 26 Gatherers standing still for good. Whoever reads it still has to look whether a node holds something.
 var _open_now := {}
 var _open_ids := {}
 var _open_key := []
@@ -277,7 +278,8 @@ func _within(kind: String) -> Array:
 	for nest in sim.nests.nests:
 		if not nest["cleared"]:
 			wild_nests += 1
-	var key := [revision, order.size(), town.owned.size(), town.revision, wild_nests]
+	var ways: int = 0 if town.worker_nav == null else town.worker_nav.get_instance_id()
+	var key := [revision, order.size(), town.owned.size(), town.revision, wild_nests, ways]
 	if key != _open_key:
 		_open_key = key
 		_open_now = {}
@@ -286,7 +288,7 @@ func _within(kind: String) -> Array:
 			_open_now[k] = []
 			_open_ids[k] = []
 		for id in order:
-			if gatherable(id):
+			if gatherable(id) and town.people_reach(nodes[id]["point"]):
 				_open_now[nodes[id]["kind"]].append(nodes[id])
 				_open_ids[nodes[id]["kind"]].append(id)
 	return _open_now[kind]

@@ -13,6 +13,8 @@ var max_hp := 40
 var speed := 2.2
 var reach := 1.25
 var radius := 0.35
+## One of a crowd: weak, and drawn smaller.
+var small := false
 var damage_out := 9
 ## idle, chase (walking or about to), windup, recover, down, dead
 var state := "idle"

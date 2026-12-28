@@ -1258,6 +1258,23 @@ func _still_open(p: Vector3,rect: Rect2,reach: Dictionary,fixed: bool=true) -> b
 		reach["points"][p]=open
 	return open
 
+## Can the people walk from HQ to this spot? Without a map of that the answer is yes: then the way is looked for.
+func people_reach(p: Vector3) -> bool:
+	if worker_nav==null or not worker_nav.has_meta("solid") or not Valley.inside(p):
+		return true
+	var reach:=_reach(worker_nav)
+	if reach.is_empty():
+		return true
+	var id:=nav_id(p)
+	if reach["cells"][(id.y-Valley.NAV_MIN)*NAV_WIDTH+id.x-Valley.NAV_MIN]!=1:
+		return false
+	# Only somebody right beside a wall can be cut off from the middle of the cell they stand in.
+	for x in range(-1,2):
+		for y in range(-1,2):
+			if not _free(worker_nav,id+Vector2i(x,y)):
+				return segment_clear(p,nav_point(id),worker_nav)
+	return true
+
 const NAV_WIDTH:=Valley.NAV_MAX-Valley.NAV_MIN+1
 ## Every cell joined to HQ (1 per cell), worked out once per grid. A changed layout makes a new grid.
 func _reach(g: AStarGrid2D) -> Dictionary:

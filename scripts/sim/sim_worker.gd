@@ -171,11 +171,7 @@ func _head_out(kind: String) -> void:
 			gather_node = _fields().claim(kind, position, recruit_id, INF, skip, ring.get("center", Vector3.INF), ring.get("radius", INF))
 			if gather_node == "":
 				state = "target met"
-				# Nothing of it can be walked to: something else may be open.
-				if role in TASK_ROLES and barred == "":
-					barred = kind
-					_pick_task()
-					barred = ""
+				_take_another(kind)
 				return
 			if settlement == null:
 				break
@@ -190,6 +186,7 @@ func _head_out(kind: String) -> void:
 		_fields().release(recruit_id)
 		gather_node = ""
 		state = "path blocked"
+		_take_another(kind)
 		return
 	if settlement != null:
 		route = settlement.worker_path(position,_work_point(kind))
@@ -197,6 +194,13 @@ func _head_out(kind: String) -> void:
 	else:
 		route.assign(routes[kind])
 		state = "outbound"
+
+## Nothing of this can be walked to: something else may be open.
+func _take_another(kind: String) -> void:
+	if role in TASK_ROLES and barred == "":
+		barred = kind
+		_pick_task()
+		barred = ""
 
 ## Generalist: ask the job board for the highest-priority available job (gather or transport).
 var barred := "" # the raw good that could not be reached, while it picks another one

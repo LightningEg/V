@@ -86,6 +86,8 @@ func _ready() -> void:
 	auto_jobs_button=Kit.button(actions,"Auto jobs: off",func():command.emit("auto_jobs",-1,"",1))
 	for role in JOB_ROWS:
 		_build_job_row(content,role)
+	chores_card=Kit.card(content,8)
+	chores_card.name="Chores"
 	tier_card=Kit.card(content,6)
 	tier_card.name="Tier"
 	masters_card=Kit.card(content,8)
@@ -175,6 +177,7 @@ func _show_order(order: Array) -> void:
 		up.disabled=i==0
 
 const SkillsPanel = preload("res://scripts/ui/skills_panel.gd")
+const Chores = preload("res://scripts/sim/sim_chores.gd")
 signal learn(id: String,coins: bool)
 var _level_open:=""
 var _level_key:=""
@@ -256,6 +259,79 @@ func _show_tier(t: Dictionary) -> void:
 		Kit.picture(line,Kit.texture(str(gift["icon"])),26)
 		Kit.label(line,str(gift["text"]),16,Kit.TEXT,true).size_flags_horizontal=Control.SIZE_EXPAND_FILL
 
+# --- the player's own tools (owner, 2026-12-28) -------------------------------------------------
+var chores_card: VBoxContainer
+var raw_row: HBoxContainer
+var _chores_key:=""
+var _raw_key:=""
+const CHORES:={"repair":["wrench","Repair worn gear"],"arm":["sword","Best guns to the Guards"],"upgrade":["hammer","Upgrade machines"],"engineers":["cog","Free Engineers find a place"]}
+const MARK_NAMES:={"high":"First","normal":"Normal","low":"Last"}
+const MARKS_ROUND:=["high","normal","low"]
+
+## What a job is there for, or what waits for it right now.
+func _held_up(role: String,auto: Dictionary) -> String:
+	match role:
+		"gatherer":
+			var waits: Dictionary=auto.get("raw",{})
+			if not waits.is_empty():
+				return ", ".join(waits.keys().map(func(good): return "%d wait for %s" % [int(waits[good]),good]))
+		"hauler":
+			if int(auto.get("carry",0))>0:
+				return "%d wait for goods in town" % int(auto["carry"])
+		"maker":
+			if int(auto.get("hands",0))>0:
+				return "%d free places" % int(auto["hands"])
+	return str(JOB_HELP[role])
+
+func _show_raw(marks: Dictionary) -> void:
+	var key:=str(marks)
+	if raw_row==null or (key==_raw_key and raw_row.get_child_count()>0):
+		return
+	_raw_key=key
+	Kit.clear(raw_row)
+	for good in ["wood","scrap","food"]:
+		var mark:=str(marks.get(good,"normal"))
+		# One tap: Normal, First, Last, Normal.
+		var to: int={"normal":0,"high":2,"low":1}[mark]
+		var b:=Kit.button(raw_row,MARK_NAMES[mark],func(): command.emit("gather",to,good,1),false,Kit.good_texture(good))
+		b.name="Raw_"+good
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		b.tooltip_text="Gatherers: %s %s" % [good,MARK_NAMES[mark].to_lower()]
+		if mark!="normal":
+			Kit.painted(b,Kit.PICKED,Kit.PICKED_EDGE,Kit.GOOD if mark=="high" else Kit.QUIET)
+
+func _show_chores(now: Dictionary) -> void:
+	chores_card.get_parent().visible=not now.is_empty()
+	var key:=str(now)
+	if key==_chores_key or now.is_empty():
+		return
+	_chores_key=key
+	Kit.clear(chores_card)
+	Kit.title(chores_card,"By itself",20)
+	for what in CHORES:
+		var on: bool=now["on"].has(what)
+		var line:=Kit.row(chores_card,10)
+		Kit.picture(line,Kit.texture(CHORES[what][0]),32)
+		Kit.label(line,CHORES[what][1],17,Kit.TEXT,true).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var b:=Kit.button(line,"On" if on else "Off",func(): command.emit("chore",0 if on else 1,what,1),false,null,96)
+		b.name="Chore_"+what
+		if on:
+			Kit.painted(b,Kit.PICKED,Kit.PICKED_EDGE,Kit.GOOD)
+	var stay:=Kit.row(chores_card,10)
+	Kit.picture(stay,Kit.texture("package"),32)
+	Kit.label(stay,"Always leave of each good",17,Kit.TEXT,true).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var steps: Array=Chores.LEAVES
+	var at: int=steps.find(int(now["leave"]))
+	var less:=Kit.button(stay,"−",func(): command.emit("chore_leave",-1,"",int(steps[at-1])),false,null,56)
+	less.name="LeaveLess"
+	less.disabled=at<=0
+	var n:=Kit.title(stay,str(now["leave"]),20)
+	n.custom_minimum_size.x=40
+	n.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var more:=Kit.button(stay,"+",func(): command.emit("chore_leave",-1,"",int(steps[at+1])),false,null,56)
+	more.name="LeaveMore"
+	more.disabled=at>=steps.size()-1
+
 func _show_masters(rows: Array) -> void:
 	masters_card.get_parent().visible=not rows.is_empty()
 	var key:=str(rows)
@@ -268,7 +344,8 @@ func _show_masters(rows: Array) -> void:
 	var head:=Kit.row(masters_card,10)
 	Kit.picture(head,Kit.texture("star"),36)
 	Kit.title(head,"Masters",20)
-	Kit.label(masters_card,"One Engineer makes all machines of a kind faster",15,Kit.QUIET,true)
+	Kit.label(masters_card,"The first Engineer is the Master. More keep improving it, with no end",15,Kit.QUIET,true)
+	Kit.amount(masters_card,Kit.texture("users"),"%d free" % int(rows[0]["free"]),Kit.GOOD if int(rows[0]["free"])>0 else Kit.QUIET,17,24)
 	for r in rows:
 		var kind:=str(r["kind"])
 		var line:=Kit.row(masters_card,10)
@@ -276,18 +353,47 @@ func _show_masters(rows: Array) -> void:
 		Kit.picture(line,Art.of(thumb) if ResourceLoader.exists(thumb) else Kit.texture("cog"),44)
 		var words:=Kit.column(line,0)
 		words.alignment=BoxContainer.ALIGNMENT_CENTER
-		Kit.title(words,kind.capitalize(),18)
+		var top:=Kit.row(words,8)
+		Kit.title(top,kind.capitalize(),18)
+		if int(r["faster"])>0:
+			Kit.label(top,"+%d%%" % int(r["faster"]),17,Kit.GOOD)
+		if r.get("gone",false):
+			Kit.label(words,"None stands in town",15,Kit.WARN,true)
+		if r["name"]!="":
+			Kit.label(words,"Master: "+str(r["name"]),15,Kit.QUIET,true)
 		if str(r["text"])!="":
 			Kit.label(words,str(r["text"]),15,Kit.GOOD if r["name"]!="" else Kit.QUIET,true)
-		if r["name"]!="":
-			var free:=Kit.button(line,str(r["name"]),func(): master.emit(kind,"free"),false,Kit.texture("close"),130)
-			free.name="Free_"+kind
-			free.tooltip_text="No longer Master"
+		var minus:=Kit.button(line,"−",func(): master.emit(kind,"free"),false,null,56)
+		minus.name="Free_"+kind
+		minus.disabled=int(r["team"])==0
+		var count:=Kit.title(line,str(int(r["team"])),20)
+		count.custom_minimum_size.x=30
+		count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		var plus:=Kit.button(line,"+",func(): master.emit(kind,"choose"),false,null,56)
+		plus.name="Choose_"+kind
+		plus.disabled=int(r["free"])==0 or r.get("gone",false)
+		plus.tooltip_text="" if int(r["free"])>0 else "No free Engineer"
+		if float(r["done"])<0.0:
+			continue
+		# What the further Engineers are at: how far the next improvement is, or the goods it waits for.
+		var work:=Kit.row(masters_card,10)
+		Kit.label(work,"Improved %d" % int(r["improved"]),15,Kit.QUIET)
+		if r.get("gone",false):
+			continue
+		if r["waits"]:
+			Kit.label(work,"next needs",15,Kit.QUIET)
+			for good in r["cost"]:
+				Kit.good_amount(work,good,str(int(r["cost"][good])),Kit.TEXT,16,22)
 		else:
-			var choose:=Kit.button(line,"Choose",func(): master.emit(kind,"choose"),false,Kit.texture("plus"),130)
-			choose.name="Choose_"+kind
-			choose.disabled=not r["free"]
-			choose.tooltip_text="" if r["free"] else "No free Engineer"
+			var bar:=ProgressBar.new()
+			bar.show_percentage=false
+			bar.max_value=1.0
+			bar.value=float(r["done"])
+			bar.custom_minimum_size=Vector2(60,14)
+			bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+			Kit.bar_look(bar,Kit.GOOD)
+			work.add_child(bar)
 
 ## One job row: picture, name, the one thing that holds it back (if any), and − count +.
 func _build_job_row(column: VBoxContainer, role: String) -> void:
@@ -299,6 +405,12 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 	var top:=Kit.row(middle)
 	var name_label:=Kit.title(top,str(JOB_NAMES[role]),19)
 	var pinned_label:=Kit.label(top,"",15,Kit.QUIET)
+	# With automatic jobs on: whose number this is. A tap changes it, + and - make it yours too.
+	var own:=_button(top,"Auto",func(): command.emit("role_delta" if job_rows[role]["own"].text=="Auto" else "let_go",0,role,1))
+	own.name="Own_"+role
+	own.custom_minimum_size=Vector2(84,48)
+	own.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	own.hide()
 	# What the job does, in a few words, while nothing holds it back.
 	var help:=Kit.label(middle,str(JOB_HELP[role]),15,Kit.QUIET)
 	help.name="Help"
@@ -324,6 +436,9 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 	level.size_flags_horizontal=Control.SIZE_SHRINK_END
 	var next:=Kit.column(plate,6)
 	next.hide()
+	if role=="gatherer":
+		raw_row=Kit.row(plate,8)
+		raw_row.name="RawFirst"
 	var minus:=_button(holder,"−",func():command.emit("role_delta",-1,role,1))
 	var count_label:=Kit.title(holder,"0",24)
 	count_label.custom_minimum_size.x=32
@@ -334,7 +449,7 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 		b.custom_minimum_size=Vector2(60,52)
 		b.size_flags_horizontal=Control.SIZE_SHRINK_END
 	role_counts[role]=count_label
-	job_rows[role]={"root":holder,"name":name_label,"pinned":pinned_label,"minus":minus,"plus":plus,"help":help,"status":status,"status_art":status_art,"level":level,"next":next}
+	job_rows[role]={"root":holder,"name":name_label,"pinned":pinned_label,"minus":minus,"plus":plus,"help":help,"status":status,"status_art":status_art,"level":level,"next":next,"own":own}
 	if role=="unassigned":
 		# Unassigned is whoever is left: no buttons, but keep the space so the counts line up.
 		level.modulate=Color(1,1,1,0)
@@ -428,6 +543,9 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	_show_levels(jobs.get("levels",{}))
 	_show_tier(jobs.get("tier",{}))
 	_show_masters(jobs.get("masters",[]))
+	_show_chores(jobs.get("chores",{}))
+	var auto: Dictionary=jobs.get("auto",{})
+	_show_raw(auto.get("marks",{}))
 	var reasons:=_reasons_now(workers)
 	for role in job_rows:
 		var row: Dictionary=job_rows[role]
@@ -448,6 +566,12 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 		row["status"].get_parent().visible=status!=""
 		row["status"].visible=status!=""
 		row["help"].visible=status==""
+		row["help"].text=_held_up(role,auto)
+		var set_by_you: bool=auto.get("fixed",{}).has(role)
+		row["own"].visible=bool(auto.get("on",false)) and role in ["gatherer","hauler","maker"]
+		row["own"].text="Yours" if set_by_you else "Auto"
+		row["own"].tooltip_text="You set this number. Tap: the town picks it again." if set_by_you else "The town picks this number. Tap: keep it as it is."
+		Kit.painted(row["own"],Kit.PICKED if set_by_you else Kit.CARD,Kit.PICKED_EDGE if set_by_you else Kit.LIP,Kit.GOOD if set_by_you else Kit.QUIET)
 		var art:=WhyChain.reason_art(reason)
 		Kit.repaint(row["status_art"],art)
 		row["status_art"].visible=art!=null

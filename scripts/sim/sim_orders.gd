@@ -390,7 +390,6 @@ func route(id: String, trader: int) -> Dictionary:
 		return {"ok": false, "reason": problem}
 	var worker = sim.workers[trader]
 	if Roles.job_of(worker.requested_role) != "trader":
-		sim.autostaff.manual_change()
 		if not sim.faction.assign(trader, "trader"):
 			return {"ok": false, "reason": sim.faction.last_result}
 		worker.request_role("trader")

@@ -2,6 +2,8 @@
   "schema": 1,
   "from": "engineers",
   "pace": 0.3,
+  "more": 0.1,
+  "better": {"gives": 0.05, "seconds": 240, "longer": 1.08, "share": 0.2, "dearer": 1.08},
   "crafts": {
     "workshop": {"text": "Makes your weapons better"},
     "ammo_bench": {"text": "Shots go through shells"},

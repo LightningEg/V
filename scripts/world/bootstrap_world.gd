@@ -2398,7 +2398,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 	return result
 
 func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
-	var planning_action := action in ["load_first", "look", "role_delta", "balance", "auto_split", "assign", "pin", "auto_jobs", "recruit"]
+	var planning_action := action in ["load_first", "let_go", "gather", "chore", "chore_leave", "look", "role_delta", "balance", "auto_split", "assign", "pin", "auto_jobs", "recruit"]
 	if (paused_game and (not _planning_available() or not planning_action)):
 		faction.last_result = "That action is unavailable right now."
 		return false
@@ -2411,7 +2411,7 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		return true
 	if action=="role_delta":
 		# M1-12: the People sheet's - / + send the M1-02 count command (id is +1 or -1).
-		var counted:=_run_command({"cmd":"jobs","action":"count","job":value,"delta":1 if id>0 else -1})
+		var counted:=_run_command({"cmd":"jobs","action":"count","job":value,"delta":signi(id)})
 		notice=str(counted["reason"])
 		if counted["ok"]:
 			_save_if_enabled()
@@ -2427,6 +2427,16 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		if moved["ok"]:
 			_save_if_enabled()
 		return moved["ok"]
+	if action in ["let_go","gather"]:
+		var said:=_run_command({"cmd":"jobs","action":action,"job":value,"good":value,"value":["high","normal","low"][clampi(id,0,2)]})
+		if said["ok"]:
+			_save_if_enabled()
+		return said["ok"]
+	if action in ["chore","chore_leave"]:
+		var set_so:=_run_command({"cmd":"chores","name":value,"on":id>0} if action=="chore" else {"cmd":"chores","leave":quantity})
+		if set_so["ok"]:
+			_save_if_enabled()
+		return set_so["ok"]
 	if action=="auto_jobs":
 		var switched:=_run_command({"cmd":"jobs","action":"auto","value":not sim.autostaff.enabled})
 		notice=str(switched.get("reason",""))
@@ -3565,6 +3575,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	_took(sim.daynight.restore(data["daynight"]),"daynight")
 	sim.job_board.safe=data["jobs"]["safe"].duplicate(true)
 	sim.job_board.load_order=data["jobs"]["first"].duplicate()
+	sim.job_board.raw_marks=data["jobs"]["raw"].duplicate()
 	sim.job_board.orders=data["jobs"]["orders"].duplicate()
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
 	_took(sim.paths.restore(data["paths"]),"paths")
@@ -3693,6 +3704,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.trips.restore(data.get("trips",{}))
 	sim.squads.restore(data.get("squads",{}))
 	sim.masters.restore(data.get("masters",{}))
+	sim.chores.restore(data.get("chores",{}))
 	sim.styles.restore(data.get("styles",{}))
 	sim.cities.restore(data.get("cities",{}))
 	for recruit in recruits: # who is beyond the valley is not seen

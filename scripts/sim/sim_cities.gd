@@ -70,7 +70,7 @@ func name_of(city: String) -> String:
 # --- founding -------------------------------------------------------------------------------------------------
 ## Pioneers who can go: a Master only when there is nobody else.
 func pioneers() -> Array:
-	var masters: Array = sim.masters.masters.values()
+	var masters: Array = sim.masters.masters.values() # a further Engineer of a kind may go like anybody else
 	var out: Array = sim.workers.filter(func(w): return w.health_status == "healthy" and w.earned_tier == cfg["found"]["tier"])
 	out.sort_custom(func(a, b):
 		var ma := masters.has(a.recruit_id)
@@ -147,6 +147,7 @@ func _new_town(city: String, crew: Array, cart: Dictionary):
 	fresh.clock.restore(sim.clock.snapshot())
 	fresh.difficulty = sim.difficulty
 	fresh.autostaff.set_enabled(sim.autostaff.enabled)
+	fresh.chores.restore(sim.chores.snapshot()) # the switches are the player's, not the town's
 	fresh.faction.first_assigned = true # nobody has to be shown how to begin
 	fresh.gear.items = {} # weapons come with the hero
 	fresh.gear.worn = {"weapon": 0, "armour": 0, "shoes": 0}
@@ -175,9 +176,7 @@ func _leaves(w) -> void:
 	w.cargo = 0
 	w.cargo_kind = ""
 	w.cargo_protected = 0
-	for kind in sim.masters.masters.keys():
-		if int(sim.masters.masters[kind]) == id:
-			sim.masters.release(kind)
+	sim.masters.leave(id)
 	sim.combat._drop_work(w)
 	sim.faction.health[id] = "dead"
 	sim.faction.assignments[id] = "unassigned"

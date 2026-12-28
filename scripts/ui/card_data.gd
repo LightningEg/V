@@ -132,6 +132,8 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		model["more_facts"].append({"icon": "users", "text": ", ".join(names)})
 	if sim.masters.gives(st.kind):
 		model["more_facts"].append({"icon": "star", "text": "Master: %s" % sim.masters.who(st.kind).person_name})
+	if sim.masters.team(st.kind).size() > 1 or sim.masters.improved(st.kind) > 0:
+		model["more_facts"].append({"icon": "cog", "text": "%d Engineers · improved %d" % [sim.masters.team(st.kind).size(), sim.masters.improved(st.kind)]})
 	# What lies in the machine now: raw goods in, finished goods out.
 	for line in sim.lines(sid):
 		for pile in [line.input, line.output]:

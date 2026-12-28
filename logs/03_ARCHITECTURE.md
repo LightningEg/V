@@ -292,3 +292,10 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - New good `slugs`: `NEW_GOODS` pads older saves, now also the books of the city nobody looks at.
 - **What can be walked to** (`settlement._joined_cells`): whole free stretches of a row are joined instead of cell after cell; the same answer (checked in `moves_tests` on 16 random maps).
 - A building that falls keeps its door for the plan that takes its place; the plan is looked at when work begins. Nothing in line starts in the step in which the ways have just changed.
+
+## People, chores, many Engineers, crowds (2026-12-28, save schema 37, new fields optional)
+- `sim_autostaff.gd`: `look()` = `_begin`, `_machines` (in 8 pieces, one a step), `_finish`; `_learn` keeps `worth` and `idle`; `split` is asked by `sim_commands._quota`. `fixed` job -> number (`fix`, `let_go`). Saved: `fixed`, `seen`, `trips`. The People page reads the last look (`view`), never a new one more than once in 4 seconds.
+- `sim_job_board.raw_marks` (saved in `jobs.raw`); `settlement.people_reach(p)`: nothing is offered to people that they cannot walk to (before, 23 of 26 Gatherers of a late town stood still for good); a worker who finds no way takes another good (`sim_worker._take_another`).
+- `sim_masters.gd`: `helpers`, `better`; saved as `+helpers`, `+better` in `masters`. `leave(id)` for who goes for good (second city). A kind that no longer stands keeps its row while it has Engineers.
+- `sim_chores.gd` (`sim.chores`): `on`, `leave`, `spare(cost)`; saved as `chores` when used. Commands `{"cmd":"chores", name, on | leave}`, `{"cmd":"jobs","action":"let_go"|"gather"}`, `count` with delta 0.
+- `sim_raids.gd`: `crowd_of`, `in_crowd`, `raid.crowd`, `unit.small` (both saved, optional).

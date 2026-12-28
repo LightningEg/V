@@ -94,6 +94,9 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	bad = _figures(data["raids"], {"first": [30, 36000], "every": [30, 36000], "every_luck": [0, 3600], "luck": [0, 0.9], "base": [1, 1000], "per_minute": [0, 100], "per_land": [0, 100], "per_land_2": [0, 10], "fresh_land": [0, 100], "fresh_seconds": [1, 36000], "most_units": [1, 100], "spawn_gap": [0.05, 10], "sight": [0.5, 30], "distance": [4, 40], "patience": [30, 3600], "bored": [20, 3600], "bored_per_point": [0, 100], "pushes": [1, 10], "push_units": [1, 100], "push_gap": [0, 120], "push_soon": [0, 120], "coins_per_point": [0, 100], "early_coins": [0, 1000], "start_ammo": [0, 500], "boss_every": [2, 100], "boss_escort": [0, 3], "boss_growth": [0, 1], "breather": [0, 600], "breather_most": [0, 3600], "pay_per_point": [0.1, 100], "pay_boss": [1, 10], "pay_again": [0, 5], "pay_here": [1, 10], "help_coins": [1, 10000], "help_per_point": [0, 100], "help_most": [0, 10], "ammo_lot": [1, 200], "ammo_coins": [1, 1000]})
 	if bad != "":
 		return "combat.raids: " + bad
+	var crowd: Variant = data["raids"].get("crowd")
+	if not crowd is Dictionary or _figures(crowd, {"most": [1, 80], "hp": [0.1, 2], "damage": [0.1, 2]}) != "" or not crowd.get("of") is Array or not crowd["of"].all(func(k): return data["enemies"].has(k) and not bool(data["enemies"][k].get("boss", false))) or not crowd.get("from") is Array or crowd["from"].size() > 5 or not crowd["from"].all(func(at): return _num(at, 1, 100)):
+		return "combat.raids: crowd"
 	var danger: Variant = data["raids"].get("danger")
 	if not danger is Dictionary:
 		return "combat.raids: danger"

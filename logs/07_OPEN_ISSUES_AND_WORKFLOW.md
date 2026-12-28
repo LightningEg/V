@@ -95,3 +95,10 @@ Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10
 - Only the path of scrap and guns got the full treatment (chain, moves, skills). Wood, stone and the fields follow in the same way once the owner has played this one. Forks and fast or fine are already in all of them.
 - `m6_tests` "save -> load -> continue equals an uninterrupted run": people who stood waiting set off again one step early after a load. It shows or does not show depending on the moment of the save; `main` does the same when the save is taken 3 or 17 steps later. Not harmful, not fixed.
 
+
+## Open after the round of smarter people, chores and crowds (2026-12-28)
+- **Nobody has played it, no phone.** To judge: whether the jobs feel right without touching them, how fast improving goes with many Engineers, whether twice the bodies is fun or noise on a small screen, and the frames in a big attack.
+- The gain in goods was measured in made-up towns without attacks (28 to 44 people). In towns of 10 to 14 people it is small (about a fifth), and one of four starting runs reached Settlers later than before (26 → 32 minutes; the others 30 → 22, 20 → 20, 19 → 19).
+- A look at the machines that is under way when the game is saved is not saved; after loading the next one begins anew, so people may be moved a little differently than without the save.
+- "First" beats everything but the limits of the store, also hunger: that is meant (the player's choice), the page shows what waits for what.
+- Offered and not decided: weapon finds from tough nests, visitors at the gate, great works, the full treatment for wood, stone and fields.

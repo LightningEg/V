@@ -286,3 +286,11 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - Drill costs about what Drill and Fit Guards of the same level cost, minus a quarter. `skills.json` "gone": what a level of a skill that is gone is paid back with, in coins.
 - Steel rounds: 1 steel (9 scrap) → 10 rounds, 12 s of work; worth 4 each; the town keeps 20, or 4 % of its storage. Against a thick hide a wrong gun does 35 % and with a steel round all.
 - Fast +40 % pace, fine +33 % goods from the same raw goods (`sim_styles.gd`).
+
+## Jobs by what holds things up, improving, crowds (2026-12-28, measured by bots, not played)
+- `sim_autostaff.gd`: a look every 40 steps over all machines; averages of about half a minute; one person in 12 moves a minute (two where it brings twice as much) when it brings 1.25 times as much; more than 30% of a job with nothing to do counts as "brings nothing"; raw goods nobody waits for count a quarter of their value while the store has room.
+- **Raw goods in a crowded store:** a quarter of the store is kept free. With less than a day left of a raw good, people who gather and yards that need nobody may now use half of that room. Before, Smelters stood still for scrap beside a Scrap yard that had stopped (free 277, scrap 8).
+- **Goods made** (value, 80 seconds to 8 minutes of a made-up town without attacks, one run each, `8c2ec53` → now): 29 people 7344 → 9761, 6831 → 10979; 44 people 9686 → 15719, 9045 → 16880, 9045 → 17650. Homes without supplies about the same (79 → 84 and 227 → 215 counts).
+- `masters.json` `more` 0.1, `better`: `gives` 0.05, `seconds` 240 (of one Engineer), `longer` 1.08, `share` 0.2 of the highest level's cost, `dearer` 1.08.
+- `combat.json` `raids.crowd`: `of` walker and runner, `from` [2, 5, 8], `most` 40, `hp` 0.65 and `damage` 0.65 of what the one had, for all of them together. They also come in closer behind each other.
+- **Attacks with and without crowds** (same towns, towers, walls and Guards; three attacks each): bodies 18 → 33, 37 → 69, 45 → 93, 62 → 100. All held both ways; ammunition 1573 → 1450 in all; buildings lost 0/0/2/1 → 0/0/1/0.
