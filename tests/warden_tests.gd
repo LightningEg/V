@@ -69,7 +69,7 @@ func _guns() -> void:
 		rule["kind"] = kind
 		sim.hero.teleport(boss.position + Vector3(0, 0.8, -3.0))
 		var before: int = boss.hp
-		sim.combat._strike(sim.hero.position, Vector3(0, 0, 1), rule, 20, 6.0, boss, 1.0, {"type": by})
+		sim.combat.strike_all(sim.hero.position, Vector3(0, 0, 1), rule, 20, 6.0, boss, 1.0, {"type": by})
 		return before - boss.hp
 	for i in 5:
 		gun.call("rifle", "hero")

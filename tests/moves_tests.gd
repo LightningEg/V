@@ -114,7 +114,7 @@ func _blood_and_volley() -> void:
 		var u = foe(sim, Vector3(15, 0, 14))
 		u.hp = 1
 		sim.combat.hit_enemy(u, 5, sim.hero.position, 0.0, false, {"type": "hero"})
-	check(is_equal_approx(sim.moves.fury(), 1.5), "each kill makes the blows harder, five at most")
+	check(is_equal_approx(sim.moves.fury(), 1.0 + 5 * sim.skills.power("f_blood")), "each kill makes the blows harder, five at most")
 	sim.moves.step(8.1)
 	check(sim.moves.fury() == 1.0, "and it cools down")
 	sim = armed("machete")
@@ -151,6 +151,7 @@ func _forks() -> void:
 		check(sim.skills.learn(id)["ok"], "learned: " + id)
 	var closed: Dictionary = sim.skills.learn("f_volley")
 	check(not closed["ok"] and closed["reason"] == "You chose Hot blood.", "the other side is closed now")
+	sim.inventory.receive_worker("steel", 200, "hq")
 	check(sim.skills.learn("f_tower")["ok"] and sim.skills.learn("f_blood")["ok"], "what stands above is open, and the chosen one goes on")
 	var pairs := {}
 	for p in sim.config["content"]["skills"]["perks"]:

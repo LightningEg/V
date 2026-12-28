@@ -28,7 +28,7 @@ func quiet_books(sim) -> Dictionary:
 	book["eats"] = {}
 	book["owed"] = {}
 	book["wants"] = {}
-	book["room"] = 2000
+	book["room"] = 400
 	for good in Ledger.KINDS:
 		book["stock"][good] = 0
 		book["floor"][good] = 0

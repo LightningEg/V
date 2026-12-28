@@ -377,8 +377,8 @@ func _hero_sheet() -> void:
 	check(skills.branch=="gather" and act.call().text=="Learn" and act.call().disabled, "short of goods it cannot be learned yet (%s)" % act.call().text)
 	check(w.hud.management_tab=="skills" and skills.is_visible_in_tree(), "the Skills sheet is open")
 	w.inventory.storage_capacity=400
-	for good in {"planks":20,"fuel":3,"medicine":2,"wood":24}:
-		w.inventory.receive_worker(good,{"planks":20,"fuel":3,"medicine":2,"wood":24}[good])
+	for good in {"planks":20,"food":60,"fuel":3,"medicine":2,"wood":24}:
+		w.inventory.receive_worker(good,{"planks":20,"food":60,"fuel":3,"medicine":2,"wood":24}[good])
 	w._update_hud()
 	var base := w.strategy.gather_interval()
 	var walk := w.player.move_speed
@@ -387,7 +387,7 @@ func _hero_sheet() -> void:
 		check(act.call().text=="Learn" and not act.call().disabled, "%s can be learned" % id)
 		act.call().pressed.emit()
 		check(w.sim.skills.has(id) and act.call().text=="Level 2", "%s is learned with one tap" % id)
-	check(w.inventory.cargo_capacity==34 and w.strategy.gather_interval()<base and w.player.move_speed>walk, "more slots, faster hands and faster feet at once")
+	check(w.inventory.cargo_capacity == 44 and w.strategy.gather_interval()<base and w.player.move_speed>walk, "more slots, faster hands and faster feet at once")
 	for good in w.inventory.KINDS: # back to a store that a save can hold
 		w.inventory._take(good,9999)
 	w.inventory.storage_capacity=90
@@ -395,7 +395,7 @@ func _hero_sheet() -> void:
 	w.sim.hero_fetch={"wood":2}
 	var data:=Save.capture(w)
 	var staged:=Save.decode(data.duplicate(true),w.config)
-	check(not staged.is_empty() and staged.data.skills.perks.size()==2 and staged.inventory.cargo_capacity==34 and staged.data.gear.fetch.wood==2, "skills, the bigger bag and station goods survive decode")
+	check(not staged.is_empty() and staged.data.skills.perks.size()==2 and staged.inventory.cargo_capacity == 44 and staged.data.gear.fetch.wood==2, "skills, the bigger bag and station goods survive decode")
 	var bad:=data.duplicate(true)
 	bad.gear.fetch.wood=24
 	check(Save.decode(bad,w.config).is_empty(), "fetched amount cannot exceed carried goods")

@@ -94,7 +94,7 @@ func _effects() -> void:
 	sim.masters.choose("ammo_bench")
 	sim.combat._collect()
 	var hp: int = u.hp
-	sim.combat._strike(Vector3(13, 0, 14), Vector3(1, 0, 0), sim.gear.rule("rifle"), 20, 8.0, u, 1.0, {"type": "hero"})
+	sim.combat.strike_all(Vector3(13, 0, 14), Vector3(1, 0, 0), sim.gear.rule("rifle"), 20, 8.0, u, 1.0, {"type": "hero"})
 	check(hp - u.hp == 20, "the Master of the Ammo bench: shots go through")
 	sim.skills.perks["c_squads"] = 3
 	sim.skills.perks["c_size"] = 3

@@ -2,7 +2,7 @@ extends "res://tests/automation_tests.gd"
 ## Skills (owner, 2026-12-22): every skill is bought with goods or gold, for exactly its price, after the one before it;
 ## goods stay whole when a machine changes its recipe, and older saves with training or stars load as skills.
 const Content = preload("res://scripts/core/content.gd")
-const RICH := 60
+const RICH := 400
 var perk_rows: Dictionary = {}
 
 func _run() -> void:
@@ -36,7 +36,7 @@ func _run() -> void:
 
 # --- fixtures -------------------------------------------------------------------------------------
 func rich(sim) -> void:
-	sim.inventory.set_holder_capacity("hq", 5000)
+	sim.inventory.set_holder_capacity("hq", 20000)
 	for good in Ledger.KINDS:
 		sim.inventory.receive_worker(good, maxi(0, RICH - sim.inventory.stock_of(good)), "hq")
 
@@ -80,14 +80,19 @@ func _every_skill() -> void:
 		perk_rows[p["id"]] = p
 	for id in perk_rows:
 		var sim := town()
+		if perk_rows[id]["branch"] == "powder": # only once Saltmarsh is founded, see powder_tests.gd
+			check(not cmd(sim, "learn", id)["ok"], "%s: not before Saltmarsh" % id)
+			continue
+		sim.housing.settlement_tier = "engineers"
 		prepare(sim, id)
 		if sim.skills.has(id):
 			continue
 		rich(sim)
 		var goods := stored(sim)
 		var coins := int(sim.neighbors.coins)
+		var price: Dictionary = sim.skills.cost_of(id)
 		var done := cmd(sim, "learn", id)
-		var paid: bool = perk_rows[id]["levels"][0]["cost"].keys().all(func(g): return int(stored(sim)[g]) == int(goods[g]) - int(perk_rows[id]["levels"][0]["cost"][g]))
+		var paid: bool = price.keys().all(func(g): return int(stored(sim)[g]) == int(goods[g]) - int(price[g]))
 		var known: bool = sim.skills.has(id) and sim.skills.level(id) == 1
 		check(done["ok"] and paid and known and int(sim.neighbors.coins) == coins, "%s: learned for its price (%s)" % [id, done["reason"]])
 		empty(sim)
@@ -115,11 +120,13 @@ func _blocks() -> void:
 	teach(sim, "t_price")
 	empty(sim)
 	sim.neighbors.coins = 1000
+	for good in {"planks": 6, "food": 11}: # coins stand in for half of the worth, no more
+		sim.inventory.receive_worker(good, {"planks": 6, "food": 11}[good], "hq")
 	var row: Dictionary = rows.call("gather")["g_bag"]
 	var price := 0
 	for good in row["cost"]:
 		price += maxi(0, int(row["cost"][good]) - sim.inventory.available(good)) * sim.skills.coin_price(good)
-	check(row["coins"] == price and price > 0 and row["block"] == "" and cmd(sim, "learn", "g_bag")["ok"] and sim.neighbors.coins == 1000 - price and sim.inventory.cargo_capacity == 34, "gold pays for goods that are missing (%d)" % price)
+	check(row["coins"] == price and price > 0 and row["block"] == "" and cmd(sim, "learn", "g_bag")["ok"] and sim.neighbors.coins == 1000 - price and sim.inventory.cargo_capacity == 44, "gold pays for goods that are missing (%d)" % price)
 
 func _switch() -> void:
 	var sim := town()
@@ -135,16 +142,18 @@ func _switch() -> void:
 	kiln.output["fuel"] = 2
 	kiln.progress = 12.0
 	teach(sim, "m_pace", 3)
-	check(kiln.recipe_id == "fuel_slow" and kiln.input["wood"] == 7 and kiln.output["fuel"] == 2 and is_equal_approx(kiln.progress, 18.0) and machine(sim, "kiln", 1).recipe_id == "fuel_slow", "Well oiled 3 changes every Kiln in place, also a new one")
+	check(kiln.recipe_id == "fuel_slow" and kiln.input["wood"] == 7 and kiln.output["fuel"] == 2 and is_equal_approx(kiln.progress, 12.0 * 26.0 / 18.0) and machine(sim, "kiln", 1).recipe_id == "fuel_slow", "Well oiled 3 changes every Kiln in place, also a new one")
 	check(sim.skills.line_chips(kiln).size() == 2, "a Kiln shows fuel and the bricks to come")
 
 func _fine_works() -> void:
 	var sim := town()
 	teach(sim, "m_fine")
 	var shop = machine(sim, "workshop", 1)
-	shop.accept_input("planks", 5)
-	shop.accept_input("metal", 5)
-	while shop.has_inputs():
+	for i in 400:
+		if shop.cycles == 5:
+			break
+		shop.accept_input("planks", 9)
+		shop.accept_input("metal", 9)
 		shop.step(1.0, 1.0)
 	check(shop.cycles == 5 and shop.produced["tools"] == 6 and shop.output["tools"] == 6 and shop.made_since(0, "tools") == 6, "Fine works: 6 tools from 5 batches")
 	var twin = load("res://scripts/sim/sim_station.gd").for_building(sim.config, sim.settlement, sim.settlement.buildings[sim.settlement.building_at_anchor(shop.anchor)])
@@ -155,10 +164,10 @@ func _machines() -> void:
 	var one = machine(sim, "sawmill", 1)
 	var two = machine(sim, "sawmill", 2)
 	teach(sim, "m_early")
-	check(one.auto_rate == 0.75 and two.auto_rate == float(two.base_auto), "Self-starters: only a level 1 machine changes")
+	check(is_equal_approx(one.auto_rate, 0.9) and two.auto_rate == float(two.base_auto), "Self-starters: only a level 1 machine changes")
 	sim.sync_stations()
-	check(one.auto_rate == 0.75, "and it stays so when the town is built on")
-	teach(sim, "m_care")
+	check(is_equal_approx(one.auto_rate, 0.9), "and it stays so when the town is built on")
+	teach(sim, "m_more", 2) # every fourth batch
 	two.accept_input("wood", 99)
 	var wood_in: int = two.consumed.get("wood", 0)
 	var batches: int = two.cycles
@@ -170,7 +179,7 @@ func _machines() -> void:
 			break
 	check(two.cycles == batches + 8 and int(two.consumed["wood"]) - wood_in == 6 * int(two.recipe_in["wood"]), "Careful work: two of eight batches use no goods (%d wood)" % (int(two.consumed["wood"]) - wood_in))
 	teach(sim, "m_mass")
-	check(one.auto_rate == 1.25 and two.auto_rate == float(two.base_auto) + 0.5, "Big works: half a Maker more")
+	check(is_equal_approx(one.auto_rate, 1.25) and is_equal_approx(two.auto_rate, float(two.base_auto) + 0.35), "Big works: a third of a Maker more")
 
 func _people() -> void:
 	var sim := town()
@@ -179,18 +188,20 @@ func _people() -> void:
 	w.request_role("gatherer")
 	var plain: int = w.cap
 	teach(sim, "g_crew")
-	check(w.cap == plain + 4, "Strong crew: a Gatherer carries 4 more")
-	rich(sim) # Strong crew came by way of Side finds
+	check(w.cap == plain + 12, "Strong crew: a Gatherer carries 12 more")
+	teach(sim, "g_more", 3)
+	rich(sim)
 	var fuel := int(sim.inventory.stock_of("fuel"))
-	sim.skills.find("wood", 9, 10)
-	sim.skills.find("wood", 10, 19)
-	check(int(sim.inventory.stock_of("fuel")) == fuel + 1 and int(sim.facts.found["fuel"]) == 1, "Side finds: one fuel for ten wood, counted")
+	sim.skills.find("wood", 4, 5)
+	sim.skills.find("wood", 5, 9)
+	check(int(sim.inventory.stock_of("fuel")) == fuel + 1 and int(sim.facts.found["fuel"]) == 1, "Rich harvest 3: one fuel for five wood, counted")
 	# Long arms: never more than a tree holds.
-	teach(sim, "g_hero")
+	teach(sim, "g_bag")
 	var tree: Dictionary = sim.resource_nodes.filter(func(x): return x["kind"] == "wood")[0]
 	sim.fields.nodes[tree["id"]]["units"] = 3
-	var got: Array = [sim.hero_work._harvest(sim, [tree]), sim.hero_work._harvest(sim, [tree]), sim.hero_work._harvest(sim, [tree])]
-	check(got == [2, 1, 0] and int(sim.inventory.cargo_snapshot()["wood"]) == 3, "Long arms take 2, then the last 1")
+	var got: Array = [sim.hero_work._harvest(sim, [tree]), sim.hero_work._harvest(sim, [tree])]
+	check(got == [3, 0] and int(sim.inventory.cargo_snapshot()["wood"]) == 3, "never more than a tree holds")
+	check(sim.strategy.swing_targets() == 2 * int(sim.config["gather"]["targets_per_swing"]), "Big bag: two at one swing")
 
 func _loot() -> void:
 	var sim := town()
@@ -200,8 +211,9 @@ func _loot() -> void:
 	sim.nests.step(0.1)
 	rich(sim)
 	var metal := int(sim.inventory.stock_of("metal"))
-	cmd(sim, "learn", "f_loot")
-	check(int(sim.inventory.stock_of("metal")) == metal + 8 and sim.skills.looted == 2, "Salvage pays for nests cleared before")
+	sim.housing.settlement_tier = "settlers"
+	teach(sim, "c_march", 3)
+	check(int(sim.inventory.stock_of("metal")) == metal + 8 and sim.skills.looted == 2, "Quick march 3 pays for nests cleared before")
 	sim.skills.pay_loot()
 	check(int(sim.inventory.stock_of("metal")) == metal + 8, "but only once ever")
 
@@ -274,7 +286,7 @@ func _old_save(world: World) -> void:
 	check(busy > 0 and not Save.decode(works, sim.config).is_empty(), "an old save with %d machines at work loads" % busy)
 	var staged: Dictionary = Save.decode(age(raw, [2, 1, 0]), sim.config)
 	world._restore_session(staged)
-	check(world.sim.skills.has("g_bag") and world.sim.inventory.cargo_capacity == 34 and world.sim.inventory.stock_snapshot()["wood"] == raw["ledger"]["stock"]["wood"], "training became skills, storage is the same")
+	check(world.sim.skills.has("g_bag") and world.sim.inventory.cargo_capacity == 44 and world.sim.inventory.stock_snapshot()["wood"] == raw["ledger"]["stock"]["wood"], "training became skills, storage is the same")
 	check(world.save_checkpoint(SAVE_PATH) and world.load_checkpoint(SAVE_PATH) and world.sim.strategy.traits == {"packing": 0, "fieldcraft": 0, "craftsmanship": 0}, "and it saves in the new way")
 
 ## Goods the hero took for an order pass a machine that would like them.

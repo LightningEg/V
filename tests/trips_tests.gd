@@ -171,7 +171,7 @@ func _all_places() -> void:
 	var sim := guarded(6)
 	for nest in sim.nests.nests:
 		nest["cleared"] = true
-	var open: Array = sim.trips._places.keys().filter(func(id): return sim.trips.nests_missing(id) == 0)
+	var open: Array = sim.trips._places.keys().filter(func(id): return sim.trips.nests_missing(id) == 0 and not sim.trips._places[id].get("late", false)) # late ones: crew_tests.gd
 	check(open.size() == 5, "with every nest cleared every place is known (%d of %d)" % [open.size(), sim.trips._places.size()])
 	for id in open:
 		rich(sim)

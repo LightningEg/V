@@ -516,8 +516,8 @@ func makes(city: String, good: String) -> bool:
 
 ## What a city gives now, the good the other lacks most first. `have` and `there` tell how many of a good are free here
 ## and stored there, `store` how much fits there in all, `free` how much still does.
-##  By itself: what is above the wants of this city, up to the wants of the other. What a city does not make it only gives
-##  when it has plenty: a young town keeps the planks it came with. Of every made good the other does not make it also
+##  By itself: what is above the wants of this city, up to the wants of the other. Of what a city does not make it keeps
+##  at least 40 (a young town the planks it came with), and only what is far above that goes where nobody needs it. Of every made good the other does not make it also
 ##  gets a few, as long as a quarter of its stores is open. A tenth always stays open.
 ##  By hand: what is above the number that stays, up to `enough` there.
 func _picks(city: String, have: Callable, there: Callable, room: int, store: int, free: int) -> Dictionary:
@@ -537,11 +537,11 @@ func _picks(city: String, have: Callable, there: Callable, room: int, store: int
 			continue
 		if back.has(good) or hold.has(good):
 			continue
+		var wanted := int(lacks.get(good, 0))
 		var stays := int(keeps.get(good, 0))
 		if not makes(city, good):
-			stays = maxi(stays, plenty)
+			stays = maxi(stays, int(cfg["convoy"]["enough"]) if is_there < wanted else plenty)
 		var spare: int = int(have.call(good)) - stays
-		var wanted := int(lacks.get(good, 0))
 		var target := maxi(wanted, few) if _is_made(good) and not makes(to, good) else wanted
 		if spare > 0 and is_there < target:
 			var need: bool = is_there < wanted

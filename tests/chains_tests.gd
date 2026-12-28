@@ -55,7 +55,7 @@ func _ways() -> void:
 	check(pays["wood"]["buildings"].has("House") and pays["wood"]["buildings"].has("Fire tower") and pays["wood"]["gear"] == ["Spear"] and pays["wood"]["skills"] == ["make"], "wood: homes, fire towers, the Spear, Make skills")
 	check(pays["scrap"]["gear"].has("Rifle") and pays["scrap"]["buildings"].has("Guard tower") and pays["scrap"]["skills"].has("fight"), "scrap: guns, gun towers, Fight skills")
 	check(pays["stone"]["buildings"].has("Wall") and pays["stone"]["gear"] == ["War hammer"] and pays["stone"]["skills"] == ["town"], "stone: walls, the hammer, Town skills")
-	check(pays["flax"]["skills"].has("command") and pays["flax"]["skills"].has("gather"), "the fields: squads and gatherers")
+	check(pays["flax"]["skills"] == ["gather"], "the fields: Gather skills (Command is paid with cloth and bread)")
 
 func _marks() -> void:
 	var sim := quiet()

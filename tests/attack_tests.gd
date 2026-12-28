@@ -355,6 +355,7 @@ func _skills() -> void:
 	var planks: int = sim.inventory.stock_of("planks")
 	check(learn.call("m_pace")["ok"] and sim.inventory.stock_of("planks") < planks, "goods buy a skill, no level needed")
 	check(not learn.call("m_fine")["ok"], "a deeper skill needs one below it")
+	rich(sim, 200)
 	check(learn.call("m_early")["ok"] and learn.call("m_fine")["ok"], "then the way up is open")
 	sim.inventory.transact({"planks": sim.inventory.stock_of("planks")}, {})
 	sim.neighbors.coins = 5000

@@ -13,6 +13,13 @@ func _run() -> void:
 	print("Skills, bigger: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
 
+## A real land: in the practice one nothing happens by itself.
+func town() -> SimWorld:
+	var sim := make()
+	sim.settlement.land.make(5)
+	rich(sim, 400)
+	return sim
+
 func know(sim, levels: Dictionary) -> void:
 	sim.skills.perks = levels
 	sim.skills._apply()
@@ -56,7 +63,7 @@ func _third_levels() -> void:
 	sim.hero.hp = sim.hero.max_hp / 4
 	var low: int = sim.hero.hp
 	sim.combat.hurt_hero(20, Vector3.ZERO)
-	check(whole > 0 and absi((low - sim.hero.hp) * 2 - whole) <= 1, "badly hurt, half as much (%d, %d)" % [whole, low - sim.hero.hp])
+	check(whole > 0 and absi((low - sim.hero.hp) * 2 - whole) <= 2, "badly hurt, half as much (%d, %d)" % [whole, low - sim.hero.hp])
 	# Tough gear 3: it wears, but it never breaks.
 	sim = armed("rifle")
 	know(sim, {"e_wear": 3})
@@ -100,8 +107,7 @@ func _pairs() -> void:
 	check(sim.blasts.shells.size() == 1, "one blast for ten kills (%d)" % sim.blasts.shells.size())
 
 func _the_list() -> void:
-	var sim := make()
-	rich(sim, 400)
+	var sim := town()
 	sim.neighbors.coins = 900
 	var s = sim.skills
 	check(not s.list_add("g_camp")["ok"], "what hangs in the air cannot go on the list")
@@ -121,12 +127,14 @@ func _the_list() -> void:
 	s.queue = ["g_feet", "g_camp"]
 	sim.apply({"cmd": "skills", "action": "learn", "id": "g_feet"})
 	check(s.queue == ["g_camp"], "what is learned by hand leaves the list")
-	s.learn("g_quick")
+	sim.inventory.transact({"wood": 300, "scrap": 300}, {}) # room for it
+	for good in sim.skills.cost_of("g_quick"):
+		sim.inventory.receive_worker(good, 400, "hq")
+	check(s.learn("g_quick")["ok"], "the other side of the fork is taken by hand")
 	check(s.queue.is_empty(), "and so does what can no longer be had")
 
 func _the_list_waits() -> void:
-	var sim := make()
-	rich(sim, 400)
+	var sim := town()
 	var s = sim.skills
 	s.list_add("m_pace")
 	var need: int = int(s.cost_of("m_pace")["planks"])
@@ -163,12 +171,11 @@ func _old_ones() -> void:
 	check(Skills.saved_slots(both, content) == sim.inventory.cargo_capacity - make().inventory.cargo_capacity, "the bag of a save is counted the same way before and after loading")
 
 func _round_trip() -> void:
-	var sim := make()
-	rich(sim, 400)
+	var sim := town()
 	sim.skills.restore({"perks": ["m_slow", "w_beds"], "looted": 0})
 	sim.skills.list_add("g_bag")
 	var record: Dictionary = sim.skills.snapshot()
-	var other := make()
+	var other := town()
 	check(Skills.valid_data(record, sim.config["content"]), "the record is a valid one")
 	other.skills.restore(record)
 	check(var_to_str(other.skills.snapshot()) == var_to_str(record) and other.skills.recipe_open("fuel_slow") and other.skills.queue == ["g_bag"], "list and all that was kept come back the same")

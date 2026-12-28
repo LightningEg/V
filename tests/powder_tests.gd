@@ -127,6 +127,7 @@ func _mines() -> void:
 func _skills_of_powder() -> void:
 	var sim := with_powder(300)
 	check(sim.skills.learn("p_blast")["ok"] and sim.blasts.wide() > 1.0, "bigger blasts")
+	sim.inventory.receive_worker("sulphur", 200, "hq")
 	check(sim.skills.learn("p_mill")["ok"] and sim.cities.load_most() > int(sim.cities.cfg["convoy"]["load"]), "a bigger wagon")
 	learn(sim, "p_more", 1)
 	check(sim.blasts.far() > 1.0 and sim.blasts.might() > 1.0, "further and harder")

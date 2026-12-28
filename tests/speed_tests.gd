@@ -52,7 +52,7 @@ func _hero_upgrades() -> void:
 	gear.unlocked["tool"] = true
 	check(gear.gather_interval() < swing * 0.9, "the better tool gathers clearly faster (%.2f s)" % gear.gather_interval())
 	for good in ["planks", "food"]:
-		sim.inventory.receive_worker(good, 20)
+		sim.inventory.receive_worker(good, 30)
 	check(sim.apply({"cmd": "skills", "action": "learn", "id": "g_feet"})["ok"] and gear.movement_speed() > walk * 1.05 and gear.gather_interval() < swing * 0.75, "with Light feet the hero is faster than before (%.2f m/s, %.2f s)" % [gear.movement_speed(), gear.gather_interval()])
 
 ## A machine next to a Drop point, HQ further off: Haulers take what lies at the Drop point first.

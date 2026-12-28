@@ -14,6 +14,8 @@ func _run() -> void:
 	quit(1 if fail else 0)
 
 func on(sim) -> void:
+	for good in ["water", "bread", "furniture"]: # what the plain fixture does not have
+		sim.inventory.receive_worker(good, 300, "hq")
 	sim.apply({"cmd": "chores", "name": "grow", "on": true})
 
 func a_house(sim) -> String:
@@ -33,7 +35,7 @@ func homes(sim) -> int:
 	return sim.settlement.copies("house")
 
 func _off() -> void:
-	var sim := place(6, 0, 0)
+	var sim := place(3, 0, 0)
 	check(not sim.chores.does("grow"), "off until the player says so")
 	a_house(sim)
 	var people: int = sim.faction.living_count()
@@ -41,8 +43,11 @@ func _off() -> void:
 	check(sim.faction.living_count() == people and sim.grow.says == "", "nothing happens")
 
 func _hires() -> void:
-	var sim := place(6, 0, 0)
+	var sim := place(3, 0, 0)
 	a_house(sim)
+	a_house(sim)
+	for id in sim.housing.house_ids():
+		feed(sim, id)
 	on(sim)
 	var people: int = sim.faction.living_count()
 	var food: int = sim.inventory.available("food")
@@ -50,12 +55,18 @@ func _hires() -> void:
 	sim.grow.look()
 	check(sim.faction.living_count() == people + 1 and sim.inventory.available("food") == food - 4 and sim.neighbors.coins == coins, "a free bed: one is hired, for food (%s)" % sim.grow.says)
 	# What if there is hardly any food?
+	sim.settlement._lift("house", sim.settlement.max_level("house"))
+	sim.sync_stations()
+	for id in sim.housing.house_ids():
+		feed(sim, id)
 	sim.inventory.transact({"food": sim.inventory.available("food") - 10}, {})
 	sim.grow.look()
 	check(sim.faction.living_count() == people + 1 and sim.grow.says.contains("food"), "too little food: nobody (%s)" % sim.grow.says)
 
 func _full_town():
-	var sim := place(6, 0, 0)
+	var sim := place(3, 0, 0)
+	own_land(sim)
+	own_land(sim, ["open"])
 	var id := a_house(sim)
 	on(sim)
 	for i in 40:
@@ -68,7 +79,11 @@ func _full_town():
 func _builds() -> void:
 	var sim = _full_town()
 	var before := homes(sim)
+	sim.settlement._lift("house", sim.settlement.max_level("house")) # nothing better to raise
+	sim.sync_stations()
 	for i in 30:
+		for id in sim.housing.house_ids():
+			feed(sim, id)
 		if homes(sim) > before:
 			break
 		sim.grow.look()
@@ -81,7 +96,7 @@ func _builds() -> void:
 
 ## No room beside the Houses, or no House yet: the free place farthest from HQ.
 func _far_away() -> void:
-	var sim := place(6, 0, 0)
+	var sim := place(3, 0, 0)
 	own_land(sim)
 	own_land(sim, ["open"])
 	var best := 0.0
@@ -133,7 +148,7 @@ func _must_not() -> void:
 		sim.grow.look()
 	check(homes(sim) == before, "never before what the player has in line (%s)" % sim.grow.says)
 	sim = _full_town()
-	sim.combat_active = true
+	sim.combat.hero_rest = 0.0 # the hero is fighting
 	sim.grow.look()
 	check(homes(sim) == before and sim.grow.says.contains("attack"), "not while there is fighting")
 	sim = _full_town()
@@ -150,7 +165,7 @@ func _must_not() -> void:
 	sim.apply({"cmd": "chores", "name": "grow", "on": false})
 	check(sim.grow.wants.is_empty() and sim.grow.says == "", "switched off: nothing is kept for it")
 	# What if many have nothing to do?
-	sim = place(6, 0, 0)
+	sim = place(3, 0, 0)
 	a_house(sim)
 	on(sim)
 	sim.autostaff.looks = sim.autostaff.LOOKS
@@ -160,7 +175,7 @@ func _must_not() -> void:
 	check(sim.autostaff.enabled and sim.faction.living_count() == people, "nobody new while many have nothing to do")
 
 func _kept() -> void:
-	var sim := place(6, 0, 0)
+	var sim := place(3, 0, 0)
 	on(sim)
 	check(sim.apply({"cmd": "chores", "most": 100})["ok"] and not sim.apply({"cmd": "chores", "most": 61})["ok"], "the number of people is one of six")
 	var record: Dictionary = sim.chores.snapshot()
