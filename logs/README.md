@@ -25,6 +25,7 @@ This folder is a curated handoff, not a raw chat transcript. Read these files in
 | [18_ROAD_TO_THE_SECOND_CITY.md](18_ROAD_TO_THE_SECOND_CITY.md) | **Newest gameplan (2026-12-24), approved:** fights that make the player move (step 1, built), squads to send, what each tier gives, a boss at the pass, a second city close to home. Order of work in §8, how it is made in code in §11 |
 | [19_EVERY_RUN_ITS_OWN.md](19_EVERY_RUN_ITS_OWN.md) | What makes runs differ: lands, luck, nests, villages, the Warden |
 | [20_DEPTH_AUDIT.md](20_DEPTH_AUDIT.md) | **Newest plan (2026-12-28), a proposal, not built:** depth for every section, one at a time; trading and nests so far |
+| [21_TRADE_AND_SCARCITY.md](21_TRADE_AND_SCARCITY.md) | Trade as a game of its own and fewer goods: what is wrong today in figures, a small model, rules. Not built |
 
 ## Which source wins?
 **Design (2026-12-08 on):** owner's latest message → [13_R1_EXECUTION_PLAN.md](13_R1_EXECUTION_PLAN.md) → [`design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) Part A → everything else here. Files 10–12 and older design docs are superseded where they disagree.

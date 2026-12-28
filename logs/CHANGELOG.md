@@ -1424,3 +1424,6 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 
 ## 2026-12-28 — Depth audit started (plan only)
 - New file [20](20_DEPTH_AUDIT.md): trading and nests, and how they meet in one system of special goods. No code changed, nothing tested.
+
+## 2026-12-28 — Trade and scarcity measured (plan only)
+- New file [21](21_TRADE_AND_SCARCITY.md): how much can be bought and sold today, the work behind each price, how much towns make too much, and a small model of going all in on one branch. No code changed; the probes were not added to the repository.
