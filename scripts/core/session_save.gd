@@ -46,6 +46,7 @@ const Masters=preload("res://scripts/sim/sim_masters.gd")
 const Chores=preload("res://scripts/sim/sim_chores.gd")
 const Heat=preload("res://scripts/sim/sim_heat.gd")
 const Out=preload("res://scripts/sim/sim_out.gd")
+const Spoils=preload("res://scripts/sim/sim_spoils.gd")
 const Steps=preload("res://scripts/sim/sim_steps.gd")
 const Warden=preload("res://scripts/sim/sim_warden.gd")
 const Cities=preload("res://scripts/sim/sim_cities.gd")
@@ -171,6 +172,9 @@ static func _town(sim,people: Array) -> Dictionary:
 	var out: Dictionary=sim.out.snapshot()
 	if not out.is_empty():
 		data["out"]=out
+	var spoils: Dictionary=sim.spoils.snapshot()
+	if not spoils.is_empty():
+		data["spoils"]=spoils
 	var styles: Dictionary=sim.styles.snapshot()
 	if not styles.is_empty():
 		data["styles"]=styles
@@ -1557,7 +1561,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		return {}
 	if not Masters.valid_data(data.get("masters",{}),cfg["content"],data["workers"].size()):
 		return {}
-	if not Heat.valid_data(data.get("heat",{})) or not Out.valid_data(data.get("out",{}),data["workers"].size()):
+	if not Heat.valid_data(data.get("heat",{})) or not Spoils.valid_data(data.get("spoils",{}),cfg["content"]) or not Out.valid_data(data.get("out",{}),data["workers"].size()):
 		return {}
 	if not Chores.valid_data(data.get("chores",{})):
 		return {}

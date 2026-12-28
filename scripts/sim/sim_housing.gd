@@ -596,7 +596,7 @@ func treats(worker) -> float:
 
 ## Walking speed: Quick (applied in apply_traits) times the transport specialist bonus.
 func speed_for(worker) -> float:
-	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed")) * (1.0 + sim.skills.power("w_roads"))
+	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed")) * (1.0 + sim.skills.power("w_roads")) * (1.0 + sim.spoils.power("strides"))
 	if worker.job.get("type") == "transport" and specialist(worker, "transport"):
 		base *= 1.0 + float(content["roles"]["specialist"]["bonus"])
 	if worker.requested_role == "trader":

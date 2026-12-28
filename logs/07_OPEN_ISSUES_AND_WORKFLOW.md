@@ -107,3 +107,8 @@ Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10
 - **Nobody has played it, no phone.** To judge: whether the times for a fast clear feel fair to a person, whether deeper stages open too fast or too slowly, whether raised lands and joined parts make the late game too rich, and whether the card of a land is too long on a small screen.
 - Land levels, parts and marks have no end; only the growing cost holds them. Long games were not played by bots with Engineers who raise land for hours.
 - Trips by themselves (off at the start) send every Guard who is free.
+
+## Open after trade by quantity and price, and nests (2026-12-28)
+- **Nobody has played it, no phone.** To judge: whether the prizes change where you go first, which powers nobody picks, whether three powers in a run are too few or too many.
+- Nests make the hero stronger once more. All of one land's nests give two or three levels of each material and 3 to 11 powers (8 lands measured); no fight was made harder in return.
+- Not built: contracts, gifts and fame of villages; smaller numbers for new runs; nests that leave something on the land or go deeper.

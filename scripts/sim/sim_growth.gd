@@ -139,7 +139,7 @@ static func arrive(sim, day: int, source: String, village: String = "") -> bool:
 	if source == "hire":
 		if hire_problem(sim) != "":
 			return false
-	elif room_on(sim, day) <= 0:
+	elif source != "freed" and room_on(sim, day) <= 0: # who was set free from a nest comes on top
 		return false
 	var home := free_home(housing)
 	if home.is_empty():
@@ -166,7 +166,7 @@ static func arrive(sim, day: int, source: String, village: String = "") -> bool:
 			entry = sim.settlement.open_point_near(worker.home)
 	worker.position = entry
 	worker._start_role()
-	if source != "hire":
+	if not source in ["hire", "freed"]:
 		record(housing, day)
 		housing.wanderers_total += 1
 	var event := {"type": "wanderer_arrived", "id": arrival, "house": home, "source": source}

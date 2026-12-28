@@ -126,7 +126,8 @@ func refresh(sim, shown: bool) -> void:
 		for good in better:
 			goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(better[good])))
 	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay, g.squad, g.fights])
-	var key := var_to_str([guards_page, slot, kind, hiring, arming, sim.gear.repair_plan(), sim.gear.arm_plan().size(), _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
+	var spoils = sim.spoils
+	var key := var_to_str([[spoils.have, spoils.powers, spoils.open, spoils.waiting], guards_page, slot, kind, hiring, arming, sim.gear.repair_plan(), sim.gear.arm_plan().size(), _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:
 		return
 	_key = key
@@ -163,6 +164,8 @@ func _you(sim) -> void:
 	var slots := Kit.column(top, 8)
 	for id in SLOTS:
 		_slot(slots, sim, id)
+	if not sim.spoils.open.is_empty():
+		_choice(sim)
 	var facts := Kit.flow(page, 18)
 	facts.name = "Facts"
 	var weapon: Dictionary = gear.weapon()
@@ -183,6 +186,61 @@ func _you(sim) -> void:
 	for id in kinds:
 		_kind_tile(tiles, sim, id)
 	_kind(sim, kind)
+	_won(sim)
+
+## A beaten nest lets you pick one power of three. It waits as long as you like.
+func _choice(sim) -> void:
+	var card := Kit.card(page, 8)
+	card.get_parent().name = "Choice"
+	var more: int = sim.spoils.open.size() - 1
+	Kit.title(card, "Pick a power" + (" · %d more after it" % more if more > 0 else ""), 20)
+	for id in sim.spoils.choice():
+		var rule: Dictionary = sim.spoils.data["powers"][id]
+		var b := Kit.button(card, "", func(): command.emit({"cmd": "power", "id": id}), true)
+		b.name = "Power_" + id
+		_power_line(b, rule)
+
+func _power_line(b: Button, rule: Dictionary) -> void:
+	var line := Kit.row(b, 10)
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
+	Kit.picture(line, Kit.texture(str(rule["icon"])), 34, Kit.TITLE)
+	var words := Kit.column(line, 0)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	Kit.title(words, str(rule["name"]), 18)
+	Kit.label(words, str(rule["text"]), 15, Kit.TEXT, true)
+	var fit := func(): b.custom_minimum_size.y = maxf(64, line.get_combined_minimum_size().y + 20)
+	line.minimum_size_changed.connect(fit)
+	fit.call()
+
+## What nests have left you for good: powers, and materials that make you better by themselves.
+func _won(sim) -> void:
+	var spoils = sim.spoils
+	if spoils.powers.is_empty() and spoils.have.is_empty() and spoils.waiting == 0:
+		return
+	var card := Kit.card(page, 8)
+	card.get_parent().name = "Won"
+	Kit.title(card, "From nests", 20)
+	for id in spoils.powers:
+		_won_line(card, spoils.data["powers"][id], str(spoils.data["powers"][id]["name"]), str(spoils.data["powers"][id]["text"])).name = "Has_" + id
+	for id in spoils.data["materials"]:
+		if not spoils.have.has(id):
+			continue
+		var rule: Dictionary = spoils.data["materials"][id]
+		var at: int = spoils.level(id)
+		var gives: PackedStringArray = []
+		for i in rule["gives"].size():
+			gives.append("%s +%d%%" % [str(rule["words"][i]), roundi(spoils.better(id, i) * 100.0)])
+		_won_line(card, rule, "%s %s" % [rule["name"], sim.gear.roman(at)] if at > 0 else str(rule["name"]), "%s · %d/%d" % [", ".join(gives) if at > 0 else str(rule["text"]), int(spoils.have[id]) - spoils.needed(id, at), spoils.needed(id, at + 1) - spoils.needed(id, at)]).name = "Material_" + id
+	if spoils.waiting > 0:
+		_won_line(card, {"icon": "people"}, "%d set free" % spoils.waiting, "They come as soon as there is a free bed").name = "Waiting"
+
+func _won_line(card: Control, rule: Dictionary, title: String, text: String) -> Control:
+	var line := Kit.row(card, 10)
+	Kit.picture(line, Kit.texture(str(rule["icon"])), 30, Kit.TITLE)
+	var words := Kit.column(line, 0)
+	Kit.title(words, title, 17)
+	Kit.label(words, text, 15, Kit.QUIET, true)
+	return line
 
 func _grid(id: String) -> GridContainer:
 	var tiles := GridContainer.new()

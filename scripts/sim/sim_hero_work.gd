@@ -91,6 +91,10 @@ func _harvest(sim, targets: Array) -> int:
 		sim.fields.take_node(str(target["id"]), units)
 		sim.land.gathered(sim, target["position"], units)
 		hit.append(target["id"])
+		if sim.spoils.has("hands"): # as much again, as far as the backpack has room
+			var more := mini(units, sim.inventory.cargo_capacity - sim.inventory.cargo_total())
+			if more > 0 and sim.inventory.accept_cargo({str(target["kind"]): more}):
+				units += more
 		changes[target["kind"]] = int(changes.get(target["kind"], 0)) + units
 		gained += units
 	if gained > 0:

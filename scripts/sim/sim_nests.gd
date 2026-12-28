@@ -392,6 +392,7 @@ func _reward(nest: Dictionary) -> void:
 	var thanks := int(level_rule(data, int(nest["level"])).get("friendship", data["friendship"]))
 	if village != "":
 		sim.neighbors.add_friendship(village, thanks)
+	sim.spoils.beaten(nest)
 	sim.emit_event({"type": "nest_reward", "nest": int(nest["id"]), "goods": given, "village": village, "friendship": thanks if village != "" else 0, "pace": pace, "seconds": ceili(float(nest.get("fought", 0.0)))})
 
 ## Found goods: {good: {stored, carried, cached}}.

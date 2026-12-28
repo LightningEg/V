@@ -694,8 +694,9 @@ func stall_snapshot() -> Dictionary:
 		var row := {"good": good, "price": sell_price_at(id, good, have), "band": sell_word(id, good), "level": deal_level(id, good, true), "carried": carried}
 		if carried > 0:
 			row["sell_one"] = sell_problem(id, good, 1)
-			row["sell_all"] = sell_problem(id, good, carried)
-			row["all_total"] = sell_total(id, good, carried)
+			row["to_sell"] = clampi(sim.dealer.own(good), 1, carried) # not what was bought
+			row["sell_all"] = sell_problem(id, good, row["to_sell"])
+			row["all_total"] = sell_total(id, good, row["to_sell"])
 		buys.append(row)
 	var blueprints: Array[Dictionary] = []
 	for building in village["blueprints"]:
@@ -733,6 +734,8 @@ func sell_problem(id: String, good: String, qty: int) -> String:
 		return "Walk to %s's trading post." % def(id)["name"]
 	if sim.hero_work.free_cargo(sim, good) < qty:
 		return "Carry it here in your backpack first."
+	if sim.dealer.own(good) < qty:
+		return "Bought, not sold on."
 	if int(places[id]["stock"][good]) + qty > 2 * int(_row(id, good)["target"]):
 		return "They have enough %s for now." % good
 	if sell_total(id, good, qty) < 1:

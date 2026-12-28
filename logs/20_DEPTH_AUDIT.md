@@ -1,12 +1,12 @@
 # Depth audit: every section of the game (started 2026-12-28)
-**A plan. Built of it so far: trade by quantity and price ([21](21_TRADE_AND_SCARCITY.md)).** Owner: "How can we make trading a core of the game", "We will got through each section of the game and do this depth audit / Tell me with your nest ideas what other popular games do", "Donot do arbitrage". Kept or dropped is only what the owner said; everything else is a proposal until answered.
+**A plan. Built of it so far: trade by quantity and price ([21](21_TRADE_AND_SCARCITY.md)) and the first part of nests.** Every section starts with how good games do it (owner: "Always get how good games do this part"). Owner: "How can we make trading a core of the game", "We will got through each section of the game and do this depth audit / Tell me with your nest ideas what other popular games do", "Donot do arbitrage". Kept or dropped is only what the owner said; everything else is a proposal until answered.
 
 For each section: what it does today, what popular games do, ideas, where it lands in our code. All of it is planned first and built after, because the sections feed each other.
 
 | # | Section | State |
 |---|---|---|
 | 1 | Trading | first part built, see [21](21_TRADE_AND_SCARCITY.md); contracts, gifts, fame proposed; arbitrage (buy in one village, sell in another) **dropped by the owner** |
-| 2 | Nests | proposed |
+| 2 | Nests | prizes, materials and powers built; what a nest leaves on the land and going deeper are open |
 | 3 | Weapons and hero | next |
 | 4 | Guards and trips | open |
 | 5 | Attacks and defence | open |
@@ -64,6 +64,8 @@ Gifts: Timberhold builds 20% faster; Ashforge weapons 15% harder; Greenrow farms
 ## 2. Nests
 **Today:** four strengths, cleared once, stronger gives more of the same (metal, steel, components), a bonus for speed, then the land.
 **Others:** Hades shows the reward on the door. In Valheim each boss gives a lasting power and opens the next stage. In Monster Hunter gear is made from what was beaten.
+
+**Looked up again before building (2026-12-28):** Hades puts the prize on the door and keeps a room short. Heroes III: a place with a known treasure, more guards, more gold (10 Nagas 4000, 15 Nagas 6000). Northgard: the den belongs to the tile you want. Valheim: a boss leaves a power for good. Against the Storm: better glades are more dangerous, and players skip those whose content they cannot see. So: everything shown before, clearly more for a stronger nest, something that stays.
 
 | Idea | What the player sees | Where it lands |
 |---|---|---|

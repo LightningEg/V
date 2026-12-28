@@ -149,7 +149,7 @@ func _market() -> void:
 	check(nb.buy_price("timberhold", "wood") <= dear, "prices fall as their stock grows back")
 	for i in range(20):
 		nb.on_day()
-	check(int(nb.places["timberhold"]["stock"]["wood"]) == 80 and int(nb.places["timberhold"]["stock"]["scrap"]) == 0, "stocks stay within finite bounds")
+	check(int(nb.places["timberhold"]["stock"]["wood"]) == Neighbors.rested(int(nb.def("timberhold")["sells"]["wood"]["target"])) and int(nb.places["timberhold"]["stock"]["scrap"]) == 0, "stocks stay within finite bounds")
 
 func _save() -> void:
 	var world := MAIN.instantiate() as World

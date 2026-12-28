@@ -22,6 +22,16 @@ static func model(world, id: int) -> Dictionary:
 	out["badge"] = "%s · %d" % [grade["name"], sim.nests.alive(nest)]
 	out["lines"].append("Beat it to claim %s" % land)
 	out["facts"] = [{"icon": "skull", "count": sim.nests.grade_of(nest) + 1, "text": "Boss" if sim.nests.boss_in(nest) else "", "tint": sim.nests.color_of(nest)}]
+	# What it hides, before anybody fights (sim_spoils.gd).
+	var prize: Dictionary = sim.spoils.prize_of(nest)
+	if not prize.is_empty():
+		out["facts"].append({"icon": str(prize["icon"]), "text": str(prize["text"])} if prize.has("icon") else {"good": prize["good"], "text": "%s %s" % [str(prize["n"]), str(prize["good"]).replace("_", " ")]})
+		if sim.spoils.has_power(nest):
+			out["facts"].append({"icon": "zap", "text": "A power: pick 1 of 3", "tint": Color("#c0392b")})
+		var left: Dictionary = sim.spoils.remains(nest)
+		for what in left:
+			var rule: Dictionary = sim.spoils.data["materials"][what]
+			out["facts"].append({"icon": rule["icon"], "text": "%s %d" % [rule["name"], int(left[what])], "tint": Color("#7a5a3a")})
 	var said := {}
 	for e in nest["enemies"]:
 		if e.is_alive() and not said.has(e.kind) and sim.hides.words(e.kind) != "":

@@ -248,7 +248,7 @@ func _build_needs(rows: Array,with_goals: bool=false,short: bool=false) -> void:
 		return
 	for need in rows:
 		var good:=str(need.get("good",""))
-		var line:=_row(needs_box,Kit.good_texture(good) if good!="" else Kit.texture("triangle-alert"),"","",need)
+		var line:=_row(needs_box,Kit.good_texture(good) if good!="" else Kit.texture(str(need.get("icon","triangle-alert"))),"","",need)
 		line.get_child(1).queue_free()
 		line.get_child(2).queue_free()
 		var words:=Kit.column(line,2)

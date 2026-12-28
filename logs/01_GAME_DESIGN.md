@@ -328,3 +328,10 @@ Owner: "give more meaning to the items we have", then "i dont know how to use th
 - **Neighbours:** two lands of a kind that touch: +10% of its good for the whole town, +100% at most.
 - **Guards on trips by themselves** is a switch too, but off: who is away does not defend. It takes only trips that are safe.
 - What a cleared nest becomes is chosen with the four jobs that were there (Work, Homes, Stores, Guard). No attack became harder, there is no attack button.
+
+### What nests are worth (2026-12-28)
+- **Every nest hides its own prize**, drawn from the seed and shown on the Map and on its card before the fight: a hoard of one good, coins, a machine part, a weapon of a better mark, or people who join as soon as there is a bed (above the daily number). The stronger the nest, the clearly bigger the prize. It comes on top of what its strength pays.
+- **Materials:** what lived there leaves Sinew (you walk and strike faster), Thick plate (you and your Guards take less harm) or Burst gland (grenades, mortars and mines). They work by themselves in levels; Gear, "From nests", shows them.
+- **Powers:** a bolt on the Map. Deadly nests, and at least the three strongest of every land, let you pick one power of three: one for the fight, one to stay alive, one for the town. It stays for the whole run and goes along to the second city. The choice waits in Gear as long as you like; "Pick a power" stands in the list behind the warning sign.
+- The Warden and land 0 give none of it. Nothing about the fights became harder.
+- **Bought goods are not sold on**, by the hero either: at a village's stall you sell only what is your own.

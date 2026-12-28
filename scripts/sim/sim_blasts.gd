@@ -39,10 +39,10 @@ func forget() -> void:
 
 # --- what the Powder skills do ------------------------------------------------------------------------------
 func wide() -> float:
-	return 1.0 + sim.skills.power("p_blast")
+	return (1.0 + sim.skills.power("p_blast")) * (1.0 + sim.spoils.better("gland", 1))
 
 func might() -> float:
-	return 1.0 + sim.skills.power("p_more")
+	return (1.0 + sim.skills.power("p_more")) * (1.0 + sim.spoils.better("gland"))
 
 func far() -> float:
 	return 1.0 + sim.skills.power("p_range")

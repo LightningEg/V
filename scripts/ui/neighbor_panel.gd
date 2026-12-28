@@ -155,7 +155,7 @@ func refresh(snapshot: Dictionary, sim = null) -> void:
 		_word(line, int(row["level"]), true)
 		if carried > 0:
 			_button(line, "Sell 1", row["sell_one"], func(): trade.emit("sell", id, good, 1))
-			_button(line, "Sell all", row["sell_all"], func(): trade.emit("sell", id, good, carried))
+			_button(line, "Sell all", row["sell_all"], func(): trade.emit("sell", id, good, int(row["to_sell"])))
 		else:
 			Kit.label(line, "none in bag", 15, Kit.QUIET)
 	for offer in snapshot["blueprints"]:

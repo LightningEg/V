@@ -308,3 +308,9 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `sim_trips.gd`: `deep`, `by_self`, `kept_empty`; part ids `motor_2`; `fitted` also has `tower:x,y`, `wagon`, `gun`; `worn` of a deeper stage is `place#n`. A save from before opens one stage deeper where something was won.
 - `sim_chores.gd`: `FROM_START` are on unless saved in `off`; `does(name)` also asks for a real land.
 - Commands: `{"cmd":"land","action":"settle"|"raise"|"ahead"}`, `trips` "send" with `stage` and `along`, `trips` "join". Cards: `world_out.gd`.
+
+## What nests are worth (2026-12-28, save schema unchanged, new field optional)
+- `sim_spoils.gd` (`sim.spoils`): `prize_of(nest)` (kept in the nest while playing, never saved: it follows from the seed), `beaten(nest)` from `sim_nests._reward`, `remains`, `level`, `better(id, which)`, `has_power`, `offers(lot)`, `choice`, `pick`. Hooks: `walk()` and `quick()` (hero), `finishes`, `killed`, `struck_by`, `second_wind`, `with_hero` in `sim_combat.gd`; `better("gland")` in `sim_blasts.gd`; `power("know" | "strides" | "hands" | "walls" | "echo")` where those figures are made. What a kill sets off (Chain blast, Thorns) happens in the next step, never inside the blow.
+- Saved as `spoils` once there is something: `have`, `powers`, `open` (lots, so the same three stay on offer in the other town), `waiting`, `wind`. `Spoils.carry` takes it to the other town, those who wait for a bed stay. `Skills.most_from_nests` allows for the prizes in the cache.
+- Command `{"cmd":"power","id"}`. Events `nest_prize`, `power_picked`, `second_wind`. Views: `gear_panel.gd` `_choice`, `_won`; `nest_card.gd`; `map_layer.gd` `_prize`; `town_needs.gd` `_powers`.
+- `sim_dealer.own(good)` counts the backpack too; `sim_neighbors.sell_problem` asks it.

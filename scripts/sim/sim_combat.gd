@@ -278,7 +278,7 @@ func _step_hero(delta: float) -> void:
 		if hero.attack_phase == "windup":
 			_hero_strike()
 			hero.attack_phase = "recovery"
-			hero.attack_timer = float(sim.gear.weapon()["recover"]) / (1.0 + sim.skills.power("f_arm", 1))
+			hero.attack_timer = float(sim.gear.weapon()["recover"]) / ((1.0 + sim.skills.power("f_arm", 1)) * sim.spoils.quick())
 			return
 		hero.attack_phase = "idle"
 		hero.attack_timer = 0.0
@@ -290,7 +290,7 @@ func _step_hero(delta: float) -> void:
 	hero.face(_hero_target.position - hero.position)
 	hero.attack_phase = "windup"
 	hero.attack_timer = float(weapon["windup"])
-	sim.emit_event({"type": "hero_swing", "look": weapon["look"], "kind": weapon["kind"], "reach": float(weapon["reach"]), "arc": float(weapon["arc"]), "windup": hero.attack_timer, "recover": float(weapon["recover"]) / (1.0 + sim.skills.power("f_arm", 1)), "strong": sim.moves.ready(weapon)})
+	sim.emit_event({"type": "hero_swing", "look": weapon["look"], "kind": weapon["kind"], "reach": float(weapon["reach"]), "arc": float(weapon["arc"]), "windup": hero.attack_timer, "recover": float(weapon["recover"]) / ((1.0 + sim.skills.power("f_arm", 1)) * sim.spoils.quick()), "strong": sim.moves.ready(weapon)})
 
 func _nearest_enemy(from: Vector3, reach: float):
 	var best = null
@@ -448,6 +448,8 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 		stopped = sim.warden.whole()
 	if _daze(e):
 		amount = roundi(float(amount) * DAZED)
+	if str(by.get("type", "")) == "hero":
+		amount = sim.spoils.finishes(e, amount)
 	if not e.damage(amount):
 		return
 	e.active = e.is_alive()
@@ -461,6 +463,7 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 	_brood(e)
 	if not e.is_alive() and str(by.get("type", "")) == "hero":
 		sim.moves.killed()
+		sim.spoils.killed(e)
 	if not e.is_alive() and str(_rule(e).get("attack", "")) == "burst":
 		fuses.append({"at": Vector3(e.position.x, 0, e.position.z), "left": FUSE, "blast": float(_rule(e)["blast"]), "damage": e.damage_out, "kind": e.kind, "band": e.band})
 	if not e.is_alive() and not e.loot.is_empty():
@@ -478,7 +481,7 @@ func hurt_hero(amount: int, from: Vector3) -> void:
 	hero_calm = 0.0
 	hero_rest = 0.0
 	sim.emit_event({"type": "hero_hit", "damage": taken, "from": from})
-	if hero.hp == 0:
+	if hero.hp == 0 and not sim.spoils.second_wind():
 		# Knocked out: he lies there for a moment, then wakes at HQ with the bag still full. What was worn has suffered.
 		for slot in sim.gear.worn:
 			var worn := int(sim.gear.worn[slot])
@@ -1150,6 +1153,7 @@ func _blow(u) -> void:
 			match str(u.focus["type"]):
 				"hero":
 					hurt_hero(u.damage_out, u.position)
+					sim.spoils.struck_by(u, u.damage_out)
 				"guard":
 					hurt_guard(sim.guards.by_id(int(u.focus["id"])), u.damage_out)
 				_:
@@ -1374,7 +1378,7 @@ func _gun_now(g) -> Dictionary:
 
 ## The skill Thick skin. The part of a blow that is left over comes with the next one, so small blows get weaker too.
 func _soften(who: int, amount: int) -> int:
-	var tougher: float = sim.skills.power("f_more")
+	var tougher: float = (1.0 + sim.skills.power("f_more")) * (1.0 + sim.spoils.better("plate")) - 1.0
 	if tougher <= 0.0:
 		return amount
 	var exact := float(amount) / (1.0 + tougher) + float(_soaked.get(who, 0.0))
@@ -1654,6 +1658,7 @@ func _shoot(g) -> void:
 
 func _fire(g, gun: Dictionary, target, amount: int) -> void:
 	var weapon: Dictionary = gun["weapon"]
+	amount = roundi(float(amount) * sim.spoils.with_hero(g.position))
 	g.face(target.position - g.position)
 	if int(weapon["ammo"]) > 0:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
@@ -1995,9 +2000,9 @@ func moved(places: Dictionary) -> void:
 
 ## Between attacks everything mends by itself.
 func _mend(delta: float) -> void:
-	if (hurt.is_empty() and hq_hurt <= 0.0) or sim.raids.here():
+	if (hurt.is_empty() and hq_hurt <= 0.0) or (sim.raids.here() and not sim.spoils.has("walls")):
 		return
-	var share: float = float(cfg["structures"]["mend"]) * delta * (1.0 + sim.skills.power("e_mend"))
+	var share: float = float(cfg["structures"]["mend"]) * delta * (1.0 + sim.skills.power("e_mend")) * (1.0 + sim.spoils.power("walls"))
 	hq_hurt = maxf(0.0, hq_hurt - hq_most() * share)
 	hq_down = hq_down and hq_hurt > 0.0
 	for anchor in hurt.keys():

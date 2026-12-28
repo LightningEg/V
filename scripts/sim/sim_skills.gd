@@ -17,6 +17,7 @@ extends RefCounted
 ## opens with Settlers, Engineer with Engineers, Powder with the second city ("branches" in the data). What is learned stays.
 ## has(id) = learned at all, level(id) = how far, power(id) = what it gives now. Every figure stands in
 ## data/skills.json, checked by scripts/core/skills_check.gd; none stands in the code that asks.
+const Spoils = preload("res://scripts/sim/sim_spoils.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Nests = preload("res://scripts/sim/sim_nests.gd")
@@ -111,7 +112,7 @@ func machine_pace(alone: bool = false) -> float:
 	var start: Dictionary = sim.config["start_pace"]
 	if alone:
 		return float(start["alone"]) * (1.0 + power("g_more"))
-	return float(start["machines"]) * (1.0 + power("m_pace") + power("m_more"))
+	return float(start["machines"]) * (1.0 + power("m_pace") + power("m_more")) * (1.0 + sim.spoils.power("know"))
 
 ## How fast people gather, without their job (Strong crew).
 func gather_pace() -> float:
@@ -407,7 +408,7 @@ static func most_from_nests(content: Dictionary, count: int) -> int:
 	var each := 0
 	for part in content["nests"]["grades"]:
 		each = maxi(each, _all_of(part["reward"]))
-	return (each + _all_of(_def_in(content, "f_loot")["loot"])) * count
+	return (each * int(content["nests"]["fast"]["goods"]) + Spoils.most_goods(content) + _all_of(_def_in(content, "f_loot")["loot"])) * count
 
 static func _all_of(goods: Dictionary) -> int:
 	var total := 0

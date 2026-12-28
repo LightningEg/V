@@ -124,6 +124,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_skills(sim, command, result)
 		"trips":
 			_trips(sim, command, result)
+		"power": # one of the three a beaten nest gives: {id}
+			result.merge(sim.spoils.pick(str(command.get("id", ""))), true)
 		"market":
 			_market(sim, command, result)
 		"army":

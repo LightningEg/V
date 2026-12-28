@@ -38,5 +38,32 @@
       {"infected": [4, 6], "hp": 1.25, "damage": 1.2, "boss": 0.05, "stroll": 4.5, "friendship": 20},
       {"infected": [5, 8], "hp": 1.5, "damage": 1.4, "boss": 0.15, "stroll": 6.5, "friendship": 25}
     ]
+  },
+  "great": 3,
+  "prizes": {
+    "goods": {"weight": 4, "from": 0, "worth": [120, 240, 480, 900], "goods": [["planks", "fuel", "cloth", "medicine", "bricks"], ["metal", "bricks", "medicine", "clothes", "tools"], ["steel", "components", "furniture", "tools"], ["steel", "components", "furniture", "gun_parts"]]},
+    "coins": {"weight": 2, "from": 0, "many": [80, 160, 320, 600]},
+    "people": {"weight": 2, "from": 0, "many": [1, 2, 3, 4]},
+    "part": {"weight": 2, "from": 1},
+    "weapon": {"weight": 2, "from": 1, "kinds": ["rifle", "shotgun", "hammer", "spear", "sniper"]}
+  },
+  "materials": {
+    "sinew": {"name": "Sinew", "icon": "wind", "text": "You walk and strike faster", "step": 5, "gives": [0.04, 0.06], "words": ["Walking", "striking"], "from": {"runner": 1, "leaper": 1}},
+    "plate": {"name": "Thick plate", "icon": "shield-plus", "text": "You and your Guards take less harm", "step": 5, "gives": [0.08], "words": ["Tougher"], "from": {"bearer": 1, "stomper": 1, "crusher": 5}},
+    "gland": {"name": "Burst gland", "icon": "flame", "text": "Grenades, mortars and mines hit harder", "step": 5, "gives": [0.12, 0.04], "words": ["Blasts", "wider"], "from": {"burster": 1, "spitter": 1, "spewer": 5}}
+  },
+  "powers": {
+    "rush": {"name": "Blood rush", "icon": "sword", "group": "fight", "gives": 0.35, "text": "After a kill you walk and strike 35% faster for 4 s"},
+    "burst": {"name": "Chain blast", "icon": "flame", "group": "fight", "gives": 1.5, "text": "Every third one you kill bursts and hurts those around"},
+    "finish": {"name": "Cold hand", "icon": "skull", "group": "fight", "gives": 0.25, "text": "Your blow ends anyone left under a quarter health"},
+    "echo": {"name": "Fast hands", "icon": "swords", "group": "fight", "gives": 1, "text": "Your strong move comes one blow sooner"},
+    "leech": {"name": "Leech", "icon": "heart", "group": "life", "gives": 5, "text": "Every kill gives you 5 health"},
+    "thorns": {"name": "Thorns", "icon": "shield", "group": "life", "gives": 2.0, "text": "Who hits you takes twice the harm back"},
+    "wind": {"name": "Second wind", "icon": "wind", "group": "life", "gives": 0.5, "text": "Once a day you do not fall: you go on with half health"},
+    "pack": {"name": "Pack leader", "icon": "users", "group": "life", "gives": 0.3, "text": "Guards within 10 m of you hit 30% harder"},
+    "walls": {"name": "Living walls", "icon": "brick-wall", "group": "town", "gives": 1.0, "text": "Walls and buildings mend twice as fast, also during an attack"},
+    "hands": {"name": "Big hands", "icon": "hand", "group": "town", "gives": 1.0, "text": "You gather twice as much"},
+    "strides": {"name": "Long strides", "icon": "footprints", "group": "town", "gives": 0.12, "text": "Everybody in town walks 12% faster"},
+    "know": {"name": "Old know-how", "icon": "cog", "group": "town", "gives": 0.1, "text": "All machines work 10% faster"}
   }
 }

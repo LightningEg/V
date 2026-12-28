@@ -16,9 +16,9 @@ const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 ## Stage 3 (M4-11/M4-12): claimable land outside every hub ring gets a soft amber edge.
 const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
 ## The signs and their words: [picture, words].
-const LEGEND := [["plus", "Can claim"], ["flag", "Village"], ["biohazard", "Nest"], ["skull", "How dangerous"], ["search", "Something to find"], ["package", "Storage"], ["star", "Special place"], ["shield", "Guards on a road"]]
+const LEGEND := [["plus", "Can claim"], ["flag", "Village"], ["biohazard", "Nest"], ["skull", "How dangerous"], ["search", "Something to find"], ["package", "Storage"], ["star", "Special place"], ["zap", "Nest with a power"], ["shield", "Guards on a road"]]
 ## The rim of a sign; a line sign (plus) is drawn in it too.
-const RING := {"shield": Color("#2f9a66"), "plus": Color("#1f8f55"), "flag": Color("#2f7fd1"), "skull": Color("#c0392b"), "biohazard": Color("#8a3fae"), "swords": Color("#c0392b"), "search": Color("#2f7fd1"), "package": Color("#a86a26"), "house": Color("#d9701a"), "star": Color("#e09a1a"), "truck": Color("#128d7a")}
+const RING := {"shield": Color("#2f9a66"), "plus": Color("#1f8f55"), "flag": Color("#2f7fd1"), "skull": Color("#c0392b"), "biohazard": Color("#8a3fae"), "swords": Color("#c0392b"), "search": Color("#2f7fd1"), "package": Color("#a86a26"), "house": Color("#d9701a"), "star": Color("#e09a1a"), "truck": Color("#128d7a"), "zap": Color("#c0392b")}
 const PLATE := Color("#fffdf6")
 const OWNED := Color(0.91, 0.78, 0.45, 0.2)
 const OWNED_EDGE := Color("#e6cf8c")
@@ -134,6 +134,20 @@ func _sign(at: Vector2, name: String, strong: bool = true, radius: float = 14.0,
 	var half := radius * 0.78
 	draw_texture_rect(_picture(name), Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), false, Kit.tint_of(_picture(name), Color(tint, 1.0 if strong else 0.55)))
 
+## What a nest hides, on the shoulder of its sign, and a bolt on the other for a power.
+func _prize(at: Vector2, sim, nest: Dictionary) -> void:
+	var prize: Dictionary = sim.spoils.prize_of(nest)
+	if prize.is_empty():
+		return
+	var art: Texture2D = Kit.good_texture(prize["good"]) if prize.has("good") else Kit.texture(str(prize["icon"]))
+	_badge(at + Vector2(19, -15), art)
+	if sim.spoils.has_power(nest):
+		_badge(at + Vector2(-19, -15), Kit.texture("zap"), RING["zap"])
+
+func _badge(at: Vector2, art: Texture2D, tint: Color = Kit.TITLE) -> void:
+	draw_circle(at, 12.0, PLATE, true, -1.0, true)
+	draw_texture_rect(art, Rect2(at - Vector2(9, 9), Vector2(18, 18)), false, Kit.tint_of(art, tint))
+
 ## What a section holds, as one small picture: the good it gives.
 static func holds_icon(town, section: Vector2i) -> String:
 	return {"scrap": "scrap", "farm": "food", "forest": "wood"}.get(town.land.type_of(section), "")
@@ -229,8 +243,10 @@ func _draw() -> void:
 			var there := _screen(nest["center"])
 			_sign(there, "biohazard", true, 14.0, sim.nests.color_of(nest))
 			_text(there + Vector2(0, 27), str(sim.nests.alive(nest)), 16, Color("#ffc9b5"))
+			_prize(there, sim, nest)
 		elif not nest["cleared"] and Valley.is_old(nest["section"]):
 			_sign(_screen(nest["center"]), "biohazard", false, 12.0, sim.nests.color_of(nest))
+			_prize(_screen(nest["center"]), sim, nest)
 	_draw_pass(sim)
 	# Villages once found; a glass on the one the wanderer told you about.
 	var nb = sim.neighbors

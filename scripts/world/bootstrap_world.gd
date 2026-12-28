@@ -3730,6 +3730,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.chores.restore(data.get("chores",{}))
 	sim.heat.restore(data.get("heat",{}))
 	sim.out.restore(data.get("out",{}))
+	sim.spoils.restore(data.get("spoils",{}))
 	sim.styles.restore(data.get("styles",{}))
 	sim.cities.restore(data.get("cities",{}))
 	for recruit in recruits: # who is beyond the valley is not seen

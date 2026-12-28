@@ -304,3 +304,9 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - Land levels: Work +10% pace and +0.15 regrowth, Homes half a bed, Stores +25%, Guard +5% reach and +10% damage. First cost 10 planks 3 tools / 14 planks 4 cloth / 12 planks 6 bricks / 8 bricks 6 metal, x1.3 each time; 60 s of an Engineer, x1.12 each time.
 - What happens by itself and takes goods (raising land, more Engineers at a machine, heating) makes the town keep more of them: what always stays plus one time the cost, at most an eighth of all storage for each good (`sim_chores.wish`). Extra fuel only with wood to spare.
 - Measured in made-up towns with a buyer who takes all above 40 of each good but fuel, 10 minutes after 2 of settling in, two seeds, no attacks. Worth of goods taken, nothing of this on / all of it on: 6 lands 20 people 148 and 158 / 264 and 182; 12 lands 45 people 21.5k and 23.9k / 32.9k and 33.5k. Nearly all of it is the one level each land got. Heating alone +1 to 2% in the bigger town, none or slightly less in the small one (116 and 140), where the figures are small and swing.
+
+## Prizes, materials and powers of nests (2026-12-28)
+- `nests.json` `prizes`: weights goods 4, coins 2, people 2, part 2, weapon 2 (part and weapon from Strong on). Worth of a hoard 120 / 240 / 480 / 900, coins 80 / 160 / 320 / 600, people 1 to 4, parts of tier 1 / 2 / 3, weapons of mark II / III / IV.
+- `materials`: level n takes 5 x (1 + 2 + ... + n). Sinew +4% walking and +6% striking each, Thick plate +8%, Burst gland +12% harm and +4% width.
+- `powers`: twelve, `great` 3 (that many of the strongest nests of a land give one, whatever their grade). Over 8 lands before that rule there were 0 to 11 Deadly nests, usually 1 to 4.
+- Village orders had sizes for three friend levels of five; now 80 / 140 / 200 / 260 / 320.

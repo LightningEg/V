@@ -47,7 +47,7 @@ static func made(weapon: Dictionary, mark: int) -> Dictionary:
 
 ## Which blow is the strong one: the fourth, sooner with Practice.
 func every() -> int:
-	return int(sim.skills.power("f_quick")) if sim.skills.has("f_quick") else int(sim.config["content"]["combat"]["hero"]["move_every"])
+	return maxi(2, (int(sim.skills.power("f_quick")) if sim.skills.has("f_quick") else int(sim.config["content"]["combat"]["hero"]["move_every"])) - int(sim.spoils.power("echo")))
 
 ## Is the blow that comes now the strong one?
 func ready(weapon: Dictionary) -> bool:

@@ -168,11 +168,14 @@ func _two_stop() -> void:
 	var scrap_start: int = sim.inventory.stock_snapshot()["scrap"] + 0
 	var food_start: int = sim.inventory.stock_snapshot()["food"]
 	var places_scrap: int = sim.neighbors.places["ashforge"]["stock"]["scrap"]
-	var places_food: int = sim.neighbors.places["greenrow"]["stock"]["food"]
+	var food_bought := 0 # their store fills again by itself
 	sim.neighbors.coins = 40
 	var coins0: int = sim.neighbors.coins
 	for i in range(16000):
 		sim.step()
+		for e in sim.drain_events():
+			if e["type"] == "neighbor_trade" and e["good"] == "food":
+				food_bought += int(e["qty"])
 		if not w.trade_leg.is_empty() and str(w.trade_leg["phase"]) == "village":
 			var stop_id: String = sim.neighbors.route_by_id(1)["stops"][int(w.trade_leg["stop"])]["village"]
 			if seen_order.is_empty() or seen_order[seen_order.size() - 1] != stop_id:
@@ -182,7 +185,7 @@ func _two_stop() -> void:
 	check(seen_order.slice(0, 2) == ["ashforge", "greenrow"], "the Trader walks the stops in order (%s)" % str(seen_order))
 	var scrap_moved: int = places_scrap - 0
 	var village_scrap: int = sim.neighbors.places["ashforge"]["stock"]["scrap"] - places_scrap
-	var village_food: int = places_food - sim.neighbors.places["greenrow"]["stock"]["food"]
+	var village_food: int = food_bought
 	var town_scrap: int = scrap_start - sim.inventory.stock_snapshot()["scrap"] - w.cargo * (1 if w.cargo_kind == "scrap" else 0)
 	check(village_scrap == town_scrap and village_scrap > 0, "scrap is conserved (town -%d, Ashforge +%d)" % [town_scrap, village_scrap])
 	var town_food: int = sim.inventory.stock_snapshot()["food"] - food_start + (w.cargo if w.cargo_kind == "food" else 0)
@@ -204,6 +207,7 @@ func _trait() -> void:
 	nb.worker_sell("ashforge", 1, "scrap", 10)
 	var plain: int = nb.coins - c0
 	nb.places["ashforge"]["stock"]["scrap"] = int(nb.places["ashforge"]["stock"]["scrap"]) - 10
+	nb.got.erase("ashforge") # as if the first sale had not been
 	c0 = nb.coins
 	nb.worker_sell("ashforge", 0, "scrap", 10)
 	var gifted: int = nb.coins - c0

@@ -35,6 +35,7 @@ const Styles = preload("res://scripts/sim/sim_styles.gd")
 const Masters = preload("res://scripts/sim/sim_masters.gd")
 const Heat = preload("res://scripts/sim/sim_heat.gd")
 const Out = preload("res://scripts/sim/sim_out.gd")
+const Spoils = preload("res://scripts/sim/sim_spoils.gd")
 const Chores = preload("res://scripts/sim/sim_chores.gd")
 const Steps = preload("res://scripts/sim/sim_steps.gd")
 const Warden = preload("res://scripts/sim/sim_warden.gd")
@@ -133,6 +134,7 @@ var squads := Squads.new()
 var masters := Masters.new()
 ## Spare fuel makes Smelters and Kilns faster (owner, 2026-12-28).
 var heat := Heat.new()
+var spoils := Spoils.new()
 ## Settlers who live on a land, Engineers who raise one, Pioneers who go ahead.
 var out := Out.new()
 var chores := Chores.new()
@@ -204,6 +206,7 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	masters.configure(self)
 	heat.configure(self)
 	out.configure(self)
+	spoils.configure(self)
 	chores.configure(self)
 	styles.configure(self)
 	steps.configure(self)
@@ -1320,7 +1323,7 @@ func _open_step() -> void:
 		_mark("day: autostaff")
 		ambitions.on_day()
 		_mark("day: ambitions")
-	hero.move_speed = strategy.movement_speed() * gear.speed_factor()
+	hero.move_speed = strategy.movement_speed() * gear.speed_factor() * spoils.walk()
 	hero.step(fixed_step, settlement.hero_obstacles)
 	gear.walked(Vector2(hero.velocity.x, hero.velocity.z).length() * fixed_step)
 	paths.count_step(-1, hero.position)
@@ -1357,6 +1360,7 @@ func _fight_and_plans() -> void:
 	chores.step()
 	heat.step()
 	out.step(fixed_step)
+	spoils.step(fixed_step)
 	if clock.ticks % 10 == 5:
 		steps.step()
 	if clock.ticks % 20 == 0 or not hides.looked():
@@ -1454,7 +1458,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "combat": combat.snapshot(), "guards": guards.snapshot(), "items": gear.snapshot(), "raids": raids.snapshot(), "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "raises": settlement.raises_snapshot(), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "chores": chores.snapshot(), "heat": heat.snapshot(), "out": out.snapshot(), "steps": steps.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "safe": job_board.safe, "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "shelf": shelf.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "chores": chores.snapshot(), "heat": heat.snapshot(), "out": out.snapshot(), "spoils": spoils.snapshot(), "steps": steps.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "safe": job_board.safe, "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "shelf": shelf.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
 	if cities.founded():
 		state["cities"] = cities.snapshot()
 	if land.number > 0:

@@ -1124,6 +1124,23 @@ func apply_event(event: Dictionary) -> bool:
 			world.sound.feedback("complete")
 			refresh_nest_views()
 			world._save_soon()
+		"nest_prize":
+			var prize: Dictionary = event["prize"]
+			world.hud.toast.push("Found: %s" % prize["text"], "★")
+			var art: Texture2D = Kit.good_texture(prize["good"]) if prize.has("good") else Kit.texture(str(prize["icon"]))
+			world.field_feedback.show_picture(str(prize["text"]), art, Vector3(event["at"].x, 1.5, event["at"].z), Kit.GOLD, Color.WHITE, world.field_feedback.REWARD)
+			for id in event["better"]:
+				var rule: Dictionary = sim.spoils.data["materials"][id]
+				world.hud.toast.push("%s %s: %s" % [rule["name"], sim.gear.roman(sim.spoils.level(id)), str(rule["text"]).to_lower()], "✦")
+			if event["power"]:
+				world.hud.toast.push_urgent("Pick a power in Gear", "★")
+			world._save_soon()
+		"power_picked":
+			world.hud.toast.push("%s is yours" % sim.spoils.data["powers"][event["id"]]["name"], "★")
+			world.sound.feedback("complete")
+			world._save_soon()
+		"second_wind":
+			world.hud.toast.push_urgent("Second wind", "✦")
 		"nest_reward":
 			if int(event.get("pace", 0)) > 0:
 				world.hud.toast.push("Cleared in %d s: %s" % [int(event["seconds"]), "double goods, land 25% cheaper" if int(event["pace"]) == 2 else "half as many goods again"], "✦")

@@ -6,8 +6,8 @@ static func problem(content: Dictionary) -> String:
 	if not data is Dictionary or not data.get("types") is Dictionary:
 		return "trade.orders: needs types"
 	for key in ["worth", "gifts"]:
-		if not data.get(key) is Array or data[key].size() != 3 or data[key].any(func(v): return not _number(v) or int(v) < 1):
-			return "trade.orders.%s: three amounts, one for each friendship level" % key
+		if not data.get(key) is Array or data[key].size() != 5 or data[key].any(func(v): return not _number(v) or int(v) < 1):
+			return "trade.orders.%s: five amounts, one for each friendship level" % key
 	for key in ["pay", "bonus_coins", "friendship", "main_share", "credit_floor", "min_units", "max_units", "swap_days"]:
 		if not _number(data.get(key)) or float(data[key]) <= 0.0:
 			return "trade.orders.%s: must be above 0" % key

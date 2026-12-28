@@ -32,6 +32,7 @@ func _run() -> void:
 	cfg = Config.load_data()
 	_levels()
 	_volume()
+	_orders()
 	_grades()
 	_runs()
 	_hides()
@@ -61,38 +62,27 @@ func _levels() -> void:
 		buy.append(nb.buy_mult("greenrow", "food"))
 	check(range(4).all(func(i): return sell[i + 1] >= sell[i] and buy[i + 1] <= buy[i]) and sell[4] > sell[2] and buy[4] < buy[2], "each level pays at least as well and asks no more (%s, %s)" % [str(sell), str(buy)])
 	check(nb.order.all(func(id): return nb.def(id)["sells"].keys().all(func(good): return nb.room_for(id, good) == 0)), "no village buys back what it makes itself")
-	var carried := _carried(0)
-	check(carried < 2500, "carrying goods between six Allies all day brings a bounded sum (%d coins)" % carried)
+	# Nothing is bought to be sold again, by hand either (owner, 2026-12-28: "Donot do arbitrage").
+	sim = make(0)
+	nb = sim.neighbors
+	nb.coins = 500
+	for id in nb.order:
+		nb.friendship[id] = 2500
+		sim.settlement.revealed[nb.places[id]["section"]] = true
+	var stop: Array = nb.order.filter(func(id): return nb.def(id)["wants"].has("food") and nb.is_valley(id))
+	sim.hero.position = nb.post("greenrow")
+	check(nb.buy("greenrow", "food", 5)["ok"], "food bought by hand")
+	sim.drain_events()
+	sim.hero.position = nb.post(stop[0])
+	var mine: int = sim.dealer.own("food")
+	check(mine == sim.inventory.stock_of("food") and nb.sell_problem(stop[0], "food", 5) == ("" if mine >= 5 else "Bought, not sold on."), "what was bought is not your own (%d)" % mine)
+	sim.dealer.bought["food"] += mine
+	check(nb.sell_problem(stop[0], "food", 1) == "Bought, not sold on.", "and it is not sold on at another village")
+	sim.inventory.receive_worker("food", 3)
+	check(nb.sell_problem(stop[0], "food", 3) == "" and nb.sell_problem(stop[0], "food", 4) != "", "of your own as many as you have")
 
 ## The most a day brings that only carries goods from the villages that make them to those that use them, all six Allies
 ## of full size: what one makes in a day, or the other uses, with the price as tired as it is after days of it.
-func _carried(land: int) -> int:
-	var sim := make(land)
-	var nb = sim.neighbors
-	for id in nb.order:
-		nb.friendship[id] = 2500
-		nb.add_growth(id, 2500)
-	var total := 0
-	var sold := {}
-	for id in nb.order:
-		for good in nb.def(id)["sells"]:
-			var best := 0
-			var where := ""
-			for other in nb.order:
-				if not nb.def(other)["wants"].has(good) or sold.has(other + good):
-					continue
-				var units := mini(int(nb.def(id)["sells"][good]["per_day"]), int(nb.def(other)["wants"][good]["per_day"]))
-				nb.got[other] = {good: [units * 2.9, int(sim.clock.ticks)]}
-				var gain := 0
-				for i in units:
-					gain += maxi(0, nb.sell_price_at(other, good, i) - nb.buy_price_at(id, good, int(nb.def(id)["sells"][good]["target"]) - i))
-				if gain > best:
-					best = gain
-					where = other
-			sold[where + good] = true
-			total += best
-	return total
-
 ## What `units` of a good bring, sold one after the other.
 func _brings(nb, id: String, good: String, units: int) -> int:
 	return range(units).reduce(func(sum, i): return sum + nb.sell_price_at(id, good, int(nb.places[id]["stock"].get(good, 0)) + i), 0)
@@ -109,6 +99,14 @@ func _volume() -> void:
 	nb.add_growth("greenrow", 2500)
 	check(nb.level_of("greenrow") == 4 and int(nb.def("greenrow")["wants"][good]["target"]) >= 3 * int(make(0).neighbors.def("greenrow")["wants"][good]["target"]), "and the village grew with it: it takes several times as much")
 	check(_brings(nb, "greenrow", good, 60) > late * 1.5, "so twice the load really brings a lot more")
+
+## Villages ask for goods at every friend level (at the two highest nothing came: the list had three rows).
+func _orders() -> void:
+	var sim := make(7)
+	for points in [0, 150, 500, 1200, 2500]:
+		sim.neighbors.friendship["greenrow"] = points
+		var made: Variant = sim.village_orders._draw("greenrow", 1, "", 0, "")
+		check(made is Dictionary and made.has("lines") and int(made["gifts"]) > 0, "an order at %d points" % points)
 
 func _grades() -> void:
 	var data: Dictionary = cfg["content"]["nests"]

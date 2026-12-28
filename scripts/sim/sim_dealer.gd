@@ -35,7 +35,7 @@ var tops: Dictionary = {}
 ## Bought by hand, paid, and still to be fetched: [{"id": village, "good", "left", "coins" paid for those}].
 var errands: Array = []
 const MOST_ERRANDS := 12
-## good -> units that were bought and not used up yet. Traders do not sell them on (owner, 2026-12-28: "Donot do
+## good -> units that were bought and not used up yet. Nobody sells them on, no Trader and not the hero (owner, 2026-12-28: "Donot do
 ## arbitrage"): 20 planks bought at 5 and sold at 21 elsewhere made 500 coins into 1980 in six days without any work.
 var bought: Dictionary = {}
 ## good -> units the town had used when `bought` was looked at last. Not saved.
@@ -399,9 +399,9 @@ func _purchases(w, id: String, cap: int) -> Array:
 func spare(good: String) -> int:
 	return mini(_above(good), own(good))
 
-## What lies here and was not bought. What is still on its way does not count as here.
+## What lies here or in the hero's backpack and was not bought. What is still on its way does not count as here.
 func own(good: String) -> int:
-	return maxi(0, sim.inventory.stock_of(good) - maxi(0, int(bought.get(good, 0)) - coming(good)))
+	return maxi(0, sim.inventory.stock_of(good) + int(sim.inventory.cargo_snapshot().get(good, 0)) - maxi(0, int(bought.get(good, 0)) - coming(good)))
 
 ## Every ten seconds: what the town uses, it takes from what was bought.
 func use_up() -> void:

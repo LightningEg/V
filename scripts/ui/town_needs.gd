@@ -104,7 +104,7 @@ func look(sim, max_age := 15) -> void:
 func late(sim) -> bool:
 	return not _round.is_empty() and sim.clock.ticks - _tick > 20
 
-const PARTS := ["_storage", "_weapons", "_houses", "_winter", "_sites", "_plans"]
+const PARTS := ["_storage", "_powers", "_weapons", "_houses", "_winter", "_sites", "_plans"]
 
 static func _sort(out: Array) -> void:
 	out.sort_custom(func(a, b): return int(a["rank"]) < int(b["rank"]) or (int(a["rank"]) == int(b["rank"]) and str(a["key"]) < str(b["key"])))
@@ -293,6 +293,11 @@ static func _weapons(sim, out: Array) -> void:
 		var many: int = cold[good][0]
 		var name := "Fire tower" if good == "fuel" else "Mortar tower"
 		out.append({"key": "tower_" + str(good), "text": "%s no %s" % ["The %s has" % name if many == 1 else "%d %ss have" % [many, name], good], "fix": _fix_for(sim, good), "rank": 4, "good": good, "point": cold[good][1]["access"], "now": true})
+
+## A beaten nest offers a power and none is picked yet.
+static func _powers(sim, out: Array) -> void:
+	if not sim.spoils.open.is_empty():
+		out.append({"key": "power", "text": "Pick a power", "fix": "In Gear", "rank": 5, "open": "gear", "icon": "zap", "now": true})
 
 ## Stopped workplaces, one row per kind and cause. A met stock limit is not a problem.
 static func _stations(sim, out: Array) -> void:

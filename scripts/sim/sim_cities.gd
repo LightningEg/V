@@ -10,6 +10,7 @@ extends RefCounted
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Valley = preload("res://scripts/core/valley.gd")
+const Spoils = preload("res://scripts/sim/sim_spoils.gd")
 const Map = preload("res://scripts/core/production_map.gd")
 const HOME := ""
 ## Parts of a unit: books are kept in whole numbers.
@@ -139,6 +140,8 @@ func _new_town(city: String, crew: Array, cart: Dictionary):
 	if not fresh.setup(sim.config, hash([sim.seed_value, city]) & 0x7fffffff, 1 + (hash([sim.settlement.land.number, city]) & 0xfffff), city):
 		return null
 	fresh.skills.restore(sim.skills.snapshot())
+	fresh.spoils.restore(sim.spoils.snapshot())
+	fresh.spoils.waiting = 0
 	fresh.housing.settlement_tier = sim.housing.settlement_tier
 	fresh.settlement.tier = sim.housing.settlement_tier
 	fresh.housing.apply_hq_storage()
@@ -224,6 +227,7 @@ func cross_problem() -> String:
 static func carry(from: Dictionary, to: Dictionary) -> void:
 	to["sim"] = from["sim"].duplicate(true)
 	to["skills"] = from["skills"].duplicate(true)
+	Spoils.carry(from, to)
 	if from.has("steps"): # their gifts go with the hero too
 		to["steps"] = from["steps"].duplicate(true)
 	to["sound"] = from["sound"]
