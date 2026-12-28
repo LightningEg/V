@@ -1427,3 +1427,14 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 
 ## 2026-12-28 — Trade and scarcity measured (plan only)
 - New file [21](21_TRADE_AND_SCARCITY.md): how much can be bought and sold today, the work behind each price, how much towns make too much, and a small model of going all in on one branch. No code changed; the probes were not added to the repository.
+
+## 2026-12-28 — Trading by quantity and price (`2e34746`, `7b22c9f`)
+- **Asked (owner):** a floor and a ceiling for each good, five price levels, buying by hand with the prices of each village, "no arbitrage". Rules in 01, figures in 02, words in 05.
+- **Evidence (desktop, headless, NOT a phone):** `trade_tests` 71/71, `deal_tests` 24/24, `round2_trade_tests` 34 with 0 failures. Whole quick gate against the version before, line by line: 4757 passes (4684), 238 failures (238); red as a whole, as on `main`. Four new failing lines: `friends_nests_tests`, `phaseC_tests` and two in `r1_m4`; all changed for the new rules since.
+- **Found by the gate and fixed:** carrying goods from one Ally to another by hand brought more than before (2118 → 2924 coins), which is arbitrage. What was bought is not sold on, by hand either.
+
+## 2026-12-28 — Nests: a prize of their own, materials, powers (`e67f3db`)
+- **Asked (owner):** "do the nests next", "always get how good games do this part". Rules in 01, figures in 02, words in 05.
+- **Older bug fixed:** village orders at friend levels 3 and 4 crashed (three rows of worth for five levels); test added.
+- **Evidence (desktop, headless, NOT a phone):** new suite `nests_tests` 97, 0 failures. Whole quick gate: 4867 passes, 234 failures; red as a whole, as on `main`. Against the version before trading one failing line is new: `phaseC_tests` sold wood to Ashforge, which now wants it; the test takes planks since. Ten suites stop at their time limit, as before.
+- Measured on 8 lands: 3 to 34 nests, 3 to 11 powers, every kind of prize, materials to level 2 or 3 on one land. Pictures looked at (software drawing): Gear, nest card, Map.
