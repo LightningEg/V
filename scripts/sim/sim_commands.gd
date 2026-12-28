@@ -113,12 +113,15 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			result["ok"] = gone["ok"]
 			result["reason"] = gone["reason"]
 		"city":
-			# The town beyond the pass: {action: "found"} | {action: "send", city, good, keep (below 0: no more)}.
+			# The town beyond the pass: {action: "found"} | {action: "send", city, good, keep (below 0: this good stays
+			# where it is)} | {action: "auto", good}: the cart decides again.
 			match str(command.get("action", "")):
 				"found":
 					result.merge(sim.cities.found(), true)
 				"send":
 					result.merge(sim.cities.set_send(str(command.get("city", "")), str(command.get("good", "")), int(command.get("keep", -1))), true)
+				"auto":
+					result.merge(sim.cities.set_auto(str(command.get("good", ""))), true)
 				_:
 					result["reason"] = "Unknown city action."
 		"skills":

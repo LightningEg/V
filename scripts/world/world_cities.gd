@@ -7,6 +7,7 @@ extends RefCounted
 ## save file. When it cannot be read nobody goes, and this town plays on.
 const Save = preload("res://scripts/core/session_save.gd")
 const Cities = preload("res://scripts/sim/sim_cities.gd")
+const Far = preload("res://scripts/sim/sim_far_town.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const AskCard = preload("res://scripts/ui/ask_card.gd")
@@ -108,7 +109,7 @@ func ask() -> void:
 			Kit.good_amount(row, str(need["good"]), text, Kit.TEXT if there else Kit.WARN, 18, 28)
 		else:
 			Kit.amount(row, Kit.texture(str(need["icon"])), "%s %s" % [need["text"], text], Kit.TEXT if there else Kit.WARN, 18, 28)
-	Kit.label(card.body, "They go for good. Sulphur lies there: powder for new weapons", 16, Kit.QUIET, true)
+	Kit.label(card.body, "They go for good. There lies sulphur: powder for new weapons. The sea gives salted fish: one feeds as many as three breads", 16, Kit.QUIET, true)
 	if problem != "":
 		Kit.label(card.body, problem, 16, Kit.WARN, true).name = "Problem"
 		card.yes.disabled = true
@@ -142,6 +143,8 @@ func add_to(model: Dictionary, s: Vector2i) -> void:
 	model["lines"].append("Walk out by the gate to go %s" % ("home" if sim.cities.other() == Cities.HOME else "to " + name))
 	var facts: Array = model.get("facts", [])
 	facts.append({"icon": "truck", "text": sim.cities.convoy_line(), "tint": Kit.TITLE})
+	if sim.cities.far_line() != "":
+		model["lines"].append(sim.cities.far_line())
 	model["facts"] = facts
 	model["buttons"].append({"id": "city_convoy", "caption": "Convoy", "primary": true})
 
@@ -180,13 +183,31 @@ func through() -> bool:
 		return false
 	var both: Dictionary = cities.crossed(left)
 	Cities.close_books(cities.books, staged["inventory"])
+	var grown: Dictionary = Far.done(cities.books)
+	for kind in grown.get("levels", {}):
+		staged["settlement"]._lift(kind, grown["levels"][kind])
 	staged["data"]["cities"] = both
 	world.sim.drain_events() # news of the town that sleeps now
 	world._restore_session(staged, true)
+	if not grown.is_empty():
+		_tell(grown, Far.woken(world.sim, int(grown.get("people", 0))))
+		world._apply_sim_events() # who came gets a figure before anything is saved
 	_armed = false
 	_said = false
 	world._save_soon()
 	return true
+
+## What happened there meanwhile, in one line.
+func _tell(grown: Dictionary, people: int) -> void:
+	var parts: PackedStringArray = []
+	if people > 0:
+		parts.append("%d new %s" % [people, "person" if people == 1 else "people"])
+	for kind in grown.get("levels", {}):
+		parts.append("%s level %d" % ["Houses" if kind == "house" else str(world.settlement.spec(kind).get("name", kind)), grown["levels"][kind]])
+	if parts.size() > 4:
+		parts = parts.slice(0, 3) + PackedStringArray(["%d more" % (parts.size() - 3)])
+	if not parts.is_empty():
+		world.hud.toast.push("While you were away: " + ", ".join(parts), "✦")
 
 func _pass_of(city: String) -> Vector3:
 	if city == Cities.HOME:

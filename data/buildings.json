@@ -2475,6 +2475,232 @@
       ]
     },
     {
+      "id": "salt_pan",
+      "name": "Salt pan",
+      "about": "The sun dries sea water: salt by itself.",
+      "how": [
+        [
+          "map",
+          "It stands anywhere in Saltmarsh"
+        ],
+        [
+          "salted_fish",
+          "The Fish house needs it"
+        ]
+      ],
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "only": "saltmarsh",
+      "levels": [
+        {
+          "cost": {
+            "planks": 10,
+            "tools": 1
+          },
+          "build_work": 8,
+          "spots": 0,
+          "input_capacity": 20,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 8
+          },
+          "build_work": 10,
+          "spots": 0,
+          "input_capacity": 24,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 9
+          },
+          "build_work": 14,
+          "spots": 0,
+          "input_capacity": 24,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 18
+          },
+          "build_work": 18,
+          "spots": 0,
+          "input_capacity": 40,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 18,
+            "salted_fish": 18
+          },
+          "build_work": 22,
+          "spots": 0,
+          "input_capacity": 60,
+          "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 28,
+            "salted_fish": 28
+          },
+          "build_work": 26,
+          "spots": 0,
+          "input_capacity": 80,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 44,
+            "salted_fish": 44
+          },
+          "build_work": 30,
+          "spots": 0,
+          "input_capacity": 100,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 70,
+            "salted_fish": 70
+          },
+          "build_work": 34,
+          "spots": 0,
+          "input_capacity": 120,
+          "output_capacity": 60,
+          "speed": 1.9
+        }
+      ],
+      "station": "salt_pan",
+      "recipes": [
+        "salt"
+      ]
+    },
+    {
+      "id": "fish_house",
+      "name": "Fish house",
+      "about": "Salts fish from the sea. One feeds as many as three breads.",
+      "how": [
+        [
+          "salt",
+          "Salt comes from the Salt pan"
+        ],
+        [
+          "house",
+          "Homes take it instead of food and bread"
+        ]
+      ],
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 12,
+            "tools": 2
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 20,
+          "output_capacity": 10,
+          "auto": 0.5
+        },
+        {
+          "cost": {
+            "planks": 15
+          },
+          "build_work": 12,
+          "spots": 3,
+          "auto": 1.0,
+          "input_capacity": 24,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14
+          },
+          "build_work": 14,
+          "spots": 4,
+          "auto": 2.0,
+          "input_capacity": 24,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 18
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 40,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 18,
+            "salted_fish": 18
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 28,
+            "salted_fish": 28
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 80,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 44,
+            "salted_fish": 44
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 100,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 70,
+            "salted_fish": 70
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 120,
+          "output_capacity": 60,
+          "speed": 1.9
+        }
+      ],
+      "station": "fish_house",
+      "recipes": [
+        "salted_fish"
+      ],
+      "only": "saltmarsh"
+    },
+    {
       "id": "mortar_tower",
       "name": "Mortar tower",
       "about": "Blows up groups far away. Needs powder.",

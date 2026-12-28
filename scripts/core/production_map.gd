@@ -17,6 +17,7 @@ const CHAINS := [
 	{"raw": "stone", "goods": ["bricks"], "buildings": ["quarry"]},
 	{"raw": "flax", "goods": ["cloth", "clothes"], "buildings": ["flax_field", "loom"]},
 	{"raw": "sulphur", "goods": ["powder"], "buildings": ["sulphur_pit", "powder_mill"]},
+	{"raw": "salt", "goods": ["salted_fish"], "buildings": ["salt_pan", "fish_house"]},
 ]
 ## What each chain pays for (owner, 2026-12-27: "more revising for how it is all connected"), read from the prices
 ## themselves: a building with most of what its levels cost in goods of the chain, a weapon or armour that is made of

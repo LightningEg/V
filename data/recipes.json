@@ -27,6 +27,8 @@
   {"id": "components_steel", "station": "electronics_lab", "inputs": {"steel": 1, "scrap": 2}, "outputs": {"components": 2}, "work_seconds": 29, "min_tier": "engineers", "skill": ["m_more"], "line": 3},
   {"id": "furniture", "station": "sawmill", "inputs": {"planks": 4}, "outputs": {"furniture": 1}, "work_seconds": 20, "min_tier": "settlers", "skill": ["m_early"], "line": 3},
   {"id": "sulphur", "station": "sulphur_pit", "inputs": {}, "outputs": {"sulphur": 1}, "work_seconds": 10, "min_tier": "pioneers", "source": true, "alone": [2, 4, 7, 11, 16]},
-  {"id": "powder", "station": "powder_mill", "inputs": {"sulphur": 3}, "outputs": {"powder": 2}, "work_seconds": 16, "min_tier": "pioneers"}
+  {"id": "powder", "station": "powder_mill", "inputs": {"sulphur": 3}, "outputs": {"powder": 2}, "work_seconds": 16, "min_tier": "pioneers"},
+    {"id": "salt", "station": "salt_pan", "inputs": {}, "outputs": {"salt": 1}, "work_seconds": 10, "min_tier": "pioneers", "source": true, "alone": [2, 4, 7, 11, 16]},
+    {"id": "salted_fish", "station": "fish_house", "inputs": {"salt": 4}, "outputs": {"salted_fish": 2}, "work_seconds": 18, "min_tier": "pioneers"}
  ]
 }

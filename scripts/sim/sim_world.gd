@@ -102,6 +102,7 @@ var stations: Dictionary = {}:
 	set(value):
 		stations = value
 		_station_ids = []
+		_lines = {} # a town without machines has none
 ## Houses, household supplies, tiers and wanderers.
 var housing: Housing = Housing.new()
 ## Night, sleep, lamps and seasons.
@@ -518,6 +519,7 @@ func sync_lines() -> void:
 				skills.fit(stations[id])
 				_start_like_others(id)
 	_station_ids = []
+	_lines = {}
 
 ## All lines of the machine a station belongs to, the first one first.
 func lines(id: String) -> Array:

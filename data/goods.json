@@ -149,6 +149,20 @@
       "ledger": true
     },
     {
+      "id": "salt",
+      "name": "Salt",
+      "kind": "raw",
+      "value": 2,
+      "ledger": true
+    },
+    {
+      "id": "salted_fish",
+      "name": "Salted fish",
+      "kind": "processed",
+      "value": 10,
+      "ledger": true
+    },
+    {
       "id": "slugs",
       "name": "Steel rounds",
       "kind": "processed",

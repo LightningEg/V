@@ -1,7 +1,8 @@
 extends VBoxContainer
 ## The convoy between the two cities: a part of the Trade page once the second one is founded. On top the cart: where it
-## is and what lies on it. Then one line for each good with the two cities as buttons, each with what it has: tap the
-## one the good should go to. It is lit until it is tapped again, and asks one thing more: how much stays behind.
+## is and what lies on it. It carries by itself what one city has too much of and the other lacks. Then one line for each
+## good with the two cities as buttons, each with what it has: a tap on one fixes the good by hand, it goes there, and one
+## thing more is asked: how much stays behind. A tap on the lit one stops it. "By itself" gives it back to the cart.
 ## A view only: every change is one sim command (`city send`).
 const Kit = preload("res://scripts/ui/kit.gd")
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
@@ -10,6 +11,7 @@ const STEP := 10
 ## What stays behind when a good is sent for the first time.
 const KEEP := 20
 signal send(city: String, good: String, keep: int)
+signal auto(good: String)
 ## The page has to be drawn anew (something was opened).
 signal turned
 ## The order of the list: it stays as it is while the page is open.
@@ -29,7 +31,7 @@ func forget() -> void:
 
 ## What the page looks like depends on this.
 static func key(sim) -> Array:
-	return [sim.cities.rows(), sim.cities.convoy_line(), sim.cities.convoy.get("goods", {}).duplicate()] if sim.cities.founded() else []
+	return [sim.cities.rows(), sim.cities.convoy_line(), sim.cities.convoy.get("goods", {}).duplicate(), sim.cities.far_line()] if sim.cities.founded() else []
 
 func build(sim) -> void:
 	Kit.clear(self)
@@ -49,12 +51,15 @@ func build(sim) -> void:
 		load.name = "Load"
 		for good in goods:
 			Kit.good_amount(load, str(good), str(int(goods[good])), Kit.TEXT, 16, 22)
-	Kit.label(self, "Tap the city a good should go to", 15, Kit.QUIET, true)
+	var far: String = cities.far_line()
+	if far != "":
+		Kit.label(card, far, 15, Kit.QUIET, true).name = "Far"
+	Kit.label(self, "It carries what one city has too much of and the other lacks. Tap a city to fix a good by hand", 15, Kit.QUIET, true)
 	var rows := {}
 	for row in cities.rows():
 		rows[row["good"]] = row
 	var rank := func(row: Dictionary) -> int:
-		if int(row["keep_here"]) >= 0 or int(row["keep_there"]) >= 0:
+		if int(row["keep_here"]) >= 0 or int(row["keep_there"]) >= 0 or row["held"]:
 			return 0
 		return 1 if int(row["here"]) + int(row["there"]) > 0 else 2
 	var sorted: Array = rows.values()
@@ -83,6 +88,7 @@ func _good_row(cities, row: Dictionary) -> void:
 	var keep := {here: int(row["keep_here"]), there: int(row["keep_there"])}
 	var stock := {here: int(row["here"]), there: int(row["there"])}
 	var runs: bool = keep.values().any(func(n): return n >= 0)
+	var fixed: bool = runs or row["held"]
 	var box := Kit.card(self, 6)
 	var frame: PanelContainer = box.get_parent()
 	frame.name = "Convoy_" + good
@@ -102,9 +108,13 @@ func _good_row(cities, row: Dictionary) -> void:
 			if keep[from] >= 0:
 				send.emit(from, good, -1)
 				return
-			if keep[to] >= 0: # one way at a time
-				send.emit(to, good, -1)
 			send.emit(from, good, KEEP)).name = "To_" + (to if to != "" else "home")
+	if fixed:
+		var by_hand := Kit.row(box, 6)
+		by_hand.name = "ByHand"
+		Kit.label(by_hand, "Set by hand" if runs else "Stays where it is", 15, Kit.QUIET)
+		Kit.space(by_hand)
+		Kit.button(by_hand, "By itself", func(): auto.emit(good), false, null, 110).name = "Auto"
 	for from in towns:
 		if keep[from] < 0:
 			continue

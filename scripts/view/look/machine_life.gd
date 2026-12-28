@@ -17,7 +17,7 @@ const LOOKS := {
 	"sawmill": CHIPS, "workshop": SPARKS, "gunsmith": SPARKS, "ammo_bench": SPARKS, "electronics_lab": SPARKS,
 	"well": DROPS, "quarry": STONE, "farm": LEAVES, "herb_garden": LEAVES, "flax_field": LEAVES,
 	"loom": THREAD, "tailor": THREAD, "lumber_yard": CHIPS, "scrap_yard": SPARKS,
-	"sulphur_pit": FUMES, "powder_mill": SMOKE,
+	"sulphur_pit": FUMES, "powder_mill": SMOKE, "salt_pan": DROPS, "fish_house": SMOKE,
 }
 
 static func update(group: Node, kind: String, rect: Rect2, door: Vector3, height: float, working: bool, hero: Vector3, picture: Array = []) -> void:

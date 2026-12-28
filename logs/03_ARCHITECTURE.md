@@ -253,6 +253,9 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `land.never(kind)`: what this city cannot build. `"only"` / `"after"` in `buildings.json` and `combat.json`: only in that city / only once it is founded. `release_gate.CITY_GOODS`: goods nobody hears of before.
 - `sim_blasts.gd`: shells in the air, burning ground, mines. Only the number of mines is saved. Views in `world_blasts.gd`.
 - UI: `convoy_view.gd` on the Trade page.
+- **By itself (2026-12-28):** `sim_far_town.gd` holds static functions over a town or its books. `wants(town)` = what the cart may bring; a sleeping town has them in `books["wants"]`, written by `open_books`. `books["grow"]` (people, beds, for each kind the prices and gains of its next levels) is all it needs to grow: `plan` says what is next, `turn` does it in the books, `done` / `woken` do it for real in `world_cities.through()` (levels before the restore, people after it). All optional in saves. `sim_cities.send` holds only what is fixed by hand, `hold` what stays; a record without `hold` is from before, and rows equal to `cities.json` `keeps` are dropped then.
+- **Salted fish** never lies in a home: `sim_housing.accept` turns it into food and bread (`FISH_WORTH`), `room_for` counts in fish. `job_board._fish_for` sends it in place of both, `_count_fish` takes it off `home_use` in quarters.
+- `sim_world.stations = {}` now also forgets the list of machines: a crossing into a town without any kept the names of the other town.
 
 ## One stock and kept goods (2026-12-26, save schema 37)
 - `slice_inventory.gd`: `held(id, good)` and `holder_free(id)` answer for the whole town, whichever store is asked. The goods still lie in holders (`holder_stock`, `holder_total`) so that removing a store and its room are exact; nothing outside the ledger, the save and `demolish` should read those. Filters are gone.

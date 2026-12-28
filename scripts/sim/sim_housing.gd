@@ -250,10 +250,46 @@ func _look(out: Dictionary, id: String) -> void:
 	var fed := true
 	for good in row["need"]:
 		fed = fed and int(has.get(good, 0)) >= int(row["need"][good])
+	if sim.inventory.available(FISH) > 0:
+		var meals := _meals(room)
+		if meals > 0:
+			room[FISH] = meals
+			out["all"][FISH] = int(out["all"].get(FISH, 0)) + meals
 	out["room"][id] = room
 	out["fed"][id] = fed
 	out["hungry"] += 0 if fed else 1
 	out["asks"][id] = asks
+
+## SALTED FISH (owner, 2026-12-28: "One feeds as many people as three breads"). A home takes it in place of food and bread:
+## one fish fills three places of either, food first. Nothing else changes for the home, so it is not in its store or save.
+const FISH := "salted_fish"
+const FISH_FILLS := ["food", "bread"]
+const FISH_WORTH := 3
+static func _meals(room: Dictionary) -> int:
+	var places := 0
+	for good in FISH_FILLS:
+		places += int(room.get(good, 0))
+	return ceili(float(places) / FISH_WORTH)
+
+func _eat_fish(id: String, building: Dictionary, many: int) -> void:
+	var left := many * FISH_WORTH
+	var supplies: Dictionary = state_of(id)["supplies"]
+	for good in FISH_FILLS:
+		var part := mini(left, maxi(0, buffer_cap(building, good) - supply_count(id, good)))
+		if part > 0:
+			supplies[good] = supply_count(id, good) + part
+			left -= part
+	if left > 0: # the rest of the last one
+		supplies["food"] = supply_count(id, "food") + left
+
+## What this home needs for a day comes out of the store at once (a town that wakes up, sim_far_town.gd).
+func stock_up(id: String) -> void:
+	var need := daily_need(building_of(id))
+	for good in need:
+		var short := mini(int(need[good]) - supply_count(id, good), sim.inventory.available(good))
+		if short > 0 and sim.inventory.transact({good: short}, {}):
+			state_of(id)["supplies"][good] = supply_count(id, good) + short
+	_moved(id)
 
 ## Goods came into this home or left it.
 func _moved(id: String) -> void:
@@ -286,6 +322,11 @@ func room_for(id: String, good: String) -> int:
 	var building := building_of(id)
 	if building.is_empty():
 		return 0
+	if good == FISH:
+		var room := {}
+		for part in FISH_FILLS:
+			room[part] = maxi(0, buffer_cap(building, part) - supply_count(id, part))
+		return _meals(room)
 	return maxi(0, buffer_cap(building, good) - supply_count(id, good))
 
 ## A transporter or the hero hands goods over; returns how many fit.
@@ -294,7 +335,10 @@ func accept(id: String, good: String, amount: int) -> int:
 	if moved > 0:
 		var was_supplied := supplied(id)
 		var state := state_of(id)
-		state["supplies"][good] = supply_count(id, good) + moved
+		if good == FISH:
+			_eat_fish(id, building_of(id), moved)
+		else:
+			state["supplies"][good] = supply_count(id, good) + moved
 		Comforts.serve(self, id)
 		_moved(id)
 		if not was_supplied and supplied(id) and building_of(id).get("kind", "") == "house":

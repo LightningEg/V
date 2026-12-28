@@ -138,7 +138,7 @@ static func _pays(sim) -> Dictionary:
 	var content: Dictionary = sim.config["content"]
 	var out := {"id": "pays", "icon": "package", "title": "What pays for what", "next": "Every machine is raised with goods of its own chain", "rules": []}
 	for chain in ProductionMap.pays(content):
-		if chain["raw"] == "sulphur" and not sim.cities.founded():
+		if chain["raw"] in ["sulphur", "salt"] and not sim.cities.founded():
 			continue
 		var parts: Array = []
 		if not chain["buildings"].is_empty():

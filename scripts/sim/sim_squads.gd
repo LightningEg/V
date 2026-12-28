@@ -127,10 +127,13 @@ func wanted(s: Vector2i) -> int:
 			return many
 	return all
 
-## Food for the way: bread, or more plain food while the town bakes none.
+## Food for the way: salted fish (worth three breads), bread, or more plain food while the town has neither.
 func price(many: int) -> Dictionary:
 	var eats: float = float(many) * (1.0 - sim.skills.power("c_food"))
 	var bread := ceili(eats * float(cfg["bread"]) - 0.0001)
+	var fish := ceili(float(bread) / sim.housing.FISH_WORTH)
+	if sim.inventory.available(sim.housing.FISH) >= fish:
+		return {sim.housing.FISH: fish}
 	return {"bread": bread} if sim.inventory.available("bread") >= bread else {"food": ceili(eats * float(cfg["food"]) - 0.0001)}
 
 func problem(s: Vector2i, many: int) -> String:

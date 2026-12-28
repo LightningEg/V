@@ -34,12 +34,14 @@ func _raises() -> void:
 	for b in content()["buildings"]["buildings"]:
 		if b["role"] != "station":
 			continue
-		var from := 2 if b["id"] in ["farm", "well", "herb_garden", "kiln", "scrap_yard", "sulphur_pit", "powder_mill"] else 1 # planks begin it
+		var from := 2 if b["id"] in ["farm", "well", "herb_garden", "kiln", "scrap_yard", "sulphur_pit", "powder_mill", "salt_pan", "fish_house"] else 1 # planks begin it
 		var chains := {}
 		for level in b["levels"].slice(from):
 			for good in level["cost"]:
 				chains[Map.chain_of(str(good))] = true
-		if b["id"] in ["sulphur_pit", "powder_mill"]:
+		if b["id"] in ["salt_pan", "fish_house"]:
+			check(chains.size() == 2 and chains.has(Map.chain_of("stone")) and chains.has(Map.chain_of("salt")), "%s is raised with stone and salted fish" % b["name"])
+		elif b["id"] in ["sulphur_pit", "powder_mill"]:
 			check(chains.size() == 2 and chains.has(Map.chain_of("stone")), "%s is raised with stone and powder" % b["name"])
 		elif b["id"] in ["farm", "well", "herb_garden", "flax_field", "loom"]:
 			check(chains.keys().all(func(c): return c in [Map.chain_of("flax"), Map.chain_of("medicine")]), "%s is raised with what the fields give" % b["name"])

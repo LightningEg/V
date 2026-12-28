@@ -1094,8 +1094,8 @@ static func _cheaper_site(record: Variant,promised: Variant,site,stock) -> void:
 			held+=int(stock._cache[good])
 		stock.cache_capacity=maxi(stock.cache_capacity,held)
 
-## Steel, furniture, sulphur, powder and steel rounds came without a new save version: older saves simply hold none of them.
-const NEW_GOODS:=["steel","furniture","sulphur","powder","slugs"]
+## Steel, furniture, sulphur, powder, steel rounds, salt and salted fish came without a new save version: older saves simply hold none of them.
+const NEW_GOODS:=["steel","furniture","sulphur","powder","slugs","salt","salted_fish"]
 static func _needs_new_goods(data: Dictionary) -> bool:
 	return data.get("ledger") is Dictionary and data["ledger"].get("stock") is Dictionary and not data["ledger"]["stock"].has_all(NEW_GOODS)
 

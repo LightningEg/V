@@ -50,6 +50,12 @@ static func free_home(housing) -> String:
 			return id
 	return ""
 
+static func free_bed(housing) -> String:
+	for id in housing.house_ids():
+		if housing.free_beds(id) > 0:
+			return id
+	return ""
+
 ## Valley villages that can send migrants (found, not a frontier holding), in the neighbours' order.
 static func villages(sim) -> Array:
 	var nb = sim.neighbors
@@ -139,9 +145,10 @@ static func arrive(sim, day: int, source: String, village: String = "") -> bool:
 	if source == "hire":
 		if hire_problem(sim) != "":
 			return false
-	elif source != "freed" and room_on(sim, day) <= 0: # who was set free from a nest comes on top
+	elif not source in ["freed", "woken"] and room_on(sim, day) <= 0: # who was set free from a nest comes on top
 		return false
-	var home := free_home(housing)
+	# "woken": they lived there while nobody looked (sim_far_town.gd), also when the home ran short of something.
+	var home := free_home(housing) if source != "woken" else free_bed(housing)
 	if home.is_empty():
 		return false
 	if source == "wanderer" and sim.inventory.available("food") < 1:
@@ -166,7 +173,7 @@ static func arrive(sim, day: int, source: String, village: String = "") -> bool:
 			entry = sim.settlement.open_point_near(worker.home)
 	worker.position = entry
 	worker._start_role()
-	if not source in ["hire", "freed"]:
+	if not source in ["hire", "freed", "woken"]:
 		record(housing, day)
 		housing.wanderers_total += 1
 	var event := {"type": "wanderer_arrived", "id": arrival, "house": home, "source": source}

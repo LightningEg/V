@@ -45,6 +45,8 @@ const SCRIPTS := {
 	"mortar_tower": preload("res://scripts/view/look/buildings/mortar_tower.gd"),
 	"sulphur_pit": preload("res://scripts/view/look/buildings/sulphur_pit.gd"),
 	"powder_mill": preload("res://scripts/view/look/buildings/powder_mill.gd"),
+	"salt_pan": preload("res://scripts/view/look/buildings/salt_pan.gd"),
+	"fish_house": preload("res://scripts/view/look/buildings/fish_house.gd"),
 	"sawmill": preload("res://scripts/view/look/buildings/sawmill.gd"),
 	"house": preload("res://scripts/view/look/buildings/house.gd"),
 	"shelter": preload("res://scripts/view/look/buildings/shelter.gd"),

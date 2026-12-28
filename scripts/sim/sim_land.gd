@@ -577,9 +577,9 @@ func _owned(key: String, town) -> Dictionary:
 ## What a land is good for (owner, 2026-12-23: "rethink and polish the different lands"; "this is how a land bonus or
 ## a skill can matter as well"). Its type: people bring its good in faster with every such land you own, and the
 ## machines that like it work a quarter faster there; what brings in the land's own good works half as fast again. And one thing of its own, its trait (data/land.json "traits").
-const HOME_OF := {"forest": ["lumber_yard", "sawmill", "kiln"], "scrap": ["scrap_yard", "smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field"], "open": ["quarry", "sulphur_pit", "powder_mill", "workshop", "electronics_lab", "loom"]}
+const HOME_OF := {"forest": ["lumber_yard", "sawmill", "kiln"], "scrap": ["scrap_yard", "smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field"], "open": ["quarry", "sulphur_pit", "powder_mill", "salt_pan", "fish_house", "workshop", "electronics_lab", "loom"]}
 const HOME_WORK := 1.25
-const YARDS := ["lumber_yard", "scrap_yard", "farm", "sulphur_pit"]
+const YARDS := ["lumber_yard", "scrap_yard", "farm", "sulphur_pit", "salt_pan"]
 const YARD_WORK := 1.5
 ## Every land of its kind you own speeds up gathering of its good, up to a limit.
 const LAND_GOOD := {"forest": "wood", "scrap": "scrap", "farm": "food"}

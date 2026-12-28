@@ -172,7 +172,7 @@ static func _fix_for(sim, good: String, chain: Dictionary = {}) -> String:
 		return "It is in storage: add a Hauler (People)"
 	if sim.cities.founded() and sim.cities.free_in(sim.cities.books, good) > 0:
 		var far: String = sim.cities.name_of(sim.cities.other())
-		return ("The Convoy brings it from %s" if sim.cities.send[sim.cities.other()].has(good) else "Trade: let the Convoy bring it from %s") % far
+		return ("Trade: let the Convoy bring it from %s" if sim.cities.hold.has(good) or sim.cities.send[sim.cities.here()].has(good) else "The Convoy brings it from %s") % far
 	var levers: Array = WhyChain._good_links(sim, good, false)["levers"] if chain.is_empty() or str(chain["links"][1]) != "no " + _good(sim, good) else chain["levers"]
 	return str(levers[0]) if not levers.is_empty() else "Gather or trade for it"
 

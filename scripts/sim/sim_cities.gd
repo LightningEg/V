@@ -4,7 +4,10 @@ extends RefCounted
 ## saved town, packed into a few bytes, and a small book of its stores: every ten seconds it eats and makes what it did
 ## on average in its last days, in whole units, and never more than there is or fits. Nobody dies there, nothing attacks
 ## it, nothing is built. Whoever walks through the pass wakes it (world_cities.gd) and puts this one to sleep.
-## THE CONVOY: one cart on the real road to the pass. Beyond the pass it is a few seconds and the books.
+## THE CONVOY: one cart on the real road to the pass. Beyond the pass it is a few seconds and the books. It thinks by itself
+## (owner, 2026-12-28): each city gives what it has above its own wants and gets what it lacks (sim_far_town.gd). A good
+## can also be fixed by hand, one way or not at all.
+## The town that sleeps may grow a little, from its own goods (sim_far_town.gd).
 ## Goods are conserved everywhere: what finds no room stays on the cart, or in the cache when a town wakes up.
 ## Figures and names: data/cities.json. Design: logs/18 §7 and §11.
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
@@ -12,6 +15,8 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Spoils = preload("res://scripts/sim/sim_spoils.gd")
 const Map = preload("res://scripts/core/production_map.gd")
+const Housing = preload("res://scripts/sim/sim_housing.gd")
+const Far = preload("res://scripts/sim/sim_far_town.gd")
 const HOME := ""
 ## Parts of a unit: books are kept in whole numbers.
 const ONE := 1000000
@@ -20,6 +25,9 @@ const MOST_LOAD := 400
 const MOST_BYTES := 600000
 const MOST_STOCK := 1000000
 const RETRY := 5.0
+## The cart brings at least this many of a made good, or this part of the stores.
+const FEW := 10
+const FEW_PART := 40
 ## As in sim_gear.
 const MOST_ITEMS := 60
 ## How far into the pass the cart goes, and where it stands at HQ.
@@ -34,11 +42,14 @@ var cfg: Dictionary = {}
 var away: Dictionary = {}
 ## Its stores while it sleeps, see open_books.
 var books: Dictionary = {}
-## City -> {good: how many stay there}. What is above goes to the other city.
+## Fixed by hand. City -> {good: how many stay there}: what is above goes to the other city.
 var send: Dictionary = {}
+## Goods the cart leaves alone, by hand.
+var hold: Array = []
 ## The cart: {state, to (city, in the gorge), position, route, time, goods}.
 var convoy: Dictionary = {}
 var _revision := -1
+var _made_kinds := {}
 var _beat := 0.0
 
 func configure(world) -> void:
@@ -50,6 +61,7 @@ func forget() -> void:
 	away = {}
 	books = {}
 	send = {}
+	hold = []
 	convoy = {}
 	_revision = -1
 	_beat = 0.0
@@ -124,10 +136,8 @@ func found() -> Dictionary:
 		return {"ok": false, "reason": "There is no way through"}
 	away = pack(record)
 	books = open_books(fresh)
-	for town in [HOME, city]:
-		send[town] = {}
-		for good in cfg["keeps"].get(town, {}):
-			send[town][good] = int(cfg["keeps"][town][good])
+	send = {HOME: {}, city: {}}
+	hold = []
 	convoy = {"state": "here", "to": "", "position": _stand(), "route": [], "time": 0.0, "goods": {}}
 	for w in crew:
 		_leaves(w)
@@ -249,6 +259,12 @@ static func carry(from: Dictionary, to: Dictionary) -> void:
 	for good in Ledger.KINDS:
 		to["ledger"]["cargo"][good] = int(to["ledger"]["cargo"].get(good, 0)) + int(from["ledger"]["cargo"][good])
 		from["ledger"]["cargo"][good] = 0
+	# The switches are the player's, not the town's.
+	if from.has("chores"):
+		to["chores"] = from["chores"].duplicate(true)
+		to["chores"].erase("wish")
+	else:
+		to.erase("chores")
 	from["gear"]["magazine"] = 0
 	from["gear"]["reserve"] = 0
 	_carry_items(from, to)
@@ -304,7 +320,7 @@ func open_books(town) -> Dictionary:
 			if not ways.has(good):
 				ways[good] = {}
 			if not ways[good].has(st.recipe_id):
-				ways[good][st.recipe_id] = {"in": st.recipe_in.duplicate(), "out": st.recipe_out.duplicate(), "most": 0.0}
+				ways[good][st.recipe_id] = {"in": st.recipe_in.duplicate(), "out": st.recipe_out.duplicate(), "most": 0.0, "kind": st.kind, "id": st.recipe_id}
 			ways[good][st.recipe_id]["most"] += most
 	for good in ["wood", "scrap", "food"]: # by hand
 		var hands: int = town.workers.filter(func(w): return w.health_status == "healthy" and w.work_kind() == good).size()
@@ -327,12 +343,49 @@ func open_books(town) -> Dictionary:
 			var row: Dictionary = ways[good][id]
 			var rate := roundi(minf(a_day / all, 1.0) * float(row["most"]) * share * ONE)
 			if rate > 0:
-				(raw if row["in"].is_empty() else made).append({"in": row["in"], "out": row["out"], "rate": rate, "got": 0})
+				var line := {"in": row["in"], "out": row["out"], "rate": rate, "got": 0}
+				if row.has("kind"): # so that a better machine, or more people, make more of it
+					line["kind"] = row["kind"]
+					line["id"] = row["id"]
+					line["top"] = roundi(float(row["most"]) * share * ONE)
+				(raw if row["in"].is_empty() else made).append(line)
 		var limit: int = town.job_board.effective_limit(good)
 		if limit >= 0:
 			out["limits"][good] = limit
 	out["makes"] = raw + made
+	out["wants"] = Far.wants(town, _enough(out["room"]), true)
+	out["grow"] = Far.open(town, share)
 	return out
+
+## The most of one good the cart brings: it fills nobody's store with one thing.
+func _enough(store: int) -> int:
+	return maxi(int(cfg["convoy"]["enough"]), store / int(cfg["convoy"]["share"]))
+
+# --- the town that sleeps grows -----------------------------------------------------------------------------------
+func far_grows() -> bool:
+	return books.has("grow") and sim.chores.does("grow")
+
+func _rules() -> Dictionary:
+	return {"most": sim.chores.most, "leave": sim.chores.leave, "a_day": roundi(float(sim.config["clock"]["day_seconds"]) / float(cfg["books"]["every"])), "worth": sim.skills.worth, "brings": _can_bring}
+
+## Could the cart bring this good from here?
+func _can_bring(good: String) -> bool:
+	return not hold.has(good) and not send[other()].has(good) and (sim.inventory.stock_of(good) > 0 or sim.grow._made_here(good))
+
+## How the other city does, in one line.
+func far_line() -> String:
+	if not founded() or not books.has("grow"):
+		return ""
+	var people: int = books["grow"]["people"]
+	var line := "%s: %d people" % [name_of(other()), people]
+	if not sim.chores.does("grow"):
+		return line
+	var next := Far.plan(books, _rules())
+	if next["do"] == "raise":
+		var kind: String = next["kind"]
+		var what: String = "Houses" if kind == "house" else str(sim.settlement.spec(kind).get("name", kind))
+		next["line"] = "%s %s of level %d" % ["Soon" if next["ok"] else "Saves up for", what, int(books["grow"]["kinds"][kind]["level"]) + 1]
+	return line if next["line"] == "" else "%s. %s" % [line, next["line"]]
 
 func free_in(book: Dictionary, good: String) -> int:
 	return maxi(0, int(book["stock"][good]) - int(book["floor"][good]))
@@ -348,8 +401,13 @@ func _turn_page() -> void:
 	for good in books["eats"]:
 		var owed: int = int(books["owed"][good]) + int(books["eats"][good])
 		var due := owed / ONE
-		books["stock"][good] -= mini(due, free_in(books, good)) # what is not there is not eaten
+		var eaten := mini(due, free_in(books, good)) # what is not there is not eaten
+		books["stock"][good] -= eaten
 		books["owed"][good] = owed - due * ONE
+		if eaten < due and good in Housing.FISH_FILLS and free_in(books, Housing.FISH) > 0: # but salted fish is, one for three
+			var fish := mini((due - eaten) / Housing.FISH_WORTH, free_in(books, Housing.FISH))
+			books["stock"][Housing.FISH] -= fish
+			books["owed"][good] += maxi(0, due - eaten - fish * Housing.FISH_WORTH) % Housing.FISH_WORTH * ONE
 	var room := room_in(books)
 	for row in books["makes"]:
 		row["got"] += int(row["rate"])
@@ -373,6 +431,8 @@ func _turn_page() -> void:
 			books["stock"][good] += batches * int(row["out"][good])
 		room -= batches * grows
 		row["got"] = mini(int(row["got"]) - batches * ONE, ONE) # work that cannot be done is not saved up
+	if far_grows():
+		Far.turn(books, _rules())
 
 ## The town wakes: its ledger gets what the books say.
 static func close_books(book: Dictionary, ledger) -> void:
@@ -426,29 +486,81 @@ func edge() -> Vector3:
 	var center := Valley.section_center(s)
 	return sim.settlement.open_point_near(center + Vector3(0, 0, DEEP if center.z > 0.0 else -DEEP))
 
-## What a town gives now, the good the other lacks most first. `have` and `there` tell how many of a good are free here
-## and stored there, `store` how much fits there in all: the convoy fills nobody's store with one thing.
-func _picks(city: String, have: Callable, there: Callable, room: int, store: int) -> Dictionary:
-	var enough := maxi(int(cfg["convoy"]["enough"]), store / int(cfg["convoy"]["share"]))
-	var list: Dictionary = send.get(city, {})
-	var goods: Array = list.keys()
-	goods.sort_custom(func(a, b):
-		var na: int = there.call(a)
-		var nb: int = there.call(b)
-		return na < nb if na != nb else str(a) < str(b))
+## How many of each good a city should have (asleep: from its books).
+func wants_of(city: String) -> Dictionary:
+	if city == here():
+		return Far.wants(sim, _enough(sim.inventory.storage_capacity), false)
+	var out: Dictionary = books["wants"].duplicate() if books.has("wants") else _old_wants()
+	if far_grows():
+		var saves := Far.saves(books, Far.plan(books, _rules()), _rules())
+		for good in saves:
+			out[good] = maxi(int(out.get(good, 0)), int(saves[good]))
+	return out
+
+## Books from before the cart thought by itself: three days of what homes eat.
+func _old_wants() -> Dictionary:
 	var out := {}
-	for good in goods:
-		var many := mini(room, mini(int(have.call(good)) - int(list[good]), enough - int(there.call(good)) - int(convoy["goods"].get(good, 0))))
+	for good in books["eats"]:
+		out[good] = ceili(float(books["eats"][good]) * float(_rules()["a_day"]) * Far.DAYS / ONE)
+	return out
+
+func _is_made(good: String) -> bool:
+	if _made_kinds.is_empty():
+		for g in sim.config["content"]["goods"]["goods"]:
+			_made_kinds[str(g["id"])] = g["kind"] == "processed" and g["id"] != "gun_parts"
+	return _made_kinds.get(good, false)
+
+## Does this city make or gather this good itself?
+func makes(city: String, good: String) -> bool:
+	return sim.grow._made_here(good) if city == here() else Far._made(books, good)
+
+## What a city gives now, the good the other lacks most first. `have` and `there` tell how many of a good are free here
+## and stored there, `store` how much fits there in all, `free` how much still does.
+##  By itself: what is above the wants of this city, up to the wants of the other. What a city does not make it only gives
+##  when it has plenty: a young town keeps the planks it came with. Of every made good the other does not make it also
+##  gets a few, as long as a quarter of its stores is open. A tenth always stays open.
+##  By hand: what is above the number that stays, up to `enough` there.
+func _picks(city: String, have: Callable, there: Callable, room: int, store: int, free: int) -> Dictionary:
+	var to := other() if city == here() else here()
+	var by_hand: Dictionary = send.get(city, {})
+	var back: Dictionary = send.get(to, {})
+	var keeps := wants_of(city)
+	var lacks := wants_of(to)
+	var enough := _enough(store)
+	var plenty := _enough(int(books["room"]) if city != here() else sim.inventory.storage_capacity)
+	var few := clampi(store / FEW_PART, FEW, enough)
+	var rows: Array = []
+	for good in Ledger.KINDS:
+		var is_there: int = there.call(good) + int(convoy["goods"].get(good, 0))
+		if by_hand.has(good):
+			rows.append([float(is_there) / enough, good, mini(int(have.call(good)) - int(by_hand[good]), enough - is_there), 0, true])
+			continue
+		if back.has(good) or hold.has(good):
+			continue
+		var stays := int(keeps.get(good, 0))
+		if not makes(city, good):
+			stays = maxi(stays, plenty)
+		var spare: int = int(have.call(good)) - stays
+		var wanted := int(lacks.get(good, 0))
+		var target := maxi(wanted, few) if _is_made(good) and not makes(to, good) else wanted
+		if spare > 0 and is_there < target:
+			var need: bool = is_there < wanted
+			rows.append([float(is_there) / target + (0.0 if need else 1.0), good, mini(spare, target - is_there), store / (10 if need else 4), false])
+	rows.sort()
+	var out := {}
+	for row in rows:
+		var many := mini(room, int(row[2]) if row[4] else mini(row[2], free - row[3]))
 		if many > 0:
-			out[good] = many
+			out[row[1]] = many
 			room -= many
+			free -= many
 	return out
 
 func picks_here() -> Dictionary:
-	return _picks(here(), sim.inventory.available, func(good): return books["stock"][good], load_most() - _on_cart(), int(books["room"]))
+	return _picks(here(), sim.inventory.available, func(good): return books["stock"][good], load_most() - _on_cart(), int(books["room"]), room_in(books) - _on_cart())
 
 func picks_there(room: int) -> Dictionary:
-	return _picks(other(), func(good): return free_in(books, good), sim.inventory.stock_of, room, sim.inventory.storage_capacity)
+	return _picks(other(), func(good): return free_in(books, good), sim.inventory.stock_of, room, sim.inventory.storage_capacity, sim.inventory.free_storage() - _on_cart())
 
 static func _sum(goods: Dictionary) -> int:
 	var total := 0
@@ -530,6 +642,7 @@ func _roll(delta: float) -> void:
 		if float(convoy["time"]) > 0.0: # no way a moment ago
 			convoy["time"] = float(convoy["time"]) - delta
 			return
+		convoy["position"] = town.open_point_near(convoy["position"]) # something was built where it stood
 		convoy["route"] = [] if Rules.planar_delta(convoy["position"], to).length() <= 0.3 else town.worker_path(convoy["position"], to)
 		if convoy["route"].is_empty() and Rules.planar_delta(convoy["position"], to).length() > 0.3:
 			convoy["time"] = RETRY
@@ -570,17 +683,27 @@ func _turned() -> Dictionary:
 # --- through the pass ------------------------------------------------------------------------------------------
 ## The record of both cities for the town the hero comes to. `left`: the town they leave, as saved, without this field.
 func crossed(left: Dictionary) -> Dictionary:
-	return {"away": pack(left), "books": open_books(sim), "send": send.duplicate(true), "convoy": _turned(), "beat": 0.0}
+	return {"away": pack(left), "books": open_books(sim), "send": send.duplicate(true), "hold": hold.duplicate(), "convoy": _turned(), "beat": 0.0}
 
 # --- for the player ----------------------------------------------------------------------------------------------
-## `keep` below 0: the good is not sent any more.
+## By hand: `keep` stay in this city, the rest goes to the other. Below 0: the cart leaves this good alone.
 func set_send(city: String, good: String, keep: int) -> Dictionary:
 	if not founded() or not send.has(city) or not Ledger.KINDS.has(good):
 		return {"ok": false, "reason": "Nobody lives there"}
+	set_auto(good)
 	if keep < 0:
-		send[city].erase(good)
+		hold.append(good)
 	else:
 		send[city][good] = clampi(keep, 0, 9999)
+	return {"ok": true, "reason": ""}
+
+## The cart decides about this good again.
+func set_auto(good: String) -> Dictionary:
+	if not founded() or not Ledger.KINDS.has(good):
+		return {"ok": false, "reason": "Nobody lives there"}
+	hold.erase(good)
+	for city in send:
+		send[city].erase(good)
 	return {"ok": true, "reason": ""}
 
 ## Goods with something to tell on the Convoy page, in the order of the ledger.
@@ -589,7 +712,7 @@ func rows() -> Array:
 		return []
 	var mine: Dictionary = send[here()]
 	var theirs: Dictionary = send[other()]
-	return Ledger.KINDS.map(func(good): return {"good": good, "here": sim.inventory.stock_of(good), "there": int(books["stock"][good]), "keep_here": int(mine.get(good, -1)), "keep_there": int(theirs.get(good, -1))})
+	return Ledger.KINDS.map(func(good): return {"good": good, "here": sim.inventory.stock_of(good), "there": int(books["stock"][good]), "keep_here": int(mine.get(good, -1)), "keep_there": int(theirs.get(good, -1)), "held": hold.has(good)})
 
 ## Where the cart is, in a few words.
 func convoy_line() -> String:
@@ -608,7 +731,7 @@ func convoy_line() -> String:
 func snapshot() -> Dictionary:
 	if away.is_empty():
 		return {}
-	return {"away": away, "books": books.duplicate(true), "send": send.duplicate(true), "convoy": convoy.duplicate(true), "beat": snappedf(_beat, 0.0001)}
+	return {"away": away, "books": books.duplicate(true), "send": send.duplicate(true), "hold": hold.duplicate(), "convoy": convoy.duplicate(true), "beat": snappedf(_beat, 0.0001)}
 
 func restore(record: Dictionary) -> void:
 	forget()
@@ -617,6 +740,13 @@ func restore(record: Dictionary) -> void:
 	away = record["away"]
 	books = record["books"].duplicate(true)
 	send = record["send"].duplicate(true)
+	if record.has("hold"):
+		hold = record["hold"].duplicate()
+	else: # before the cart thought by itself: what nobody changed since the founding is its own business now
+		for city in send:
+			for good in cfg["keeps"].get(city, {}):
+				if int(send[city].get(good, -1)) == int(cfg["keeps"][city][good]):
+					send[city].erase(good)
 	convoy = record["convoy"].duplicate(true)
 	_beat = float(record["beat"])
 
@@ -639,6 +769,9 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 		return false
 	if not record.get("beat") is float or not is_finite(record["beat"]) or record["beat"] < 0.0 or record["beat"] > 1000.0:
 		return false
+	var held: Variant = record.get("hold", [])
+	if not held is Array or held.size() > Ledger.KINDS.size() or not held.all(func(good): return Ledger.KINDS.has(good)):
+		return false
 	return _valid_books(record.get("books")) and _valid_send(record.get("send"), content) and _valid_convoy(record.get("convoy"), content)
 
 static func _valid_books(book: Variant) -> bool:
@@ -652,7 +785,11 @@ static func _valid_books(book: Variant) -> bool:
 	for row in book["makes"]:
 		if not row is Dictionary or not _table(row.get("in"), 1) or not _table(row.get("out"), 1) or not row.get("rate") is int or row["rate"] < 0 or not row.get("got") is int or row["got"] < 0:
 			return false
-	return true
+		if row.has("top") and (not row["top"] is int or row["top"] < 0 or not row.get("kind") is String or not row.get("id") is String):
+			return false
+	if book.has("grow") and not Far.valid(book["grow"], _table):
+		return false
+	return not book.has("wants") or _table(book["wants"])
 
 static func _valid_send(lists: Variant, content: Dictionary) -> bool:
 	if not lists is Dictionary or not lists.has(HOME) or lists.size() != 2:

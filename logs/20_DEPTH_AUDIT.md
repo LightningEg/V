@@ -14,7 +14,7 @@ For each section: what it does today, what popular games do, ideas, where it lan
 | 7 | People and houses | the town hires, upgrades and builds homes by itself (switch): built; no talents, no kinds of houses (owner) |
 | 8 | Land and the Map | asked: stays as it is (owner) |
 | 9 | Skills | fewer and bigger, a new thing at level 3, pairs, a list the town buys from: built; nothing is taken back (owner) |
-| 10 | The second city | next |
+| 10 | The second city | the cart decides by itself, the city you are not in grows, Salted fish: built |
 
 ## Rules for every idea
 Nothing makes attacks harder. No attack button. No advice, no badges. What costs nothing runs by itself, with a switch. No new button at the bottom of the screen. One plain line where a thing is met. Routes and prices stay automatic.
@@ -108,6 +108,11 @@ Gifts: Timberhold builds 20% faster; Ashforge weapons 15% harder; Greenrow farms
 ## 9. Skills
 **Before:** 74 skills with one to five levels, most of them a few percent more of something.
 **Others:** Hades: few upgrades that each change how you play, and boons of two gods that only come together. Game Maker's Toolkit on skill trees: percentages are dull, new abilities are not. Frostpunk's Book of Laws: a choice closes another for good. Civilization VI: policies that work better beside each other.
+**Asked and answered by the owner:** see 05.
+
+## 10. The second city
+**Before:** one cart you had to set up good by good; the other city stood still; only sulphur and powder were its own.
+**Others:** Anno 1800: each region makes what the other cannot, and people at home want it. Factorio Space Age: a platform brings by itself what is asked for. Oxygen Not Included: the second colony is lively, but looking after two at once tires people. Frostpunk 2: a colony goes on by itself and sends its goods home.
 **Asked and answered by the owner:** see 05.
 
 ## How it all turns

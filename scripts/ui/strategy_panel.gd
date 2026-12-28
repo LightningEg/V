@@ -52,7 +52,7 @@ var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["shelter","house","depot","warehouse","drop_point","lumber_yard","scrap_yard","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","wall","gate","guard_tower","fire_tower","cannon_tower","sulphur_pit","powder_mill","mortar_tower"]
+const TYPES=["shelter","house","depot","warehouse","drop_point","lumber_yard","scrap_yard","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","wall","gate","guard_tower","fire_tower","cannon_tower","sulphur_pit","powder_mill","salt_pan","fish_house","mortar_tower"]
 ## Stage 2 (owner Q3): a card shows only while this says so (ReleaseGate.building_shown, set by the world):
 ## V2 buildings stay hidden, not greyed, until their tier. Gunsmith, barracks and armoury wait for R2.
 var building_shown: Callable = func(_kind: String) -> bool: return true
@@ -63,7 +63,7 @@ const BUILD_CATEGORIES := [
 	{"id": "homes", "name": "Homes", "icon": "house", "kinds": ["shelter", "house"]},
 	{"id": "defend", "name": "Defend", "icon": "tower", "kinds": ["guard_tower", "fire_tower", "cannon_tower", "mortar_tower", "wall", "gate"]},
 	# Whole chains, each in a frame of its own (ProductionMap.CHAINS); the Camp gathers for all of them.
-	{"id": "make", "name": "Make", "icon": "maker", "chains": true, "kinds": ["lumber_yard", "sawmill", "kiln", "scrap_yard", "ammo_bench", "smelter", "workshop", "electronics_lab", "farm", "well", "herb_garden", "quarry", "flax_field", "loom", "sulphur_pit", "powder_mill", "camp"]},
+	{"id": "make", "name": "Make", "icon": "maker", "chains": true, "kinds": ["lumber_yard", "sawmill", "kiln", "scrap_yard", "ammo_bench", "smelter", "workshop", "electronics_lab", "farm", "well", "herb_garden", "quarry", "flax_field", "loom", "sulphur_pit", "powder_mill", "salt_pan", "fish_house", "camp"]},
 	{"id": "store", "name": "Store", "icon": "package", "kinds": ["warehouse", "drop_point", "depot"]},
 	{"id": "trade", "name": "Trade", "icon": "trade", "kinds": ["trading_post"]},
 ]

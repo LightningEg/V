@@ -14,7 +14,7 @@ const V2_GOODS := {"stone": "quarry", "flax": "flax_field", "cloth": "loom", "br
 ## Goods only a skill can make; their recipe has the same id.
 const SKILL_GOODS := ["steel", "furniture", "slugs"]
 ## Goods nobody knows of before the second city is founded.
-const CITY_GOODS := ["sulphur", "powder"]
+const CITY_GOODS := ["sulphur", "powder", "salt", "salted_fish"]
 
 static func open(key: String) -> bool:
 	return int(LATER.get(key, 0)) <= RELEASE

@@ -91,6 +91,7 @@ func _ready() -> void:
 	convoy_view=ConvoyView.new()
 	col.add_child(convoy_view)
 	convoy_view.send.connect(func(city: String,good: String,keep: int): command.emit({"cmd":"city","action":"send","city":city,"good":good,"keep":keep}))
+	convoy_view.auto.connect(func(good: String): command.emit({"cmd":"city","action":"auto","good":good}))
 	convoy_view.turned.connect(func(): _key="")
 	tabs=Kit.track(col)
 	tabs.name="Tabs"

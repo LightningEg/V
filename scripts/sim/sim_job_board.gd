@@ -463,6 +463,25 @@ func people_now() -> Dictionary:
 	_people = null
 	return out
 
+## Salted fish for a home that asks for food or bread: {send: how many go there now, food: is it food it lacks,
+## comes: food and bread it need not be brought because fish is on its way}.
+func _fish_for(hid: String, room: Dictionary, asks: Array) -> Dictionary:
+	var housing = sim().housing
+	var out := {"send": 0, "food": asks.has("food"), "comes": {}}
+	var under_way := in_transit_to(housing.FISH, "house", hid)
+	if under_way == 0 and not room.has(housing.FISH) or not asks.any(func(good): return good in housing.FISH_FILLS):
+		return out
+	var brings: int = under_way * housing.FISH_WORTH
+	var places := 0
+	for good in housing.FISH_FILLS:
+		var open := maxi(0, int(room.get(good, 0)) - in_transit_to(good, "house", hid))
+		out["comes"][good] = mini(brings, open)
+		brings -= out["comes"][good]
+		places += open - int(out["comes"][good])
+	if room.has(housing.FISH):
+		out["send"] = mini(ceili(float(places) / housing.FISH_WORTH), int(room[housing.FISH]))
+	return out
+
 ## The houses somebody lives in (kept for the step like the other demand figures).
 func _lived_in() -> Array:
 	if _memo != null and _memo.has("lived_in"):
@@ -498,10 +517,35 @@ func _home_figures() -> Dictionary:
 	var made_of := [world.clock.day_index(), world.settlement.revision, world.skills.power("w_beds"), ids.map(func(hid): return housing.level_of(housing.building_of(hid))), lived_in]
 	if made_of != _homes_of:
 		_homes_of = made_of
-		_homes = {"use": _work_out_home_use()}
+		var all := _work_out_home_use()
+		_homes = {"all": all, "use": all, "fish": 0}
+	_count_fish(housing)
 	if _memo != null:
 		_memo["homes at"] = world.settlement.revision
 	return _homes
+
+## While there is salted fish homes use that much less food and bread, counted in quarters.
+func _count_fish(housing) -> void:
+	var all: Dictionary = _homes["all"]
+	var eaten: float = float(all.get("food", 0.0)) + float(all.get("bread", 0.0))
+	var part := 0
+	if eaten > 0.0:
+		part = clampi(int(4.0 * sim().inventory.available(housing.FISH) * housing.FISH_WORTH / eaten), 0, 4)
+	if part == int(_homes["fish"]):
+		return
+	_homes["fish"] = part
+	var use := all.duplicate()
+	for good in housing.FISH_FILLS:
+		if use.has(good):
+			use[good] = float(use[good]) * (1.0 - part * 0.25)
+	if part > 0:
+		use[housing.FISH] = eaten * part * 0.25 / housing.FISH_WORTH
+	_homes["use"] = use
+
+## Units of food and bread all homes eat a day, whatever they eat.
+func meals_a_day() -> float:
+	var all: Dictionary = _home_figures()["all"]
+	return float(all.get("food", 0.0)) + float(all.get("bread", 0.0))
 
 func _work_out_home_use() -> Dictionary:
 	var housing = sim().housing
@@ -1019,10 +1063,18 @@ func _open_requests() -> Array:
 		# "Houses first" (owner): a house that misses something for today comes before topping up buffers.
 		var fed: bool = homes["fed"][hid]
 		var needed: Array = world.housing.wanted_goods(building)
-		for good in homes["asks"][hid]:
+		var asks: Array = homes["asks"][hid]
+		var meals: Dictionary = _fish_for(hid, homes["room"][hid], asks) # food and bread that fish takes the place of
+		if meals["send"] > 0:
+			asks = asks.filter(func(good): return not good in world.housing.FISH_FILLS) + [world.housing.FISH]
+			if meals["food"]:
+				needed = needed + [world.housing.FISH]
+		for good in asks:
 			if none.has(good):
 				continue
-			var want: int = int(homes["room"][hid][good]) - in_transit_to(good, "house", hid)
+			var want: int = int(homes["room"][hid][good]) - in_transit_to(good, "house", hid) - int(meals["comes"].get(good, 0))
+			if good == world.housing.FISH:
+				want = meals["send"]
 			if want <= 0:
 				continue
 			var qty := mini(want, left.call(good))

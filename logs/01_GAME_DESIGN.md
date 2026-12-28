@@ -276,10 +276,12 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Founding:** once the Warden has fallen, walking into the pass opens a card with what is needed: three Pioneers and a cart of goods. They leave the valley for good.
 - **Walking over:** go through the pass and you stand in the other city. The hero keeps health, weapons, backpack, skills and coins. People, Guards, stores and buildings stay where they are.
 - **Saltmarsh** has yellow land with sulphur, plus stone and fields. It has no Lumber yard, Scrap yard or Trading post, hardly any wood, no villages and no trips.
-- **The city you are not in** goes by its books: every ten seconds it eats and makes what it did on average. It is not attacked and does not grow. Nothing happens while the game is closed.
-- **The convoy** is one cart that goes back and forth by itself. On the Trade page you tap, for each good, the city it should go to, and set how much stays behind.
+- **The city you are not in** goes by its books: every ten seconds it eats and makes what it did on average. It is never attacked. Nothing happens while the game is closed.
+- **It grows without you** (2026-12-28): with the switch "the town grows by itself" on (one switch for both cities) it does one thing a day at most. It hires somebody, for food, while a bed is free and there is food for three days; else, and while it waits for that food, it raises its Houses or one kind of machine by a level, whichever is cheapest, from its own goods. It builds nothing new and leaves your own plans alone. When you come back one line says what happened, and the new people walk in.
+- **The convoy** is one cart that goes back and forth by itself and **decides by itself** what it carries (2026-12-28): what one city has above its own needs and the other lacks. Needs are three days of use, what is being built, what the town saves up for, and a few of every made good a city does not make. What you keep safe stays. On the Trade page you can still fix a good by hand: tap a city and it goes there, all above the number that stays; tap it again and the good stays where it is; "By itself" gives it back to the cart.
+- **Salted fish** (2026-12-28) is made only in Saltmarsh: a Salt pan brings salt by itself on any land there, a Fish house turns it into Salted fish. Homes in both cities take it in place of food and bread, **one for three**, so a big town needs fewer farms and fewer people who carry. Squads take it too. Villages do not buy it.
 - **Powder** is made in the Powder mill from sulphur and fuel, in either city. It loads grenades and the Mortar tower, and pays for the Powder skills: bigger blasts, faster mills, a bigger wagon, burning ground, longer throws, breaking nests, a belt of mines, harder blasts.
-- Before the city is founded, nothing in the game speaks of sulphur or powder.
+- Before the city is founded, nothing in the game speaks of sulphur, powder, salt or salted fish.
 
 ## One stock, kept goods, one tap for all gear (2026-12-26, tested on the desktop, not on a phone)
 This goes over everything older about stores, carts, filters and keep rules per store.
