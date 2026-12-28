@@ -59,6 +59,9 @@ func apply_event(event: Dictionary) -> bool:
 					var rule: Dictionary = trips.part_rules()[part]
 					words.append("%s +%d" % [rule["name"], int(event["parts"][part])])
 					world.field_feedback.show_picture("+%d %s" % [int(event["parts"][part]), rule["name"]], Kit.texture(str(rule["icon"])), world.sim.hero.position, Kit.GOLD)
+				if int(event.get("opened", 0)) > 0 and world.sim.out.on():
+					words.append("stage %d is open" % int(event["opened"]))
+					panel.stages.erase(str(event["place"])) # the deepest they win is picked again
 				world.hud.toast.push("%s: %s" % [name, " · ".join(words)], "✦")
 				world.sound.feedback("complete")
 			else:

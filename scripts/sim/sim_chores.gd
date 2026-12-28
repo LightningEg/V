@@ -3,7 +3,10 @@ extends RefCounted
 ## over and over, each with a switch of its own; all are off until switched on. They do what the buttons do, at the same
 ## price, and only with goods the town has to spare: what the player keeps safe, what the plans in line wait for and
 ## `leave` of everything stays in the store. Nothing is ever paid in coins.
-const NAMES := ["repair", "arm", "upgrade", "engineers"]
+const NAMES := ["repair", "arm", "upgrade", "engineers", "fuel", "parts", "settle", "raise", "ahead", "trips"]
+## These cost nothing, or only what is spare, and are on from the start (owner, 2026-12-28: "remember i dont know how to
+## use them"): each can be switched off. Never in land 0.
+const FROM_START := ["fuel", "parts", "settle", "raise", "ahead"]
 const LEAVES := [0, 10, 20, 50, 100, 200]
 const EVERY := 50
 const WORN := 0.6 # repaired once this much or less is left: a new thing is not patched for every scratch
@@ -16,8 +19,11 @@ var leave := 20
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
-	on = {}
-	leave = 20
+	restore({})
+
+## Is this switched on, and does it count here?
+func does(name: String) -> bool:
+	return on.has(name) and (not FROM_START.has(name) or sim.settlement.land.number != 0)
 
 func set_on(name: String, value: bool) -> bool:
 	if not NAMES.has(name):
@@ -53,6 +59,10 @@ func step() -> void:
 			sim.gear.arm_best()
 	if on.has("engineers"):
 		_place_engineer()
+	if does("parts") and not sim.trips.parts.is_empty():
+		sim.trips.tidy_parts()
+	if does("trips"):
+		_send_trip()
 	if on.has("upgrade") and sim.clock.ticks % (EVERY * 2) == 25:
 		_upgrade()
 
@@ -62,6 +72,24 @@ func _repair() -> void:
 		if sim.gear.left(id) <= WORN and spare(sim.gear.repair_cost(id)):
 			sim.gear.repair(id)
 			return
+
+## The Guards go on a trip by themselves: only one that is safe, at the deepest stage it is, with provisions to spare,
+## and never while an attack is here. Off until switched on: whoever is away does not defend.
+func _send_trip() -> void:
+	var trips = sim.trips
+	if trips.active() or sim.raids.here() or sim.combat_active:
+		return
+	var many: int = trips.most()
+	var best := []
+	for id in trips._places:
+		for stage in range(trips.open_stage(id), -1, -1):
+			var guess: Dictionary = trips.predict(id, many, stage)
+			if guess["won"] and guess["hurt"] == 0 and trips.problem(id, many, stage) == "" and spare(trips.pack_of(id, stage)):
+				if best.is_empty() or int(guess["points"]) > best[0]:
+					best = [int(guess["points"]), id, stage]
+				break
+	if not best.is_empty():
+		trips.send(best[1], many, best[2], {"engineer": true, "pioneer": true})
 
 ## A free Engineer goes where the fewest are, a kind that gives the town something first.
 func _place_engineer() -> void:
@@ -105,15 +133,24 @@ func view() -> Dictionary:
 	return {"on": on.duplicate(), "leave": leave}
 
 func snapshot() -> Dictionary:
-	return {"on": NAMES.filter(func(name): return on.has(name)), "leave": leave} if not on.is_empty() or leave != 20 else {}
+	var out := {"on": NAMES.filter(func(name): return on.has(name) and not FROM_START.has(name)), "leave": leave}
+	var off: Array = FROM_START.filter(func(name): return not on.has(name))
+	if not off.is_empty():
+		out["off"] = off
+	return out if out["on"] != [] or leave != 20 or not off.is_empty() else {}
 
 static func valid_data(record: Variant) -> bool:
 	if not record is Dictionary or record.is_empty():
 		return record is Dictionary
+	var off: Variant = record.get("off", [])
+	if not off is Array or not off.all(func(name): return name is String and FROM_START.has(name)):
+		return false
 	return record.get("on") is Array and record["on"].all(func(name): return name is String and NAMES.has(name)) and record.get("leave") is int and LEAVES.has(record["leave"])
 
 func restore(record: Dictionary) -> void:
 	on = {}
-	for name in record.get("on", []):
+	for name in FROM_START + record.get("on", []):
 		on[name] = true
+	for name in record.get("off", []):
+		on.erase(name)
 	leave = int(record.get("leave", 20))

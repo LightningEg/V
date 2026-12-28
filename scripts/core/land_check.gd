@@ -93,8 +93,11 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		return "land.jobs"
 	for id in data["jobs"]:
 		var job: Variant = data["jobs"][id]
-		if not job is Dictionary or not ["icon", "name", "short", "text"].all(func(k): return job.get(k) is String) or not ["faster", "regrow", "price", "beds", "store", "reach"].all(func(k): return not job.has(k) or (job[k] is float and job[k] > 0.0)) or not job.get("brings") is Dictionary:
+		if not job is Dictionary or not ["icon", "name", "short", "text"].all(func(k): return job.get(k) is String) or not ["faster", "regrow", "price", "beds", "store", "reach", "hit"].all(func(k): return not job.has(k) or (job[k] is float and job[k] > 0.0)) or not job.get("brings") is Dictionary:
 			return "land.jobs.%s: icon, name, text, figures and brings" % id
+		for row in ["more", "raise"]: # what a level adds, and what the first one costs
+			if not job.get(row) is Dictionary or job[row].is_empty() or not job[row].keys().all(func(k): return job.has(k) if row == "more" else goods.has(k)) or not job[row].values().all(func(n): return Combat._num(n, 0.01, 100)):
+				return "land.jobs.%s.%s" % [id, row]
 		for kinds in job["brings"].values():
 			if not kinds is Array or not kinds.all(func(k): return content["buildings"]["buildings"].any(func(b): return b["id"] == k)):
 				return "land.jobs.%s: brings unknown buildings" % id

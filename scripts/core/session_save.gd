@@ -44,6 +44,8 @@ const Squads=preload("res://scripts/sim/sim_squads.gd")
 const Styles=preload("res://scripts/sim/sim_styles.gd")
 const Masters=preload("res://scripts/sim/sim_masters.gd")
 const Chores=preload("res://scripts/sim/sim_chores.gd")
+const Heat=preload("res://scripts/sim/sim_heat.gd")
+const Out=preload("res://scripts/sim/sim_out.gd")
 const Steps=preload("res://scripts/sim/sim_steps.gd")
 const Warden=preload("res://scripts/sim/sim_warden.gd")
 const Cities=preload("res://scripts/sim/sim_cities.gd")
@@ -163,6 +165,12 @@ static func _town(sim,people: Array) -> Dictionary:
 	var chores: Dictionary=sim.chores.snapshot()
 	if not chores.is_empty():
 		data["chores"]=chores
+	var heat: Dictionary=sim.heat.snapshot()
+	if not heat.is_empty():
+		data["heat"]=heat
+	var out: Dictionary=sim.out.snapshot()
+	if not out.is_empty():
+		data["out"]=out
 	var styles: Dictionary=sim.styles.snapshot()
 	if not styles.is_empty():
 		data["styles"]=styles
@@ -1545,9 +1553,11 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if not Dealer.valid_data(data.get("deal",{}),Orders.Ledger.KINDS):
 		return {}
 	refused="trips"
-	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"]):
+	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"],data["workers"].size()):
 		return {}
 	if not Masters.valid_data(data.get("masters",{}),cfg["content"],data["workers"].size()):
+		return {}
+	if not Heat.valid_data(data.get("heat",{})) or not Out.valid_data(data.get("out",{}),data["workers"].size()):
 		return {}
 	if not Chores.valid_data(data.get("chores",{})):
 		return {}

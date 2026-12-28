@@ -79,7 +79,7 @@ func through(kind: String, weapon: Dictionary, way: String = "") -> float:
 func weapon_name(h: Dictionary, part: String = "weapon") -> String:
 	if h[part] in WAYS:
 		return h[part]
-	return str(sim.config["content"]["combat"]["weapons"][h[part]]["name"]) + (" " + "I".repeat(int(h["level"])) if int(h["level"]) > 1 else "")
+	return str(sim.config["content"]["combat"]["weapons"][h[part]]["name"]) + (" " + sim.gear.roman(int(h["level"])) if int(h["level"]) > 1 else "")
 
 ## After a load: what has grown already is no news.
 func forget() -> void:

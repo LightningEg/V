@@ -264,7 +264,7 @@ var chores_card: VBoxContainer
 var raw_row: HBoxContainer
 var _chores_key:=""
 var _raw_key:=""
-const CHORES:={"repair":["wrench","Repair worn gear"],"arm":["sword","Best guns to the Guards"],"upgrade":["hammer","Upgrade machines"],"engineers":["cog","Free Engineers find a place"]}
+const CHORES:={"repair":["wrench","Repair worn gear"],"arm":["sword","Best guns to the Guards"],"upgrade":["hammer","Upgrade machines"],"engineers":["cog","Free Engineers find a place"],"trips":["backpack","Guards go on trips","Only safe ones. Who is away does not defend"],"parts":["fan","Machine parts find a place","Two equal ones join to a better one"],"fuel":["flame","Fuel heats Smelters and Kilns","Half as fast again, with fuel to spare"],"settle":["house","Settlers live on far land","They bring 4 loads at once"],"raise":["map","Engineers raise your land","Only with goods in plenty"],"ahead":["flag","Pioneers go ahead","New land 30% cheaper, its nest weaker"]}
 const MARK_NAMES:={"high":"First","normal":"Normal","low":"Last"}
 const MARKS_ROUND:=["high","normal","low"]
 
@@ -312,7 +312,11 @@ func _show_chores(now: Dictionary) -> void:
 		var on: bool=now["on"].has(what)
 		var line:=Kit.row(chores_card,10)
 		Kit.picture(line,Kit.texture(CHORES[what][0]),32)
-		Kit.label(line,CHORES[what][1],17,Kit.TEXT,true).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var words:=Kit.column(line,0)
+		words.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		Kit.label(words,CHORES[what][1],17,Kit.TEXT,true)
+		if CHORES[what].size()>2:
+			Kit.label(words,CHORES[what][2],15,Kit.QUIET,true)
 		var b:=Kit.button(line,"On" if on else "Off",func(): command.emit("chore",0 if on else 1,what,1),false,null,96)
 		b.name="Chore_"+what
 		if on:
@@ -408,7 +412,7 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 	# With automatic jobs on: whose number this is. A tap changes it, + and - make it yours too.
 	var own:=_button(top,"Auto",func(): command.emit("role_delta" if job_rows[role]["own"].text=="Auto" else "let_go",0,role,1))
 	own.name="Own_"+role
-	own.custom_minimum_size=Vector2(84,48)
+	own.custom_minimum_size=Vector2(62,48)
 	own.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	own.hide()
 	# What the job does, in a few words, while nothing holds it back.

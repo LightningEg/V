@@ -19,11 +19,12 @@
     "many": {"weight": 2, "inner": [7, 11], "share": 0.85}
   },
   "tough_chance": 0.25,
+  "fast": {"goods": 2.0, "land": 0.75, "half": 1.5},
   "grades": [
-    {"name": "Weak", "color": "#3f9a4a", "from": 0, "reward": {"scrap": 20, "metal": 5}},
-    {"name": "Strong", "color": "#d99a06", "from": 7, "reward": {"scrap": 30, "metal": 10, "steel": 2}},
-    {"name": "Tough", "color": "#d9601a", "from": 14, "reward": {"metal": 16, "steel": 6, "components": 3}},
-    {"name": "Deadly", "color": "#b3202c", "from": 22, "reward": {"metal": 20, "steel": 10, "components": 6, "tools": 4}}
+    {"name": "Weak", "fast": 6, "color": "#3f9a4a", "from": 0, "reward": {"scrap": 20, "metal": 5}},
+    {"name": "Strong", "fast": 8, "color": "#d99a06", "from": 7, "reward": {"scrap": 30, "metal": 10, "steel": 2}},
+    {"name": "Tough", "fast": 15, "color": "#d9601a", "from": 14, "reward": {"metal": 16, "steel": 6, "components": 3}},
+    {"name": "Deadly", "fast": 22, "color": "#b3202c", "from": 22, "reward": {"metal": 20, "steel": 10, "components": 6, "tools": 4}}
   ],
   "friendship": 50,
   "rim": {

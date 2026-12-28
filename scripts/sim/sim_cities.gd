@@ -177,6 +177,7 @@ func _leaves(w) -> void:
 	w.cargo_kind = ""
 	w.cargo_protected = 0
 	sim.masters.leave(id)
+	sim.out.leave(id)
 	sim.combat._drop_work(w)
 	sim.faction.health[id] = "dead"
 	sim.faction.assignments[id] = "unassigned"

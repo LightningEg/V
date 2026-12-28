@@ -16,6 +16,12 @@ var bar: ProgressBar
 var clock: Label
 ## How many Guards go (-1: as many as can).
 var guards := -1
+## Place -> the stage picked on its card; and who goes along if they can.
+var stages: Dictionary = {}
+var along := {"engineer": true, "pioneer": true}
+const WorldOut = preload("res://scripts/world/world_out.gd")
+const HOW := "Guards fetch machine parts nobody can make. Tap Send: the card says before how it ends, and nobody dies"
+const ALONG := {"engineer": ["Engineer along", "+1 part"], "pioneer": ["Pioneer along", "Again after 1 day"]}
 var _key := ""
 
 func _init() -> void:
@@ -38,7 +44,7 @@ func refresh(sim, show_panel: bool) -> void:
 	if not show_panel:
 		return
 	GearPanel.light(pages, "trips", sim)
-	var view: Dictionary = sim.trips.view(chosen(sim.trips.most()))
+	var view: Dictionary = sim.trips.view(chosen(sim.trips.most()), stages, along)
 	var trip: Dictionary = view["trip"]
 	if not trip.is_empty() and is_instance_valid(bar):
 		bar.value = float(trip["share"])
@@ -47,17 +53,22 @@ func refresh(sim, show_panel: bool) -> void:
 	var still := view.duplicate(true)
 	still["trip"].erase("share")
 	still["trip"].erase("left")
+	still["here"] = [sim.trips.fitted, along, sim.out.on()]
 	var key := var_to_str(still)
 	if key == _key:
 		return
 	_key = key
 	Kit.clear(page)
 	if trip.is_empty():
+		var how := Kit.label(page, HOW, 15, Kit.QUIET, true)
+		how.name = "How"
 		_crew(int(view["most"]))
+		if sim.out.on():
+			_company(view["along"])
 	else:
 		_running(trip)
-	if not view["parts"].is_empty():
-		_parts(view["parts"], sim.trips.part_rules())
+	if not view["parts"].is_empty() or not sim.trips.fitted.is_empty():
+		_parts(view["parts"], sim.trips.part_rules(), sim)
 	for row in view["places"]:
 		if trip.is_empty() or row["id"] != trip["place"]:
 			_place(row, sim.trips.part_rules(), trip.is_empty())
@@ -79,14 +90,31 @@ func _crew(most: int) -> void:
 	Kit.title(row, "%d/%d" % [n, most], 20)
 	Kit.button(row, "+", func(): guards = mini(most, n + 1), false, null, 52).disabled = n >= most
 
+## Who of the town goes along, one switch each.
+func _company(who: Dictionary) -> void:
+	var row := Kit.row(page)
+	row.name = "Along"
+	for job in ALONG:
+		var here := str(who[job]) != ""
+		var b := Kit.button(row, "%s\n%s" % [ALONG[job][0], ALONG[job][1] if here else "Nobody free"], func():
+			along[job] = not along[job]
+			_key = "", false, Kit.texture("check") if here and along[job] else null)
+		b.name = "Along_" + job
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = not here
+		if here and along[job]:
+			Kit.painted(b, Kit.PICKED, Kit.PICKED_EDGE, Kit.GOOD)
+
 func _running(trip: Dictionary) -> void:
 	var c := Kit.card(page)
 	c.get_parent().name = "Running"
 	var row := Kit.row(c)
 	Kit.picture(row, Kit.texture(str(trip["icon"])), 36)
-	Kit.title(row, str(trip["name"]), 20)
+	Kit.title(row, str(trip["name"]) + (" · stage %d" % (int(trip["stage"]) + 1) if int(trip["stage"]) > 0 else ""), 20)
 	Kit.space(row)
 	Kit.amount(row, Kit.texture("swords"), str(trip["guards"]))
+	if int(trip["people"]) > 0:
+		Kit.amount(row, Kit.texture("users"), str(trip["people"]))
 	var line := Kit.row(c)
 	Kit.label(line, STATE_WORDS[trip["state"]], 16, Kit.GOOD)
 	clock = Kit.label(line, "", 16)
@@ -101,15 +129,37 @@ func _running(trip: Dictionary) -> void:
 	if trip["state"] == "out":
 		Kit.button(c, "Call back", func(): command.emit({"cmd": "trips", "action": "back"}), false, Kit.texture("undo-2"))
 
-func _parts(parts: Dictionary, rules: Dictionary) -> void:
+func _parts(parts: Dictionary, rules: Dictionary, sim) -> void:
 	var c := Kit.card(page, 6)
 	c.get_parent().name = "Parts"
 	for id in parts:
 		var row := Kit.row(c)
 		Kit.picture(row, Kit.texture(str(rules[id]["icon"])), 30, Kit.TITLE)
 		Kit.label(row, "%s ×%d" % [rules[id]["name"], int(parts[id])], 17)
-		Kit.label(row, str(rules[id]["text"]), 15, Kit.QUIET, true)
-	Kit.label(c, "Tap a machine to fit one.", 15, Kit.GOOD, true)
+		Kit.label(row, str(rules[id]["text"]), 15, Kit.QUIET, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if int(parts[id]) >= 2 and sim.trips.next_tier(id) != "":
+			Kit.button(row, "Join 2", func(): command.emit({"cmd": "trips", "action": "join", "part": id}), false, Kit.texture("hammer"), 124).name = "Join_" + str(id)
+	Kit.label(c, "They find a place by themselves (People, By itself)" if sim.chores.does("parts") else "Tap a machine or a tower to fit one", 15, Kit.GOOD, true)
+	# The two places that are no building: the wagons and your weapon.
+	for spot in [["wagon", "truck", "Trade wagons", "motor"], ["gun", "sword", "Your weapon", "gauge"]]:
+		var here := str(sim.trips.fitted.get(spot[0], ""))
+		var free: Array = parts.keys().filter(func(id): return sim.trips.base_of(id) == spot[3])
+		if here == "" and free.is_empty():
+			continue
+		var row := Kit.row(c)
+		row.name = "Spot_" + str(spot[0])
+		Kit.picture(row, Kit.texture(str(spot[1])), 30)
+		var best: String = here if here != "" else free.reduce(func(a, b): return a if sim.trips.tier_of(a) >= sim.trips.tier_of(b) else b)
+		Kit.label(row, "%s: %s" % [spot[2], "%s, %s" % [rules[here]["name"], sim.trips.does(spot[0], here).to_lower()] if here != "" else sim.trips.does(spot[0], best).to_lower() + " with a " + str(rules[best]["name"])], 15, Kit.TEXT, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Kit.button(row, "Take out" if here != "" else "Fit", func(): command.emit({"cmd": "trips", "action": "fit", "station": spot[0], "part": "" if here != "" else best}), false, null, 110).name = "Fit"
+	if not sim.trips.fitted.is_empty():
+		var counts := {}
+		for spot in sim.trips.fitted:
+			var what := "%s in %s" % [rules[sim.trips.fitted[spot]]["name"], WorldOut.spot_name(sim, spot)]
+			if spot != "wagon" and spot != "gun":
+				counts[what] = int(counts.get(what, 0)) + 1
+		if not counts.is_empty():
+			Kit.label(c, " · ".join(counts.keys().map(func(k): return k if counts[k] == 1 else "%s ×%d" % [k, counts[k]])), 15, Kit.QUIET, true).name = "Fitted"
 
 func _place(row: Dictionary, rules: Dictionary, free: bool) -> void:
 	var c := Kit.card(page)
@@ -130,6 +180,19 @@ func _place(row: Dictionary, rules: Dictionary, free: bool) -> void:
 	if locked:
 		Kit.label(c, "Clear %d more nest%s." % [int(row["missing"]), "" if int(row["missing"]) == 1 else "s"], 15, Kit.QUIET, true)
 		return
+	if int(row["open"]) > 0:
+		var pick := Kit.row(c)
+		pick.name = "Stage"
+		var at := int(row["stage"])
+		Kit.label(pick, "Stage", 17)
+		Kit.label(pick, "Deeper: stronger, more parts", 15, Kit.QUIET, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var less := Kit.button(pick, "−", func(): _to_stage(str(row["id"]), at - 1), false, null, 52)
+		less.name = "Less"
+		less.disabled = at <= 0
+		Kit.title(pick, "%d/%d" % [at + 1, int(row["open"]) + 1], 20)
+		var deeper := Kit.button(pick, "+", func(): _to_stage(str(row["id"]), at + 1), false, null, 52)
+		deeper.name = "More"
+		deeper.disabled = at >= int(row["open"])
 	var pack := Kit.flow(c, 12)
 	pack.name = "Pack"
 	Kit.picture(pack, Kit.texture("backpack"), 28)
@@ -152,9 +215,13 @@ func _place(row: Dictionary, rules: Dictionary, free: bool) -> void:
 		Kit.label(foot, words, 17, color).name = "Result"
 	Kit.space(foot)
 	var problem := str(row["problem"])
-	var go := Kit.button(foot, "Send" if problem == "" else problem.trim_suffix("."), func(): command.emit({"cmd": "trips", "action": "send", "place": row["id"], "guards": chosen(int(_most()))}), problem == "" and bool(guess["won"]), null, 170)
+	var go := Kit.button(foot, "Send" if problem == "" else problem.trim_suffix("."), func(): command.emit({"cmd": "trips", "action": "send", "place": row["id"], "guards": chosen(int(_most())), "stage": int(row["stage"]), "along": along.duplicate()}), problem == "" and bool(guess["won"]), null, 170)
 	go.name = "Send"
 	go.disabled = problem != ""
+
+func _to_stage(id: String, stage: int) -> void:
+	stages[id] = stage
+	_key = ""
 
 var most_now: Callable
 func _most() -> int:

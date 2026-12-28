@@ -742,12 +742,16 @@ func tick(sim, delta: float) -> void:
 	serve_buildings(sim)
 	update_gather(sim, delta)
 
+## Seconds of a swing at this good: his weapons help (sim_gear.gathers).
+func swing_seconds(sim, good: String) -> float:
+	return sim.strategy.gather_interval() / (1.0 + (sim.gear.gathers(good) if good != "" else 0.0))
+
 func update_gather(sim, delta: float) -> void:
 	if gather_blocked(sim) or sim.inventory.cargo_total() >= sim.inventory.cargo_capacity:
 		reset()
 		return
 	var targets := selected(sim)
-	var interval: float = sim.strategy.gather_interval()
+	var interval := swing_seconds(sim, "" if targets.is_empty() else str(targets[0]["kind"]))
 	# Owner request (2026-12-20): gathering on the move should feel smooth. Out of reach the swing
 	# keeps charging, capped at one swing, so the hero hits as soon as a node comes into range and
 	# walking between nodes in a cluster never restarts the timer. The cadence cap is unchanged:

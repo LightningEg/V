@@ -209,6 +209,23 @@ func color_of(nest: Dictionary) -> Color:
 func reward_of(nest: Dictionary) -> Dictionary:
 	return {} if nest.has("pass") else grade(nest)["reward"]
 
+## FAST CLEARS (owner, 2026-12-28: "Better weapons, more speedy clears so more resources and more land"): the clock runs
+## while somebody fights there, from the first wound on. In time: double goods and cheaper land; in twice the time: half
+## as much again. Slower brings what it always did. Never in land 0.
+func fast_seconds(nest: Dictionary) -> float:
+	return float(grade(nest)["fast"])
+
+## 2 = in time, 1 = in twice the time, 0 = slower.
+func pace_of(nest: Dictionary) -> int:
+	if sim.settlement.land.number == 0 or nest.has("pass"):
+		return 0
+	var took := float(nest.get("fought", 0.0))
+	return 2 if took <= fast_seconds(nest) else (1 if took <= 2.0 * fast_seconds(nest) else 0)
+
+func _count_time(nest: Dictionary, delta: float) -> void:
+	if nest.has("fought") or nest["enemies"].any(func(e): return e.hp < e.max_hp):
+		nest["fought"] = float(nest.get("fought", 0.0)) + delta
+
 func _build(rows: Array) -> void:
 	nests = []
 	var next := ID_BASE
@@ -320,7 +337,9 @@ func step(delta: float) -> void:
 		elif not nest["enemies"].any(_lives):
 			_clear(nest)
 			_reward(nest)
-		elif int(nest["level"]) > 0 and Rules.planar_delta(sim.hero.position, nest["center"]).length() < SEEN:
+		elif nest["engaged"]:
+			_count_time(nest, delta)
+		if not nest["cleared"] and not nest.has("pass") and int(nest["level"]) > 0 and Rules.planar_delta(sim.hero.position, nest["center"]).length() < SEEN:
 			_stroll(nest)
 
 ## Those of the rim walk about on their land, slowly, from one spot to the next. Where they are follows from the time
@@ -360,13 +379,20 @@ func _clear(nest: Dictionary) -> void:
 ## grows if it must: nothing is ever dropped). Counted in facts as found. Plus friendship with the
 ## nearest valley village.
 func _reward(nest: Dictionary) -> void:
-	var given := give(reward_of(nest))
+	var pays := reward_of(nest).duplicate()
+	var pace := pace_of(nest)
+	if pace > 0:
+		for good in pays:
+			pays[good] = roundi(float(pays[good]) * float(data["fast"]["goods" if pace == 2 else "half"]))
+		if pace == 2:
+			sim.settlement.land.cheapen(nest["section"], float(data["fast"]["land"]))
+	var given := give(pays)
 	given.merge(sim.skills.pay_loot())
 	var village := _nearest_village(nest["center"])
 	var thanks := int(level_rule(data, int(nest["level"])).get("friendship", data["friendship"]))
 	if village != "":
 		sim.neighbors.add_friendship(village, thanks)
-	sim.emit_event({"type": "nest_reward", "nest": int(nest["id"]), "goods": given, "village": village, "friendship": thanks if village != "" else 0})
+	sim.emit_event({"type": "nest_reward", "nest": int(nest["id"]), "goods": given, "village": village, "friendship": thanks if village != "" else 0, "pace": pace, "seconds": ceili(float(nest.get("fought", 0.0)))})
 
 ## Found goods: {good: {stored, carried, cached}}.
 func give(goods: Dictionary) -> Dictionary:
@@ -427,6 +453,8 @@ func snapshot() -> Dictionary:
 		for e in nest["enemies"]:
 			hp.append(e.hp)
 		var row := {"section": nest["section"], "cleared": nest["cleared"], "hp": hp}
+		if nest.has("fought") and not nest["cleared"]:
+			row["fought"] = nest["fought"]
 		if int(nest["level"]) > 0:
 			row["level"] = nest["level"]
 			row["kinds"] = nest["enemies"].map(func(e): return e.kind)
@@ -443,6 +471,8 @@ static func valid_data(record: Variant, nest_data: Dictionary, max_hp: int, enem
 	var most_hp := {} # by kind and level: the same few again and again
 	for row in record["nests"]:
 		if not row is Dictionary or not row.get("section") is Vector2i or not row.get("cleared") is bool or not row.get("hp") is Array or not row.get("level", 0) is int or not row.get("kinds", []) is Array:
+			return false
+		if not row.get("fought", 0.0) is float or not is_finite(row.get("fought", 0.0)) or row.get("fought", 0.0) < 0.0:
 			return false
 		var s: Vector2i = row["section"]
 		if not Valley.valid_section(s) or Valley.is_home(s) or used.has(s):
@@ -502,6 +532,8 @@ func restore(record: Dictionary) -> bool:
 		for k in range(nests[i]["enemies"].size()):
 			nests[i]["enemies"][k].restore_health(int(kept[i]["hp"][k]))
 		nests[i]["cleared"] = kept[i]["cleared"]
+		if kept[i].has("fought"):
+			nests[i]["fought"] = kept[i]["fought"]
 	lost = record["lost"].duplicate()
 	_sync_settlement()
 	return true

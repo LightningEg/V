@@ -58,6 +58,7 @@ const WorldSkills = preload("res://scripts/world/world_skills.gd")
 const LandEdge = preload("res://scripts/view/look/land_edge.gd")
 const WorldTrips = preload("res://scripts/world/world_trips.gd")
 const WorldSquads = preload("res://scripts/world/world_squads.gd")
+const WorldOut = preload("res://scripts/world/world_out.gd")
 const WorldPass = preload("res://scripts/world/world_pass.gd")
 const WorldCities = preload("res://scripts/world/world_cities.gd")
 const WorldLand = preload("res://scripts/world/world_land.gd")
@@ -264,6 +265,8 @@ var trips_panel
 var world_trips
 ## Guards sent to a land of the valley (world_squads.gd).
 var world_squads
+## Settlers, Engineers and Pioneers out on the land (world_out.gd).
+var world_out
 ## The way out of the valley and what stands in it (world_pass.gd).
 var world_pass: WorldPass
 ## The town beyond it, the walk there and the convoy (world_cities.gd).
@@ -531,6 +534,7 @@ func _ready() -> void:
 	world_skills = WorldSkills.new(self)
 	world_skills.setup()
 	world_squads = WorldSquads.new(self)
+	world_out = WorldOut.new(self)
 	world_trips = WorldTrips.new(self)
 	world_trips.setup()
 	world_land = WorldLand.new(self)
@@ -925,7 +929,7 @@ func _apply_sim_events() -> void:
 	for event in sim.drain_events():
 		for t in rhythm.on_event(self,event):
 			news.tell(str(t[0]),str(t[1]))
-		if world_trips.apply_event(event) or world_squads.apply_event(event):
+		if world_trips.apply_event(event) or world_squads.apply_event(event) or world_out.apply_event(event):
 			continue
 		if combat.apply_event(event) or world_land.apply_event(event) or world_pass.apply_event(event) or world_cities.apply_event(event):
 			continue
@@ -1089,7 +1093,7 @@ func _refresh_gather_view() -> void:
 	_highlight(targets)
 	if not targets.is_empty():
 		# The swing starts early enough to land just when the goods come.
-		var left:=sim.strategy.gather_interval()-gather_elapsed
+		var left: float=sim.hero_work.swing_seconds(sim,str(targets[0]["kind"]))-gather_elapsed
 		if left<=0.38 and left>0.05:
 			player.gather(str(targets[0]["kind"]), left)
 	if targets.is_empty():
@@ -2017,8 +2021,8 @@ func _card_action(id: String) -> void:
 	var result:={"ok":false,"reason":""}
 	if id.begins_with("style_") and sim.stations.has(sid):
 		result=_run_command({"cmd":"style","kind":sim.stations[sid].kind,"way":id.trim_prefix("style_")})
-	elif id.begins_with("part_") and sim.stations.has(sid):
-		world_trips.fit(sid,id.trim_prefix("part_"))
+	elif id.begins_with("part_"):
+		world_trips.fit(sid if sim.stations.has(sid) else sim.trips.tower_spot(b["anchor"]),id.trim_prefix("part_"))
 		_refresh_selection()
 		return
 	elif id.begins_with("top_"):
@@ -3709,6 +3713,8 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.squads.restore(data.get("squads",{}))
 	sim.masters.restore(data.get("masters",{}))
 	sim.chores.restore(data.get("chores",{}))
+	sim.heat.restore(data.get("heat",{}))
+	sim.out.restore(data.get("out",{}))
 	sim.styles.restore(data.get("styles",{}))
 	sim.cities.restore(data.get("cities",{}))
 	for recruit in recruits: # who is beyond the valley is not seen

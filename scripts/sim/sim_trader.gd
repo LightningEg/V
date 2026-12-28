@@ -287,7 +287,7 @@ static func step(w, sim, delta: float) -> void:
 		return
 	w.trade_leg["t"] = float(w.trade_leg["t"]) + delta
 	if str(w.trade_leg.get("phase", "")) == "away":
-		w.trade_leg["left"] = float(w.trade_leg["left"]) - delta
+		w.trade_leg["left"] = float(w.trade_leg["left"]) - delta * sim.trips.wagon_speed()
 		if float(w.trade_leg["left"]) <= 0.0:
 			_back_from_away(w, sim)
 		return

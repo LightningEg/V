@@ -546,7 +546,7 @@ func _static_use_per_day(good: String) -> float:
 		if running > 0.0 and float(station.work_seconds) > 0.0:
 			total += float(station.recipe_in[good]) * day_seconds / float(station.batch_seconds()) * station.input_share() * running
 	if good == "fuel":
-		total += float(world.daynight.lamp_ids().size())
+		total += float(world.daynight.lamp_ids().size()) + world.heat.per_day()
 	return total
 
 ## The machines that run, by each good they take in (kept for the step).
@@ -1690,8 +1690,10 @@ func _gather_pick(worker, helps: bool) -> String:
 	if helps and site_forgotten(worker):
 		return "transporter"
 	# M1-07: a Camp Gatherer only considers what lies inside the Camp's ring.
-	var ring: Dictionary = camp_ring(worker.camp_id) if worker.camp_id != "" else {}
+	var ring := ring_of(worker)
 	var best := _pick_kind(worker, ring.get("center", Vector3.INF), ring.get("radius", INF))
+	if best == "" and sim().out.lives_out(worker): # their land is bare: like everybody else until it has grown back
+		best = _pick_kind(worker, Vector3.INF, INF)
 	if best != "":
 		return best
 	if not helps:
@@ -1709,7 +1711,7 @@ func _gather_pick(worker, helps: bool) -> String:
 
 ## A Gatherer who helps at a machine goes back when a whole load is worth fetching again.
 func gather_again(worker) -> bool:
-	var ring: Dictionary = camp_ring(worker.camp_id) if worker.camp_id != "" else {}
+	var ring := ring_of(worker)
 	return _pick_kind(worker, ring.get("center", Vector3.INF), ring.get("radius", INF), worker.cap) != ""
 
 ## The raw good to gather inside a ring (everywhere with no ring), "" when none is open.
@@ -1853,6 +1855,10 @@ func camps() -> Dictionary:
 		out[town.holder_id("camp", b["anchor"])] = {"door": Vector3(b["access"]), "slots": int(spec.get("slots", 1)) + roomier, "reach": float(spec.get("reach", 12.0))}
 	return out
 
+## Where this Gatherer gathers: round their Camp, on the land they live on, or anywhere ({}).
+func ring_of(worker) -> Dictionary:
+	return camp_ring(worker.camp_id) if worker.camp_id != "" else sim().out.ring(worker.recruit_id)
+
 ## {center, door, radius} of a Camp, {} when it is gone.
 func camp_ring(camp_id: String) -> Dictionary:
 	var all := camps()
@@ -1871,6 +1877,9 @@ func camp_members(camp_id: String) -> int:
 ## Keep this Gatherer's Camp slot, or take a free one at the nearest Camp (free Gatherers fill the slots,
 ## nearest first, as they pick their next task). Returns the Camp id or "".
 func camp_for(worker) -> String:
+	if sim().out.lives_out(worker):
+		worker.camp_id = ""
+		return ""
 	var all := camps()
 	if worker.workplace != "" and all.has(worker.workplace) and worker.requested_role == "gatherer":
 		# A pinned Gatherer always works from the Camp they are pinned to; they take a slot from an unpinned one.

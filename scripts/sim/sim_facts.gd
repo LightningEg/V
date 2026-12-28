@@ -65,6 +65,7 @@ func totals_used() -> Dictionary:
 				used[good] += int(sim.housing.houses[hid]["consumed"][good])
 	for lid in sim.daynight.lamps:
 		used["fuel"] += int(sim.daynight.lamps[lid]["burned"])
+	used["fuel"] += int(sim.heat.burned)
 	return used
 
 func count_gathered(kind: String) -> void:

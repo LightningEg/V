@@ -167,8 +167,10 @@ func _head_out(kind: String) -> void:
 		# by buildings is skipped instead of looping on "path blocked").
 		var skip := {}
 		for attempt in range(4):
-			var ring: Dictionary = board.camp_ring(camp_id) if board != null and camp_id != "" else {}
+			var ring: Dictionary = board.ring_of(self) if board != null and board.sim() != null and attempt < 3 else {}
 			gather_node = _fields().claim(kind, position, recruit_id, INF, skip, ring.get("center", Vector3.INF), ring.get("radius", INF))
+			if gather_node == "" and not ring.is_empty() and camp_id == "": # nothing left on the land they live on
+				gather_node = _fields().claim(kind, position, recruit_id, INF, skip)
 			if gather_node == "":
 				state = "target met"
 				_take_another(kind)

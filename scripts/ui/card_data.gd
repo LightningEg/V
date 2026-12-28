@@ -111,6 +111,8 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var content: Dictionary = world.config["content"]
 	_lines(model, sim, st)
 	_parts(model, sim, sid)
+	if sim.heat.KINDS.has(st.kind) and sim.heat.on():
+		model["more_lines"].append("Hot: 50% faster, burns 1 fuel a minute" if sim.heat.hot(st.kind) else "With fuel to spare it runs 50% faster")
 	if sim.styles.open(st):
 		for way in sim.styles.WAYS:
 			var rule: Dictionary = sim.styles.WAYS[way]
@@ -250,13 +252,13 @@ static func _parts(model: Dictionary, sim, sid: String) -> void:
 	var here := str(trips.fitted.get(sid, ""))
 	for id in trips.part_rules():
 		var free := int(trips.parts.get(id, 0))
-		if free <= 0 and here != id:
+		if (free <= 0 and here != id) or not trips.fits(sid, id):
 			continue
 		var rule: Dictionary = trips.part_rules()[id]
-		model["tiles"].append({"id": "part_" + str(id), "icon": str(rule["icon"]), "title": "%s%s" % [rule["name"], " ×%d" % free if free > 0 else ""], "text": str(rule["text"]), "picked": here == id, "more": true})
+		model["tiles"].append({"id": "part_" + str(id), "icon": str(rule["icon"]), "title": "%s%s" % [rule["name"], " ×%d" % free if free > 0 else ""], "text": trips.does(sid, id), "picked": here == id, "more": true})
 	if here != "":
-		model["facts"] = [{"icon": str(trips.part_rules()[here]["icon"]), "text": str(trips.part_rules()[here]["name"]), "tint": Color("#17403a")}]
-	elif not trips.parts.is_empty():
+		model["facts"] = model.get("facts", []) + [{"icon": str(trips.part_rules()[here]["icon"]), "text": str(trips.part_rules()[here]["name"]), "tint": Color("#17403a")}]
+	elif trips.parts.keys().any(func(id): return trips.fits(sid, id)):
 		model["buttons"].append({"id": "parts", "caption": "Fit a part"})
 
 ## Wall, gate, tower: what is left of it, and what the tower shoots with.
@@ -291,6 +293,8 @@ static func _defence(world, model: Dictionary, b: Dictionary, _index: int) -> vo
 	var have: int = sim.inventory.available(eats) if burns else sim.strategy.ammo_total()
 	facts[-1] = {"good": eats, "text": str(have)}
 	model["facts"] = facts
+	if sim.trips.fitted.size() + sim.trips.parts.size() > 0:
+		_parts(model, sim, sim.trips.tower_spot(b["anchor"]))
 	if burns and have < 1 and int(sim.combat.charge.get(b["anchor"], 0)) <= 0:
 		model["lines"].append("No fuel to spare: it cannot burn" if eats == "fuel" else "No %s to spare: it cannot shoot" % eats)
 	elif not burns and have < int(spec.get("rounds", 1)):

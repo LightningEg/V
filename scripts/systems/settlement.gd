@@ -567,6 +567,10 @@ func claim_cost_for(owned_count: int) -> Dictionary:
 ## With a second square it is a quarter more.
 func claim_cost(section: Vector2i) -> Dictionary:
 	var result:=_claim_cost(section)
+	var share: float=land.price_share(section) # its nest fell fast, or a Pioneer was there
+	if share<1.0:
+		for k in result:
+			result[k]=ceili(float(result[k])*share)
 	if with_it(section)!=NO_SQUARE:
 		for k in result:
 			result[k]=ceili(float(result[k])*float(land.data["with_it"]["price"]))
@@ -673,6 +677,14 @@ func give_job(section: Vector2i,job: String) -> Dictionary:
 			_register_holder(b)
 	revision+=1
 	return {"ok":true,"reason":"%s: %s" % [land.data["jobs"][job]["name"],land.data["jobs"][job]["text"]]}
+
+## A land was raised: its stores hold more at once, and whoever kept figures of it looks again.
+func land_changed(section: Vector2i) -> void:
+	var all: Array=land.squares(section)
+	for b in buildings:
+		if all.has(section_of(b["anchor"])):
+			_register_holder(b)
+	revision+=1
 
 ## The maps of the last town a save was checked with. Saving the same town again (every few seconds) needs no new
 ## ones: such a town is only asked whether people can reach a place, never which way they go, and is thrown away.

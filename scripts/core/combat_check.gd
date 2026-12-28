@@ -40,6 +40,8 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 			return "combat.weapons.%s.%s" % [id, bad]
 		if w.has("marks") and (not w["marks"] is Array or w["marks"].size() != 2 or not w["marks"].all(func(c): return _cost(c, goods))):
 			return "combat.weapons.%s.marks: what its two marks cost" % id
+		if w.has("gathers") and (not w["gathers"] is Dictionary or not w["gathers"].keys().all(func(good): return good in ["wood", "scrap", "food"] and _num(w["gathers"][good], 0.01, 1))):
+			return "combat.weapons.%s.gathers: a raw good and how much faster at each mark" % id
 	bad = _figures(data.get("powder"), {"speed": [4, 40], "least": [0.1, 1], "most": [0.3, 2], "beat": [0.1, 2], "burn": [1, 100], "most_fires": [1, 20]})
 	if bad == "":
 		bad = _figures(data["powder"].get("mine"), {"damage": [1, 1000], "wide": [0.5, 6], "out": [1, 12], "apart": [0, 12], "lay": [0.5, 60], "leaves": [0, 100]})
@@ -54,6 +56,9 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	var marks: Variant = data.get("marks")
 	if not marks is Array or marks.size() != 2 or not marks.all(func(m): return _figures(m, {"damage": [1.01, 10], "wear": [1, 10]}) == "" and _cost(m.get("cost"), goods)) or marks[1]["damage"] <= marks[0]["damage"]:
 		return "combat.marks: two, each with damage, wear and cost"
+	bad = _figures(data.get("marks_on"), {"damage": [0.01, 2], "wear": [0, 2], "dearer": [1.01, 3]})
+	if bad != "" or not data["marks_on"].get("weapons") is Array or not data["marks_on"]["weapons"].all(func(id): return data["weapons"].has(id)) or not _cost(data["marks_on"].get("cost"), goods):
+		return "combat.marks_on: weapons, cost and " + bad
 	if not data["enemies"].has("walker") or float(data["enemies"]["walker"].get("from", 1)) != 0.0:
 		return "combat.enemies: walkers come from the start"
 	for id in data["enemies"]:

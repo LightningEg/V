@@ -235,6 +235,8 @@ func card_model(id: int) -> Dictionary:
 	var model := NestCard.model(world, id)
 	if not model.is_empty():
 		world.world_squads.add_to(model, sim.nests.nests[id]["section"])
+		if not sim.nests.nests[id].has("pass") and not sim.nests.nests[id]["cleared"]:
+			world.world_out.add_to(model, sim.nests.nests[id]["section"])
 	return model
 
 # --- every frame ----------------------------------------------------------------------------
@@ -1123,6 +1125,8 @@ func apply_event(event: Dictionary) -> bool:
 			refresh_nest_views()
 			world._save_soon()
 		"nest_reward":
+			if int(event.get("pace", 0)) > 0:
+				world.hud.toast.push("Cleared in %d s: %s" % [int(event["seconds"]), "double goods, land 25% cheaper" if int(event["pace"]) == 2 else "half as many goods again"], "✦")
 			var column := -0.5 * float(event["goods"].size() - 1)
 			for good in event["goods"]:
 				var got: Dictionary = event["goods"][good] # stored, in the bag, or left at the cache

@@ -102,3 +102,8 @@ Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10
 - A look at the machines that is under way when the game is saved is not saved; after loading the next one begins anew, so people may be moved a little differently than without the save.
 - "First" beats everything but the limits of the store, also hunger: that is meant (the player's choice), the page shows what waits for what.
 - Offered and not decided: weapon finds from tough nests, visitors at the gate, great works, the full treatment for wood, stone and fields.
+
+## Open after the round of more meaning (2026-12-28)
+- **Nobody has played it, no phone.** To judge: whether the times for a fast clear feel fair to a person, whether deeper stages open too fast or too slowly, whether raised lands and joined parts make the late game too rich, and whether the card of a land is too long on a small screen.
+- Land levels, parts and marks have no end; only the growing cost holds them. Long games were not played by bots with Engineers who raise land for hours.
+- Trips by themselves (off at the start) send every Guard who is free.

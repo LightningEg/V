@@ -13,6 +13,7 @@ const Valley = preload("res://scripts/core/valley.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
+const WorldOut = preload("res://scripts/world/world_out.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 ## Checklist step ids in the order they are checked and shown.
 const STEPS := ["explored", "no_nest", "touches", "coins", "goods"]
@@ -92,7 +93,7 @@ static func gives(sim, s: Vector2i, job: String) -> Array:
 		var good: String = land.LAND_GOOD[type]
 		var now := roundi((land.gather_bonus(good, sim.settlement.owned) - 1.0) * 100.0)
 		out.append({"icon": "people", "who": "Whole town", "text": "%s gathered +%d%% (all your lands: +%d%%, most +%d%%)" % [good.capitalize(), roundi(land.LAND_STEP * 100.0), now, roundi(land.LAND_MOST * 100.0)]})
-	var faster := float(work.get("faster", 1.0))
+	var faster: float = float(work.get("faster", 1.0)) + (float(work["more"]["faster"]) * land.level_of(s) if work.has("faster") else 0.0)
 	var groups := {}
 	for kind in land.HOME_OF[type]:
 		if ReleaseGate.building_shown(sim, kind):
@@ -110,7 +111,7 @@ static func gives(sim, s: Vector2i, job: String) -> Array:
 	if not own.is_empty():
 		out.append({"icon": own["icon"], "who": "Only here", "text": str(own["text"])})
 	if not work.is_empty():
-		out.append({"icon": work["icon"], "who": "Job: %s" % work["name"], "text": "%s. Changing the job is free" % str(work["text"]) if sim.settlement.owned.has(s) else str(work["text"])})
+		out.append({"icon": work["icon"], "who": "Job: %s" % work["name"], "text": "%s. Changing the job is free" % (str(work["text"]) if land.level_of(s) == 0 else "%s (level %d)" % [WorldOut.gain_words(land, job, land.level_of(s)).capitalize(), land.level_of(s) + 1]) if sim.settlement.owned.has(s) else str(work["text"])})
 	return out
 
 ## One to three skulls for land that is not yours, and how many more of them owning it draws. Before you have seen
@@ -209,7 +210,7 @@ static func job_tiles(town, s: Vector2i, picked: String) -> Array:
 	var out: Array = []
 	for id in town.land.data["jobs"]:
 		var job: Dictionary = town.land.data["jobs"][id]
-		out.append({"id": "job:" + id, "icon": job["icon"], "title": str(job["name"]), "text": str(job["short"]), "picked": id == picked})
+		out.append({"id": "job:" + id, "icon": job["icon"], "title": str(job["name"]), "text": str(job["short"]) if town.land.level_of(s) == 0 else WorldOut.short_words(town.land, id, town.land.level_of(s)), "picked": id == picked})
 	return out
 
 ## The section card model. `round_trip`: seconds to the nearest hub and back (< 0 = work it out here).

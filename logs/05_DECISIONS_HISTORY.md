@@ -161,3 +161,7 @@ Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewa
 - 2026-12-28 **No town choice, tools instead (owner):** "Donot do 2, give me the tools to do it now pick for me". The choice of a kind of town was dropped; numbers of one's own, First and Last, and plain facts were built.
 - 2026-12-28 **Engineers without an end (owner):** "It maxes out at 16 and nothing to do", "No i meant at 16 engineers i can do nothing". Meant were the Engineers, not the levels of machines; no level was changed.
 - 2026-12-28 **"What if" (owner):** "review for any gaps we missed using test cases like what if you do x or y": `tests/tools_tests.gd`.
+
+- 2026-12-28 **More meaning (owner):** "Now what I want is to give more meaning to the items we have. Look at the engineers and settlers, they only do one thing ... Better weapons, more speedy clears so more resources and more land", "There are also guard trips and machine parts". Three parts were proposed and approved in that order.
+- 2026-12-28 **Usable without knowing how (owner):** "Vuild it but remember i dont know how to use them". What can run by itself is on from the start with a switch; one plain line where a thing is met; two pages in Help. Trips by themselves stay off, because whoever is away does not defend (voluntary risk).
+- 2026-12-28 **Changed from the proposal:** Engineers raise the job a land already has, instead of building a road, a tower or a mine there; what a cleared nest becomes is chosen with the jobs that were there. Both would have been a second system beside one that exists.

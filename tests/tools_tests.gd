@@ -287,7 +287,7 @@ func _chore(sim, name: String, value: bool = true) -> void:
 
 func _repairs() -> void:
 	var sim := working(4, ["sawmill"])
-	check(sim.chores.on.is_empty(), "nothing is done by itself until the player says so")
+	check(not ["repair", "arm", "upgrade", "engineers", "trips"].any(func(name): return sim.chores.on.has(name)), "nothing that costs something is done by itself until the player says so")
 	var id: int = sim.gear.add("rifle")
 	sim.gear.worn["weapon"] = id
 	var full: int = sim.gear.most_wear(id)

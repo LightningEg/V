@@ -299,3 +299,12 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `sim_masters.gd`: `helpers`, `better`; saved as `+helpers`, `+better` in `masters`. `leave(id)` for who goes for good (second city). A kind that no longer stands keeps its row while it has Engineers.
 - `sim_chores.gd` (`sim.chores`): `on`, `leave`, `spare(cost)`; saved as `chores` when used. Commands `{"cmd":"chores", name, on | leave}`, `{"cmd":"jobs","action":"let_go"|"gather"}`, `count` with delta 0.
 - `sim_raids.gd`: `crowd_of`, `in_crowd`, `raid.crowd`, `unit.small` (both saved, optional).
+
+## Out on the land, heat, stages (2026-12-28, save schema 37, new fields optional)
+- `sim_out.gd` (`sim.out`): `go(w, to)`, `there(id)`, `let_go(id)` make one person walk a real route and stand there; the list `going` is not saved, its owners send them again after loading (`works`, `scouts`, and `sim_trips.people_again`). `step_person` runs in `tick_workers` before sleep and work. `homes` (land to ids), `ring(id)` is what `job_board.ring_of` asks, `housing.load_of` gives four loads. A land has one name for its squares: `key(section)`. Saved as `out`.
+- `sim_heat.gd` (`sim.heat`): `station.heat` is a factor in `speed()`. Saved as `heat` once something was burned.
+- `sim_land.gd`: `levels`, `shares` (saved in the land record), `job_figure`, `hit_factor`, `pairs_of`, `price_share`. `settlement.land_changed(section)` after a level.
+- `sim_nests.gd`: `fought` in a nest (saved), `pace_of`; `nest_reward` carries `pace` and `seconds`.
+- `sim_trips.gd`: `deep`, `by_self`, `kept_empty`; part ids `motor_2`; `fitted` also has `tower:x,y`, `wagon`, `gun`; `worn` of a deeper stage is `place#n`. A save from before opens one stage deeper where something was won.
+- `sim_chores.gd`: `FROM_START` are on unless saved in `off`; `does(name)` also asks for a real land.
+- Commands: `{"cmd":"land","action":"settle"|"raise"|"ahead"}`, `trips` "send" with `stage` and `along`, `trips` "join". Cards: `world_out.gd`.

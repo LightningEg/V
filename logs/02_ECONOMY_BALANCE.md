@@ -294,3 +294,12 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - `masters.json` `more` 0.1, `better`: `gives` 0.05, `seconds` 240 (of one Engineer), `longer` 1.08, `share` 0.2 of the highest level's cost, `dearer` 1.08.
 - `combat.json` `raids.crowd`: `of` walker and runner, `from` [2, 5, 8], `most` 40, `hp` 0.65 and `damage` 0.65 of what the one had, for all of them together. They also come in closer behind each other.
 - **Attacks with and without crowds** (same towns, towers, walls and Guards; three attacks each): bodies 18 → 33, 37 → 69, 45 → 93, 62 → 100. All held both ways; ammunition 1573 → 1450 in all; buildings lost 0/0/2/1 → 0/0/1/0.
+
+## Weapons that pay, stages, land levels (2026-12-28)
+- Fast clears (`nests.json` "fast"): Weak 6 s, Strong 8, Tough 15, Deadly 22. Measured with a bot that runs from one to the next and never dies: Machete I 3 to 4 / 4 to 8 / 10 to 30 / 19 to 35 s, Machete III 2 / 2 to 4 / 5 to 14 / 8 to 17, Rifle I 4 to 7 / 5 to 7 / 10 to 20 / 18 to 39, Rifle III 2 to 3 / 3 to 4 / 3 to 7 / 8 to 9. A person is slower than that bot.
+- Land price: x0.75 after a fast clear, x0.7 after a Pioneer, both together, never below 40%.
+- Guns past III: 6 gun parts, x1.25 each time (`combat.json` "marks_on").
+- Heat: x1.5 for 1 fuel in 60 s of work of one machine (`sim_heat.gd`). It counts as used and raises what the town wants to have of fuel.
+- Trips: points +4, provisions +25%, coins +50%, one part more for each stage. Motor x1.5, then +0.3 each tier; Solar +1 person, then +0.8; Fine gauge every 3rd, 2nd, every batch, then one more each. Tower: rate x the speed of its Motor. Wagons: half of what the Motor adds. Your weapon: strong move +30% each tier.
+- Land levels: Work +10% pace and +0.15 regrowth, Homes half a bed, Stores +25%, Guard +5% reach and +10% damage. First cost 10 planks 3 tools / 14 planks 4 cloth / 12 planks 6 bricks / 8 bricks 6 metal, x1.3 each time; 60 s of an Engineer, x1.12 each time.
+- Effect on whole runs: see the changelog (long runs still to be done).

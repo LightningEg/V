@@ -83,6 +83,19 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 		"chores":
 			# What the town does by itself: {name, on} | {leave: how much of everything stays in the store}.
 			result["ok"] = sim.chores.set_leave(int(command["leave"])) if command.has("leave") else sim.chores.set_on(str(command.get("name", "")), bool(command.get("on", false)))
+		"land":
+			# People out on a land: {action: "settle", section, delta: 1 | -1} | {action: "raise" | "ahead", section}.
+			var place: Variant = command.get("section")
+			var done := {"ok": false, "reason": "Pick a land first."}
+			if place is Vector2i:
+				match str(command.get("action", "")):
+					"settle":
+						done = sim.out.settle(place, int(command.get("delta", 1)))
+					"raise":
+						done = sim.out.raise(place)
+					"ahead":
+						done = sim.out.ahead(place)
+			result.merge(done, true)
 		"master":
 			# One Engineer looks after all buildings of a kind: {kind, action: "choose" | "free"}.
 			result.merge(sim.masters.release(str(command.get("kind", ""))) if str(command.get("action", "")) == "free" else sim.masters.choose(str(command.get("kind", ""))), true)
@@ -412,9 +425,11 @@ static func _trips(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown trip action."}
 	match str(c.get("action", "")):
 		"send":
-			done = sim.trips.send(str(c.get("place", "")), int(c.get("guards", 0)))
+			done = sim.trips.send(str(c.get("place", "")), int(c.get("guards", 0)), int(c.get("stage", 0)), c.get("along", {}))
 		"back":
 			done = sim.trips.call_back()
+		"join":
+			done = sim.trips.join(str(c.get("part", "")))
 		"fit":
 			done = sim.trips.fit(str(c.get("station", "")), str(c.get("part", "")))
 	result["ok"] = bool(done["ok"])
@@ -922,7 +937,7 @@ static func _move_one(sim, job: String, delta: int, result: Dictionary) -> void:
 			continue
 		var group: String = Roles.job_of(w.requested_role)
 		tally[group] = int(tally.get(group, 0)) + 1
-		if w.workplace == "":
+		if w.workplace == "" and not sim.out.is_out(w.recruit_id):
 			movable.append(w)
 	if delta == 1:
 		var pool: Array = []
@@ -985,7 +1000,7 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	sim.dealer.staff()
 	var people: Array = []
 	for w in sim.workers:
-		if w.health_status != "healthy" or w.workplace != "" or not w.route_def.is_empty():
+		if w.health_status != "healthy" or w.workplace != "" or not w.route_def.is_empty() or sim.out.is_out(w.recruit_id) or sim.out.lives_out(w):
 			continue
 		# A Trader who runs a Trading-post route (M4-04 routes live on sim.neighbors, not route_def).
 		if Roles.job_of(w.requested_role) == "trader" and (sim.dealer.active() or sim.dealer.holds_crew() or not sim.neighbors.route_of(w.recruit_id).is_empty()):

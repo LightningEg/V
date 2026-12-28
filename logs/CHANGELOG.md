@@ -1408,3 +1408,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Pictures looked at (software drawing): the People page in four parts, a crowd in an attack.
 - **Whole quick gate again on `25a8060` (with the save fix):** 4551 passes, 233 failures; the gate as a whole is red, as on `main`. Against `main` 38d7cc1 one failing line is new: `m6_tests` "goes on the same after loading", known since `8c2ec53` (see 07). Android build of `25a8060` succeeded (run 52257119165).
 - **Open:** nobody has played it, no phone test.
+
+## 2026-12-28 — More meaning: weapons that pay, trips and parts without an end, people out on the land
+- **Asked (owner):** "give more meaning to the items we have ... engineers and settlers, they only do one thing ... Better weapons, more speedy clears so more resources and more land"; "guard trips and machine parts"; "remember i dont know how to use them". Rules in 01, figures in 02, structure in 03, words and what differs from the proposal in 05.
+- **New files:** `sim_out.gd`, `sim_heat.gd`, `world_out.gd`, `tests/meaning_tests.gd` (in the quick gate).
+- **Fixed on the way:** the People sheet ran past the right edge since the Auto buttons came (round before).
+- **Evidence so far (desktop, headless, NOT a phone):** the blocks of `meaning_tests` pass. The whole quick gate and the long runs are still running; results follow in the next commit.

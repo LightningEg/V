@@ -1708,14 +1708,14 @@ func _step_towers(delta: float) -> void:
 		var target = _nearest_enemy(from, _tower_reach(b, level)) if not level.has("near") else _thickest(from, float(level["near"]), _tower_reach(b, level), float(level["splash"]))
 		if target == null:
 			continue
-		_towers[key] = float(level["every"])
+		_towers[key] = float(level["every"]) / sim.trips.tower_speed(key)
 		_spared_shots += sim.skills.power("f_tower", 1) # this part of all shots takes nothing
 		_free_shot = _spared_shots > 0.9999
 		_spared_shots -= 1.0 if _free_shot else 0.0
 		if not _load_tower(key, level):
 			_towers[key] = 2.0
 			continue
-		var amount := int(float(level["damage"]) * (1.0 + sim.skills.power("f_tower")))
+		var amount := int(float(level["damage"]) * (1.0 + sim.skills.power("f_tower")) * sim.settlement.land.hit_factor(key))
 		var look := str(level.get("look", "shot"))
 		var by := {"type": "building", "anchor": key, "rect": b["rect"], "kind": b["kind"]}
 		sim.emit_event({"type": "tower_shot", "anchor": key, "from": from, "to": target.position, "look": look, "radius": float(level.get("splash", 0.0))})

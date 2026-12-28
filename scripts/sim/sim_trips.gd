@@ -6,6 +6,11 @@ extends RefCounted
 ## weak wears the place down for good. Guards walk the town's real routes to the edge of the known land and back;
 ## between the two they are away. One trip at a time. Nothing starts by itself, expires or gets worse.
 ## Figures: data/trips.json.
+## DEEPER (owner, 2026-12-28: "There are also guard trips and machine parts"): every place goes on without an end. Winning
+## its deepest stage opens the next one, which is stronger and brings more; the stages before stay open. A better gun
+## counts, and people of the town can go along: an Engineer finds one more part, with a Pioneer the place is worth a visit
+## again sooner. Two equal parts join to a better one (Motor II, III ..., id "motor_2"), and a part also fits in a
+## tower, in the wagons and in your own weapon. Free parts find an empty place by themselves (sim_chores "parts").
 const Content = preload("res://scripts/core/content.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Valley = preload("res://scripts/core/valley.gd")
@@ -35,6 +40,23 @@ var rests: Dictionary = {}
 ## Place -> times won.
 var won: Dictionary = {}
 var _places: Dictionary = {}
+## Place -> its deepest open stage (0 = the first).
+var deep: Dictionary = {}
+## Spots the town filled by itself: only there it may put something better in.
+var by_self: Dictionary = {}
+## Spots the player took a part out of: they stay empty until the player fits one there.
+var kept_empty: Dictionary = {}
+const STRONGER := 4       # points a stage more
+const MORE_PACK := 0.25   # provisions a stage more
+const MORE_COINS := 0.5
+const PIONEER_REST := 1
+const MOST_STAGE := 999
+const MOST_TIER := 30
+const ROMAN = preload("res://scripts/sim/sim_gear.gd")
+const WAGON := "wagon"
+const GUN := "gun"
+const TOWER := "tower:"
+var _all_parts: Dictionary = {}
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -46,12 +68,68 @@ func configure(world) -> void:
 			for id in place[key]:
 				row[key][id] = int(place[key][id])
 		_places[place["id"]] = row
+	_all_parts = {}
+	for id in _rules()["parts"]:
+		for tier in range(1, MOST_TIER + 1):
+			_all_parts[id if tier == 1 else "%s_%d" % [id, tier]] = _tier_rule(_rules()["parts"][id], tier)
+
+## What a part of a tier does: the first is the one of the data.
+static func _tier_rule(plain: Dictionary, tier: int) -> Dictionary:
+	var out := plain.duplicate()
+	if tier == 1:
+		return out
+	out["name"] = "%s %s" % [plain["name"], ROMAN.roman(tier)]
+	if plain.has("speed"):
+		out["speed"] = float(plain["speed"]) + 0.3 * (tier - 1)
+		out["text"] = "%.1f× speed" % out["speed"]
+	if plain.has("own"):
+		out["own"] = float(plain["own"]) + 0.8 * (tier - 1)
+		out["text"] = "+%.1f people" % out["own"]
+	if plain.has("every"):
+		out["every"] = maxi(1, int(plain["every"]) - tier + 1)
+		var many := 1 + maxi(0, tier - int(plain["every"]))
+		out["many"] = many
+		out["text"] = "+%d every batch" % many if out["every"] == 1 else "+1 every 2nd batch"
+	return out
+
+static func base_of(part: String) -> String:
+	return part.split("_")[0]
+
+static func tier_of(part: String) -> int:
+	return int(part.split("_")[1]) if part.contains("_") else 1
+
+static func next_tier(part: String) -> String:
+	return "%s_%d" % [base_of(part), tier_of(part) + 1] if tier_of(part) < MOST_TIER else ""
 
 func _rules() -> Dictionary:
 	return sim.config["content"]["trips"]
 
 func part_rules() -> Dictionary:
-	return _rules()["parts"]
+	return _all_parts
+
+## What a place has lost is kept for the stage it lost it at.
+static func _at(id: String, stage: int) -> String:
+	return id if stage == 0 else "%s#%d" % [id, stage]
+
+func open_stage(id: String) -> int:
+	return int(deep.get(id, 0))
+
+func pack_of(id: String, stage: int) -> Dictionary:
+	var out := {}
+	for good in _places[id]["pack"]:
+		out[good] = ceili(float(_places[id]["pack"][good]) * (1.0 + MORE_PACK * stage))
+	return out
+
+## One part more for every stage and for an Engineer, the kinds of the place in turn.
+func find_of(id: String, stage: int, helped: bool = false) -> Dictionary:
+	var out: Dictionary = _places[id]["find"].duplicate()
+	var kinds: Array = out.keys()
+	for i in stage + int(helped):
+		out[kinds[i % kinds.size()]] += 1
+	return out
+
+func coins_of(id: String, stage: int) -> int:
+	return roundi(float(_places[id]["coins"]) * (1.0 + MORE_COINS * stage))
 
 func place(id: String) -> Dictionary:
 	return _places.get(id, {})
@@ -76,20 +154,45 @@ func _near(w, point: Vector3) -> bool:
 	return Rules.planar_delta(w.position, point).length() <= THERE
 
 # --- what the player sees before sending ----------------------------------------------------------
-func points(id: String) -> int:
-	return maxi(1, int(_places[id]["points"]) - int(worn.get(id, 0)))
+func points(id: String, stage: int = 0) -> int:
+	return maxi(1, int(_places[id]["points"]) + STRONGER * stage - int(worn.get(_at(id, stage), 0)))
+
+## The deepest stage these Guards win, or the first.
+func best_stage(id: String, guards: int) -> int:
+	var group := _strength(_ready().slice(0, maxi(0, guards)))
+	for stage in range(open_stage(id), 0, -1):
+		if group >= points(id, stage):
+			return stage
+	return 0
+
+## A Guard, and what the marks of the gun add.
+func _worth(g) -> int:
+	return sim.guards.strength(g) + maxi(0, sim.gear.mark_of(int(g.gun)) - 1)
+
+## Who of the town could go along: {engineer, pioneer} -> the person, or null. The same one never counts twice.
+func company() -> Dictionary:
+	var out := {"engineer": null, "pioneer": null}
+	if not sim.out.on():
+		return out
+	var pioneers: Array = sim.out.hands("pioneers")
+	out["pioneer"] = pioneers[0] if not pioneers.is_empty() else null
+	for w in sim.out.hands("engineers"):
+		if w != out["pioneer"]:
+			out["engineer"] = w
+			break
+	return out
 
 ## Who can go: guards on their feet, the strongest first.
 func _ready() -> Array:
 	var list: Array = sim.guards.ready()
 	list.sort_custom(func(a, b):
-		var sa: int = sim.guards.strength(a)
-		var sb: int = sim.guards.strength(b)
+		var sa: int = _worth(a)
+		var sb: int = _worth(b)
 		return sa > sb or (sa == sb and a.id < b.id))
 	return list.map(func(g): return g.id)
 
 func _strength(ids: Array) -> int:
-	return ids.reduce(func(sum, gid): return sum + sim.guards.strength(sim.guards.by_id(gid)), 0)
+	return ids.reduce(func(sum, gid): return sum + _worth(sim.guards.by_id(gid)), 0)
 
 func most() -> int:
 	return mini(int(_rules()["max_guards"]), _ready().size())
@@ -102,18 +205,18 @@ func days_left(id: String) -> int:
 	return maxi(0, int(rests.get(id, 0)) - int(sim.clock.day_index()))
 
 ## {group, points, won, hurt}: the rule the trip follows.
-func predict(id: String, guards: int) -> Dictionary:
-	return _judge(id, _ready().slice(0, maxi(0, guards)))
+func predict(id: String, guards: int, stage: int = 0) -> Dictionary:
+	return _judge(id, _ready().slice(0, maxi(0, guards)), stage)
 
-func _judge(id: String, crew: Array) -> Dictionary:
+func _judge(id: String, crew: Array, stage: int) -> Dictionary:
 	var cfg := _rules()
 	var guards := crew.size()
 	var group := _strength(crew)
-	var need := points(id)
+	var need := points(id, stage)
 	var safe := float(group) >= float(cfg["safe_ratio"]) * float(need)
 	return {"group": group, "points": need, "won": group >= need, "hurt": 0 if safe or guards <= 0 else ceili(float(guards) / float(cfg["members_per_hurt"]))}
 
-func problem(id: String, guards: int) -> String:
+func problem(id: String, guards: int, stage: int = 0) -> String:
 	if not _places.has(id):
 		return "Unknown place."
 	if sim.settlement.land.city != "":
@@ -128,25 +231,33 @@ func problem(id: String, guards: int) -> String:
 		return "After the attack."
 	if guards < 1 or guards > most():
 		return "Needs a Guard."
-	for good in _places[id]["pack"]:
-		if sim.inventory.available(good) < int(_places[id]["pack"][good]):
+	if stage < 0 or stage > open_stage(id):
+		return "Win the stage before first."
+	var pack := pack_of(id, stage)
+	for good in pack:
+		if sim.inventory.available(good) < int(pack[good]):
 			return "Not enough goods."
 	return ""
 
 ## Everything the sheet draws.
-func view(guards: int) -> Dictionary:
+## `stages`: place -> the stage picked on its card (none: the deepest these Guards win). `along`: {engineer, pioneer} -> bool.
+func view(guards: int, stages: Dictionary = {}, along: Dictionary = {}) -> Dictionary:
+	var who := company()
+	var helped: bool = who["engineer"] != null and along.get("engineer", true)
 	var rows: Array = []
 	for row in _rules()["places"]:
 		var id := str(row["id"])
+		var stage := clampi(int(stages.get(id, best_stage(id, guards))), 0, open_stage(id))
+		var takes := pack_of(id, stage)
 		var pack: Array = []
-		for good in row["pack"]:
-			pack.append({"good": good, "need": int(row["pack"][good]), "have": sim.inventory.available(good)})
-		rows.append({"id": id, "name": row["name"], "icon": row["icon"], "seconds": int(row["seconds"]), "pack": pack, "find": row["find"], "coins": int(row["coins"]), "missing": nests_missing(id), "rest": days_left(id), "guess": predict(id, guards), "problem": problem(id, guards)})
+		for good in takes:
+			pack.append({"good": good, "need": int(takes[good]), "have": sim.inventory.available(good)})
+		rows.append({"id": id, "name": row["name"], "icon": row["icon"], "seconds": int(row["seconds"]), "pack": pack, "find": find_of(id, stage, helped), "coins": coins_of(id, stage), "missing": nests_missing(id), "rest": days_left(id), "stage": stage, "open": open_stage(id), "guess": predict(id, guards, stage), "problem": problem(id, guards, stage)})
 	var running := {}
 	if active():
 		var length := float(_places[trip["place"]]["seconds"])
-		running = {"place": trip["place"], "name": _places[trip["place"]]["name"], "icon": _places[trip["place"]]["icon"], "state": trip["state"], "guards": int(trip["crew"]), "won": trip["won"], "hurt": trip["hurt"], "share": clampf(float(trip["time"]) / length, 0.0, 1.0) if trip["state"] == "away" else (1.0 if trip["state"] == "home" else 0.0), "left": ceili(maxf(0.0, length - float(trip["time"]))) if trip["state"] == "away" else 0}
-	return {"places": rows, "trip": running, "parts": parts.duplicate(), "fitted": fitted.size(), "most": most()}
+		running = {"place": trip["place"], "name": _places[trip["place"]]["name"], "icon": _places[trip["place"]]["icon"], "stage": int(trip["stage"]), "people": trip["people"].size(), "state": trip["state"], "guards": int(trip["crew"]), "won": trip["won"], "hurt": trip["hurt"], "share": clampf(float(trip["time"]) / length, 0.0, 1.0) if trip["state"] == "away" else (1.0 if trip["state"] == "home" else 0.0), "left": ceili(maxf(0.0, length - float(trip["time"]))) if trip["state"] == "away" else 0}
+	return {"places": rows, "trip": running, "parts": parts.duplicate(), "fitted": fitted.size(), "most": most(), "along": {"engineer": who["engineer"].person_name if who["engineer"] != null else "", "pioneer": who["pioneer"].person_name if who["pioneer"] != null else ""}}
 
 # --- sending --------------------------------------------------------------------------------------
 ## The point where they leave the known land: in the seen section farthest towards the place that people can walk to.
@@ -168,17 +279,22 @@ func _way_out(id: String) -> Vector3:
 				return p
 	return Vector3.INF
 
-func send(id: String, guards: int) -> Dictionary:
-	var reason := problem(id, guards)
+func send(id: String, guards: int, stage: int = 0, along: Dictionary = {}) -> Dictionary:
+	var reason := problem(id, guards, stage)
 	if reason != "":
 		return {"ok": false, "reason": reason}
 	var exit := _way_out(id)
 	if not exit.is_finite():
 		return {"ok": false, "reason": "No way out of the valley."}
-	if not sim.inventory.transact(_places[id]["pack"], {}):
+	if not sim.inventory.transact(pack_of(id, stage), {}):
 		return {"ok": false, "reason": "Not enough goods."}
 	var crew: Array = _ready().slice(0, guards)
-	trip = {"place": id, "members": crew, "crew": crew.size(), "state": "out", "time": 0.0, "exit": exit, "won": false, "hurt": 0, "paid": false}
+	trip = {"place": id, "members": crew, "crew": crew.size(), "state": "out", "time": 0.0, "exit": exit, "won": false, "hurt": 0, "paid": false, "stage": stage, "people": []}
+	var who := company()
+	for job in ["engineer", "pioneer"]:
+		if along.get(job, false) and who[job] != null:
+			trip["people"].append([who[job].recruit_id, job])
+			sim.out.go(who[job], exit)
 	for gid in crew:
 		sim.guards.by_id(gid).route.clear()
 	sim.emit_event({"type": "trip_started", "place": id, "guards": crew.size()})
@@ -188,13 +304,36 @@ func send(id: String, guards: int) -> Dictionary:
 func call_back() -> Dictionary:
 	if not active() or trip["state"] != "out":
 		return {"ok": false, "reason": "They are on their way."}
-	if not sim.inventory.transact({}, _places[trip["place"]]["pack"]):
+	if not sim.inventory.transact({}, pack_of(trip["place"], int(trip["stage"]))):
 		return {"ok": false, "reason": "No room in storage."}
 	var crew: Array = trip["members"]
+	_people_home()
 	trip = {}
 	for gid in crew:
 		_let_go(gid)
 	return {"ok": true, "reason": "Called back."}
+
+## Whoever of the town went along is back at the edge and walks home to work.
+func _people_home() -> void:
+	if trip["state"] == "home":
+		return # they have long gone home, and may be somewhere else by now
+	for one in trip["people"]:
+		sim.out.let_go(int(one[0]))
+
+## The people of the town who are on it: is one of this kind there?
+func _with(job: String) -> bool:
+	return trip["people"].any(func(one): return one[1] == job)
+
+func _people_step() -> void:
+	if trip["state"] == "home":
+		return
+	for one in trip["people"].duplicate():
+		var w = sim.workers[int(one[0])]
+		if w.health_status != "healthy" or not sim.out.is_out(w.recruit_id):
+			trip["people"].erase(one)
+			sim.out.let_go(w.recruit_id)
+		elif sim.out.there(w.recruit_id):
+			w.away = true
 
 func _let_go(gid: int) -> void:
 	var g = sim.guards.by_id(gid)
@@ -207,6 +346,7 @@ func step(delta: float) -> void:
 	if trip.is_empty():
 		return
 	trip["time"] = float(trip["time"]) + delta
+	_people_step()
 	_leave_out_the_lost()
 	if trip.is_empty():
 		return
@@ -217,6 +357,8 @@ func step(delta: float) -> void:
 			if float(trip["time"]) >= float(_places[trip["place"]]["seconds"]):
 				trip["state"] = "home"
 				trip["time"] = 0.0
+				for one in trip["people"]:
+					sim.out.let_go(int(one[0])) # they walk home to their work from there
 		"home":
 			_step_home()
 
@@ -230,6 +372,7 @@ func _leave_out_the_lost() -> void:
 	if trip["members"].is_empty():
 		if not trip["paid"] and trip["state"] != "out":
 			_pay()
+		_people_home()
 		trip = {}
 
 func _step_out() -> void:
@@ -239,24 +382,30 @@ func _step_out() -> void:
 		w.away = w.away or _near(w, trip["exit"])
 		if w.away:
 			there.append(gid)
-	if there.size() < trip["members"].size() and (float(trip["time"]) < PATIENCE or there.is_empty()):
+	var all_here: bool = there.size() == trip["members"].size() and trip["people"].all(func(one): return sim.workers[int(one[0])].away)
+	if not all_here and (float(trip["time"]) < PATIENCE or there.is_empty()):
 		return
 	var late: Array = trip["members"].filter(func(gid): return not there.has(gid))
 	trip["members"] = there
 	trip["crew"] = there.size()
 	for gid in late:
 		_let_go(gid)
+	for one in trip["people"].duplicate():
+		if not sim.workers[int(one[0])].away:
+			trip["people"].erase(one)
+			sim.out.let_go(int(one[0]))
 	var id := str(trip["place"])
-	var result := _judge(id, there)
+	var stage := int(trip["stage"])
+	var result := _judge(id, there, stage)
 	trip["state"] = "away"
 	trip["time"] = 0.0
 	trip["won"] = result["won"]
 	trip["hurt"] = result["hurt"]
 	if result["won"]:
-		worn.erase(id)
-		rests[id] = int(sim.clock.day_index()) + int(_rules()["rest_days"])
+		worn.erase(_at(id, stage))
+		rests[id] = int(sim.clock.day_index()) + (PIONEER_REST if _with("pioneer") else int(_rules()["rest_days"]))
 	else:
-		worn[id] = int(worn.get(id, 0)) + int(result["group"])
+		worn[_at(id, stage)] = int(worn.get(_at(id, stage), 0)) + int(result["group"])
 
 func _step_home() -> void:
 	var out: Array = trip["members"].duplicate()
@@ -289,20 +438,27 @@ func _pay() -> void:
 	var id := str(trip["place"])
 	var found := {}
 	var coins := 0
+	var stage := int(trip["stage"])
+	var opened := 0
 	if trip["won"]:
 		won[id] = mini(int(won.get(id, 0)) + 1, MAX_COUNT)
-		for part in _places[id]["find"]:
-			found[part] = int(_places[id]["find"][part])
+		found = find_of(id, stage, _with("engineer"))
+		for part in found:
 			parts[part] = mini(int(parts.get(part, 0)) + int(found[part]), MAX_COUNT)
-		coins = int(_places[id]["coins"])
+		coins = coins_of(id, stage)
+		if stage == open_stage(id) and stage < MOST_STAGE:
+			deep[id] = stage + 1
+			opened = stage + 2 # as the player counts them
 		sim.neighbors.coins += coins
-	sim.emit_event({"type": "trip_home", "place": id, "won": trip["won"], "parts": found, "coins": coins, "points": points(id)})
+	sim.emit_event({"type": "trip_home", "place": id, "won": trip["won"], "parts": found, "coins": coins, "points": points(id, stage), "opened": opened})
 
 # --- parts in machines ----------------------------------------------------------------------------
 ## Put a free part into a machine ("" takes it out). The one that was there is free again.
-func fit(station_id: String, part: String) -> Dictionary:
-	if not sim.stations.has(station_id):
+func fit(station_id: String, part: String, by_hand: bool = true) -> Dictionary:
+	if not is_spot(station_id):
 		return {"ok": false, "reason": "No such machine."}
+	if part != "" and not fits(station_id, part):
+		return {"ok": false, "reason": "It does not fit there."}
 	var old := str(fitted.get(station_id, ""))
 	if part == old:
 		return {"ok": true, "reason": ""}
@@ -315,6 +471,14 @@ func fit(station_id: String, part: String) -> Dictionary:
 		fitted.erase(station_id)
 	if old != "":
 		_count(old, 1)
+	if by_hand:
+		by_self.erase(station_id)
+		if part == "":
+			kept_empty[station_id] = true
+		else:
+			kept_empty.erase(station_id)
+	else:
+		by_self[station_id] = true
 	sync_machines()
 	return {"ok": true, "reason": "%s fitted." % part_rules()[part]["name"] if part != "" else "%s taken out." % part_rules()[old]["name"]}
 
@@ -323,10 +487,127 @@ func _count(part: String, by: int) -> void:
 	if int(parts[part]) <= 0:
 		parts.erase(part)
 
+# --- where a part goes ----------------------------------------------------------------------------
+static func tower_spot(anchor: Vector2i) -> String:
+	return "%s%d,%d" % [TOWER, anchor.x, anchor.y]
+
+func _tower_stands(spot: String) -> bool:
+	var at := spot.trim_prefix(TOWER).split(",")
+	if at.size() != 2:
+		return false
+	var i: int = sim.settlement.building_at_anchor(Vector2i(int(at[0]), int(at[1])))
+	return i >= 0 and _shoots(sim.settlement.buildings[i])
+
+func _shoots(b: Dictionary) -> bool:
+	return sim.settlement.level_spec(b["kind"], int(b.get("level", 1))).has("range")
+
+func is_spot(spot: String) -> bool:
+	return sim.stations.has(spot) or spot == WAGON or spot == GUN or (spot.begins_with(TOWER) and _tower_stands(spot))
+
+## A tower and the wagons take a Motor, your weapon a Fine gauge, a machine anything.
+func fits(spot: String, part: String) -> bool:
+	if not _all_parts.has(part):
+		return false
+	if sim.stations.has(spot):
+		return true
+	return base_of(part) == ("gauge" if spot == GUN else "motor")
+
+func _rule_at(spot: String) -> Dictionary:
+	return _all_parts.get(fitted.get(spot, ""), {})
+
+## How much faster this tower shoots, the wagons go, how much harder your strong move hits.
+func tower_speed(anchor: Vector2i) -> float:
+	return float(_rule_at(tower_spot(anchor)).get("speed", 1.0)) if not fitted.is_empty() else 1.0
+
+func wagon_speed() -> float:
+	return 1.0 + (float(_rule_at(WAGON).get("speed", 1.0)) - 1.0) * 0.5
+
+func move_factor() -> float:
+	return 1.0 + 0.3 * tier_of(fitted[GUN]) if fitted.has(GUN) else 1.0
+
+## What a part does in a spot, in a few words.
+func does(spot: String, part: String) -> String:
+	var rule: Dictionary = _all_parts[part]
+	if spot == WAGON:
+		return "Traders %d%% faster" % roundi((float(rule["speed"]) - 1.0) * 50.0)
+	if spot == GUN:
+		return "Strong move %d%% harder" % (30 * tier_of(part))
+	return "Shoots %.1f× as fast" % float(rule["speed"]) if spot.begins_with(TOWER) else str(rule["text"])
+
+## Two equal ones make one of the next tier.
+func join(part: String) -> Dictionary:
+	if int(parts.get(part, 0)) < 2:
+		return {"ok": false, "reason": "Needs two of the same."}
+	var better := next_tier(part)
+	if better == "":
+		return {"ok": false, "reason": "It cannot get any better."}
+	_count(part, -2)
+	_count(better, 1)
+	return {"ok": true, "reason": "%s made." % _all_parts[better]["name"]}
+
+## Free parts find a place by themselves: an empty spot first, else two equal ones join, else a better one takes the
+## place of a lesser one the town had put there itself. One thing a look. What the player fitted stays where it is.
+func tidy_parts() -> void:
+	var free: Array = parts.keys()
+	free.sort_custom(func(a, b): return tier_of(a) > tier_of(b) or (tier_of(a) == tier_of(b) and a < b))
+	for part in free:
+		for spot in _spots(base_of(part)):
+			if not fitted.has(spot):
+				_fit_self(spot, part)
+				return
+	for part in free:
+		if int(parts[part]) >= 2 and next_tier(part) != "":
+			join(part)
+			return
+	for part in free:
+		var worst := ""
+		for spot in _spots(base_of(part)):
+			if by_self.has(spot) and base_of(fitted[spot]) == base_of(part) and tier_of(fitted[spot]) < tier_of(part) and (worst == "" or tier_of(fitted[spot]) < tier_of(fitted[worst])):
+				worst = spot
+		if worst != "":
+			_fit_self(worst, part)
+			return
+
+func _fit_self(spot: String, part: String) -> void:
+	if fit(spot, part, false)["ok"]:
+		sim.emit_event({"type": "part_fitted", "spot": spot, "part": part})
+
+## Where this kind of part does something, the best place first: machines that work (the highest level first), and in
+## between them your weapon, the wagons and the towers.
+func _spots(base: String) -> Array:
+	var rows: Array = []
+	var machines: Array = sim.machine_ids().filter(func(id): return sim.machine_state(id) == "working" or fitted.has(id))
+	machines.sort_custom(func(a, b):
+		var la := _level_of(a)
+		var lb := _level_of(b)
+		return la > lb or (la == lb and a < b))
+	for i in machines.size():
+		rows.append([float(i), machines[i]])
+	if base == "gauge" and int(sim.gear.worn["weapon"]) > 0:
+		rows.append([0.5, GUN])
+	if base == "motor":
+		if not sim.dealer.traders().is_empty():
+			rows.append([1.5, WAGON])
+		var i := 0
+		for b in sim.settlement.buildings:
+			if _shoots(b):
+				rows.append([2.5 + 2.0 * i, tower_spot(b["anchor"])])
+				i += 1
+	rows.sort()
+	return rows.map(func(row): return row[1]).filter(func(spot): return not kept_empty.has(spot))
+
+func _level_of(machine: String) -> int:
+	var i: int = sim.settlement.building_at_anchor(sim.stations[machine].anchor)
+	return int(sim.settlement.buildings[i].get("level", 1)) if i >= 0 else 0
+
 ## Every machine runs with its part; a removed machine gives its part back.
 func sync_machines() -> void:
+	for id in kept_empty.keys():
+		if not is_spot(id):
+			kept_empty.erase(id)
 	for id in fitted.keys():
-		if not sim.stations.has(id):
+		if not is_spot(id):
+			by_self.erase(id)
 			_count(str(fitted[id]), 1)
 			fitted.erase(id)
 	for id in sim.stations:
@@ -334,12 +615,13 @@ func sync_machines() -> void:
 
 # --- save -----------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	if trip.is_empty() and parts.is_empty() and fitted.is_empty() and worn.is_empty() and rests.is_empty() and won.is_empty():
+	if trip.is_empty() and parts.is_empty() and fitted.is_empty() and worn.is_empty() and rests.is_empty() and won.is_empty() and deep.is_empty():
 		return {}
 	var now := trip.duplicate(true)
 	if active():
 		now["away"] = trip["members"].filter(func(gid): return sim.guards.by_id(gid).away)
-	return {"trip": now, "parts": parts.duplicate(), "fitted": fitted.duplicate(), "worn": worn.duplicate(), "rests": rests.duplicate(), "won": won.duplicate()}
+		now["people"] = trip["people"].map(func(one): return [one[0], one[1], sim.workers[int(one[0])].away])
+	return {"trip": now, "parts": parts.duplicate(), "fitted": fitted.duplicate(), "worn": worn.duplicate(), "rests": rests.duplicate(), "won": won.duplicate(), "deep": deep.duplicate(), "by_self": by_self.keys(), "empty": kept_empty.keys()}
 
 static func _counts(table: Variant, known: Array) -> bool:
 	if not table is Dictionary:
@@ -349,16 +631,23 @@ static func _counts(table: Variant, known: Array) -> bool:
 			return false
 	return true
 
-static func valid_data(record: Variant, guard_ids: Array, content: Dictionary) -> bool:
+static func valid_data(record: Variant, guard_ids: Array, content: Dictionary, town_people: int = 0) -> bool:
 	if not record is Dictionary:
 		return false
 	if record.is_empty():
 		return true
 	var places: Array = content["trips"]["places"].map(func(p): return p["id"])
-	var kinds: Array = content["trips"]["parts"].keys()
-	for key in ["worn", "rests", "won"]:
+	var kinds: Array = []
+	for id in content["trips"]["parts"]:
+		for tier in range(1, MOST_TIER + 1):
+			kinds.append(id if tier == 1 else "%s_%d" % [id, tier])
+	for key in ["rests", "won"]:
 		if not _counts(record.get(key), places):
 			return false
+	if not _counts(record.get("deep", {}), places) or not record.get("deep", {}).values().all(func(n): return n <= MOST_STAGE) or not ["by_self", "empty"].all(func(key): return record.get(key, []) is Array and record.get(key, []).all(func(id): return id is String)):
+		return false
+	if not record.get("worn") is Dictionary or not record["worn"].keys().all(func(k): return k is String and places.has(k.split("#")[0]) and (not k.contains("#") or k.split("#")[1].is_valid_int())) or not _counts(record["worn"], record["worn"].keys()):
+		return false
 	if not _counts(record.get("parts"), kinds) or not record.get("fitted") is Dictionary or not record.get("trip") is Dictionary:
 		return false
 	for id in record["fitted"]:
@@ -369,6 +658,13 @@ static func valid_data(record: Variant, guard_ids: Array, content: Dictionary) -
 		return true
 	if not places.has(t.get("place")) or not t.get("state") in STATES or not t.get("members") is Array or t["members"].is_empty() or not t.get("away") is Array or not t["away"].all(func(id): return t["members"].has(id)) or not t.get("won") is bool or not t.get("paid") is bool:
 		return false
+	var stage: Variant = t.get("stage", 0)
+	var people: Variant = t.get("people", [])
+	if not stage is int or stage < 0 or stage > MOST_STAGE or not people is Array or people.size() > 2:
+		return false
+	for one in people:
+		if not one is Array or one.size() != 3 or not one[0] is int or one[0] < 0 or one[0] >= town_people or not one[1] in ["engineer", "pioneer"] or not one[2] is bool:
+			return false
 	for key in ["crew", "hurt"]:
 		if not t.get(key) is int or int(t[key]) < 0 or int(t[key]) > 100:
 			return false
@@ -389,11 +685,38 @@ func restore(record: Dictionary) -> void:
 	worn = record.get("worn", {}).duplicate()
 	rests = record.get("rests", {}).duplicate()
 	won = record.get("won", {}).duplicate()
+	deep = record.get("deep", {}).duplicate()
+	if not record.has("deep"): # from before there were stages: what was won once is open one deeper
+		for id in won:
+			if int(won[id]) > 0:
+				deep[id] = 1
+	by_self = {}
+	for spot in record.get("by_self", []):
+		by_self[spot] = true
+	kept_empty = {}
+	for spot in record.get("empty", []):
+		kept_empty[spot] = true
+	if not trip.is_empty():
+		trip.get_or_add("stage", 0)
+		trip["people"] = trip.get("people", []).map(func(one): return [one[0], one[1]])
+		_people_were = record["trip"].get("people", [])
 	var gone: Array = trip.get("away", [])
 	trip.erase("away") # the people know it themselves
 	for g in sim.guards.units:
 		g.away = gone.has(g.id)
 	sync_machines()
+
+var _people_were: Array = []
+## After sim_out: the people of the town who are on it go on.
+func people_again() -> void:
+	for one in _people_were:
+		if active() and trip["state"] != "home":
+			var w = sim.workers[int(one[0])]
+			sim.out.go(w, trip["exit"])
+			if one[2]:
+				w.away = true
+				sim.out.going[w.recruit_id].merge({"there": true, "down": true}, true)
+	_people_were = []
 
 # --- data check -----------------------------------------------------------------------------------
 static func problem_in(content: Dictionary, goods: Dictionary) -> String:

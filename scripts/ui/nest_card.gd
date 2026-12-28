@@ -30,4 +30,8 @@ static func model(world, id: int) -> Dictionary:
 	var reward: Dictionary = sim.nests.reward_of(nest)
 	for good in reward:
 		out["chips"].append({"good": good, "text": "+%d" % int(reward[good])})
+	if sim.settlement.land.number != 0:
+		out["lines"].append("Beaten within %d s: double goods, land 25%% cheaper" % roundi(sim.nests.fast_seconds(nest)))
+		if nest.has("fought"):
+			out["lines"].append("So far: %d s" % ceili(float(nest["fought"])))
 	return out

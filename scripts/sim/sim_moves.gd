@@ -81,7 +81,7 @@ func strike(weapon: Dictionary, amount: int, target) -> int:
 	arm["push"] = float(move.get("push", weapon["push"]))
 	if move.get("through", false):
 		arm["through"] = true
-	var hit := maxi(1, roundi(float(amount) * float(move["damage"])))
+	var hit := maxi(1, roundi(float(amount) * float(move["damage"]) * sim.trips.move_factor()))
 	var shots := int(move.get("shots", 1))
 	var struck: Array = []
 	var aims: Array = []

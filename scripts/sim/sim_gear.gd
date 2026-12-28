@@ -58,13 +58,39 @@ func item_rule(id: int) -> Dictionary:
 func mark_of(id: int) -> int:
 	return int(items[id].get("mark", 1)) if items.has(id) else 1
 
+const MOST_MARK := 99
+## 4 = "IV".
+static func roman(n: int) -> String:
+	var out := ""
+	for row in [[90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]:
+		while n >= int(row[0]):
+			out += str(row[1])
+			n -= int(row[0])
+	return out
+
 ## "Rifle", "Rifle II", "Rifle III".
 func name_of(id: int) -> String:
-	return "%s %s" % [item_rule(id)["name"], "I".repeat(mark_of(id))] if mark_of(id) > 1 else str(item_rule(id).get("name", ""))
+	return "%s %s" % [item_rule(id)["name"], roman(mark_of(id))] if mark_of(id) > 1 else str(item_rule(id).get("name", ""))
 
-## A figure of its mark: 1.0 for a plain one.
+## A figure of its mark: 1.0 for a plain one. Guns go on past the third with gun parts, by the same step every time.
 func _of_mark(id: int, what: String) -> float:
-	return float(cfg["marks"][mark_of(id) - 2][what]) if mark_of(id) > 1 else 1.0
+	if mark_of(id) <= 1:
+		return 1.0
+	var known: int = cfg["marks"].size() + 1
+	return float(cfg["marks"][mini(mark_of(id), known) - 2][what]) + float(cfg["marks_on"][what]) * maxi(0, mark_of(id) - known)
+
+## WEAPONS THAT GATHER (owner, 2026-12-28: "give more meaning to the items we have"): whoever owns a machete cuts wood
+## faster, a hammer breaks scrap, a spear brings down food; more with every mark. It need not be in the hand, but not
+## be worn out. 0.4 = 40% faster. Never in land 0.
+func gathers(good: String) -> float:
+	var best := 0.0
+	if sim.settlement.land.number == 0:
+		return best
+	for id in items:
+		var each := float(item_rule(id).get("gathers", {}).get(good, 0.0))
+		if each > 0.0 and not broken(id):
+			best = maxf(best, each * mark_of(id))
+	return best
 
 ## How many times the damage of a plain one, with the Engineer skills.
 func sharp(id: int) -> float:
@@ -76,8 +102,16 @@ func most_wear(id: int) -> int:
 
 ## What the next mark costs ({} = there is none).
 func improve_cost(id: int) -> Dictionary:
-	if not items.has(id) or slot_of(cfg, str(items[id]["kind"])) != "weapon" or mark_of(id) > cfg["marks"].size():
+	if not items.has(id) or slot_of(cfg, str(items[id]["kind"])) != "weapon" or mark_of(id) >= MOST_MARK:
 		return {}
+	if mark_of(id) > cfg["marks"].size():
+		var on: Dictionary = cfg["marks_on"]
+		if not on["weapons"].has(items[id]["kind"]):
+			return {}
+		var out := {}
+		for good in on["cost"]:
+			out[good] = ceili(float(on["cost"][good]) * pow(float(on["dearer"]), mark_of(id) - cfg["marks"].size() - 1))
+		return out
 	return mark_cost(str(items[id]["kind"]), mark_of(id) - 1)
 
 ## A weapon that is made of the goods of one chain is made better with them too ("marks" of its own, 2026-12-27).
@@ -88,7 +122,7 @@ func mark_cost(kind: String, at: int) -> Dictionary:
 func improve_problem(id: int) -> String:
 	if improve_cost(id).is_empty():
 		return "It cannot get any better."
-	var need := str(cfg["marks"][mark_of(id) - 1].get("rank", sim.masters.cfg["from"]))
+	var need := str(cfg["marks"][mini(mark_of(id), cfg["marks"].size()) - 1].get("rank", sim.masters.cfg["from"]))
 	return "" if sim.masters.rank("workshop") >= Content.tier_rank(need) else "First: %s as Master of the Workshop." % need.capitalize().trim_suffix("s")
 
 func improve(id: int, buy_missing: bool = false) -> Dictionary:
@@ -340,7 +374,7 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 		return false
 	for id in record["items"]:
 		var row: Variant = record["items"][id]
-		if not id is int or id < 1 or id >= int(record["next"]) or not row is Dictionary or not row.get("kind") is String or slot_of(content, row["kind"]) == "" or not row.get("wear") is int or int(row["wear"]) < 0 or not row.get("mark", 1) in [1, 2, 3]:
+		if not id is int or id < 1 or id >= int(record["next"]) or not row is Dictionary or not row.get("kind") is String or slot_of(content, row["kind"]) == "" or not row.get("wear") is int or int(row["wear"]) < 0 or not row.get("mark", 1) is int or int(row.get("mark", 1)) < 1 or int(row.get("mark", 1)) > (MOST_MARK if content["marks_on"]["weapons"].has(row["kind"]) else 3):
 			return false
 	for slot in SLOTS:
 		var id: Variant = record["worn"].get(slot)
