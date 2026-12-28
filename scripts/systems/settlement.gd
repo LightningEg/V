@@ -173,6 +173,11 @@ func valid_cell(c: Vector2i) -> bool:
 func is_revealed(section: Vector2i) -> bool:
 	return Valley.is_home(section) or revealed.has(section)
 
+## Home is always known, so the fog never records it.
+func reveal(section: Vector2i) -> void:
+	if not Valley.is_home(section):
+		revealed[section]=true
+
 ## Reveal the section a point is in and any section within `radius` m of it. Returns the newly
 ## revealed sections (fog lifts only by walking; nothing is revealed while the app is closed).
 func reveal_around(p: Vector3, radius: float) -> Array:
@@ -205,15 +210,11 @@ func _claim_gate_problems(section: Vector2i,_assigned: bool) -> Array:
 	var out: Array=[]
 	if not is_revealed(section):
 		out.append("Explore it first: walk there to lift the fog.")
-	elif nest_sections.has(section):
-		out.append("Clear the %s first (fight the infected there)." % nest_sections[section])
-	var next_to:=false
-	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
-		if owned.has(section+d):
-			next_to=true
+	elif nest_in(section)!="":
+		out.append("Clear the %s first (fight the infected there)." % nest_in(section))
 	if section==land.pass_at():
 		out.append("The road stays free.")
-	elif not next_to:
+	elif not land.squares(section).any(touches):
 		out.append("It must touch land you own.")
 	return out
 
@@ -572,16 +573,19 @@ func claim_cost(section: Vector2i) -> Dictionary:
 	return result
 
 const NO_SQUARE:=Vector2i(999,999)
-## MORE SPACE PER LAND (owner, 2026-12-27: "give me more space per land"): one claim takes a second square beside it, as
-## long as one is explored and free: no nest, no village, not deeper in the danger. The same kind of land first.
+## The second square of this land, taken by the same claim (sim_land.squares). A land that is one square by itself (a game
+## from before, or what was left over) takes a free one of its belt beside it, the same kind first, and makes it its own.
 func with_it(section: Vector2i) -> Vector2i:
-	if not land.has_jobs() or section==land.HQ:
+	if not land.has_jobs() or section==land.HQ or section==land.pass_at():
 		return NO_SQUARE
+	var all: Array=land.squares(section)
+	if all.size()>1:
+		return NO_SQUARE if owned.has(all[1]) else all[1]
 	var best:=NO_SQUARE
 	var best_worth:=-1
-	for d in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
+	for d in land.STEPS:
 		var s: Vector2i=section+d
-		if not Valley.valid_section(s) or s==land.HQ or s==land.pass_at() or owned.has(s) or not is_revealed(s) or nest_sections.has(s) or village_sections.has(s) or Valley.depth(s)>Valley.depth(section):
+		if not land.same_belt(section,s) or s==land.HQ or s==land.pass_at() or owned.has(s) or not is_revealed(s) or nest_sections.has(s) or village_sections.has(s) or land.squares(s).size()>1:
 			continue
 		var worth:=2 if land.type_of(s)==land.type_of(section) else 1
 		if worth>best_worth:
@@ -621,14 +625,21 @@ func opening_complete(assigned: bool) -> bool:
 func adjacent(section: Vector2i) -> bool:
 	if not Valley.valid_section(section) or section==land.pass_at() or owned.has(section) or not is_revealed(section):
 		return false
-	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
-		if owned.has(section+d):
-			return true
-	return false
+	return land.squares(section).any(touches)
+
+## The nest that lives in this land, in either half ("" = none).
+func nest_in(section: Vector2i) -> String:
+	for s in land.squares(section):
+		if nest_sections.has(s):
+			return str(nest_sections[s])
+	return ""
+
+func touches(section: Vector2i) -> bool:
+	return [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN].any(func(d): return owned.has(section+d))
 
 func claim(section: Vector2i,_assigned: bool) -> bool:
-	if nest_sections.has(section) and is_revealed(section):
-		last_result="Clear the %s first." % nest_sections[section]
+	if nest_in(section)!="" and is_revealed(section):
+		last_result="Clear the %s first." % nest_in(section)
 		return false
 	if not adjacent(section):
 		last_result="Explore it first (walk there)." if Valley.valid_section(section) and not is_revealed(section) and not owned.has(section) else "Select an adjacent unowned section."
@@ -649,13 +660,16 @@ func give_job(section: Vector2i,job: String) -> Dictionary:
 	var before: String=land.job_of(section)
 	if before==job:
 		return {"ok":true,"reason":""}
-	land.jobs[section]=job
+	var all: Array=land.squares(section).filter(func(s): return owned.has(s))
+	var had: Dictionary=land.jobs.duplicate()
+	for s in all:
+		land.jobs[s]=job
 	for b in buildings:
-		if section_of(b["anchor"])==section and b["kind"] in STORE_KINDS and holder_capacity_of(b)<ledger.holder_total(holder_id(b["kind"],b["anchor"])):
-			land.jobs[section]=before
+		if all.has(section_of(b["anchor"])) and b["kind"] in STORE_KINDS and holder_capacity_of(b)<ledger.holder_total(holder_id(b["kind"],b["anchor"])):
+			land.jobs=had
 			return {"ok":false,"reason":"Its stores are too full for that"}
 	for b in buildings:
-		if section_of(b["anchor"])==section:
+		if all.has(section_of(b["anchor"])):
 			_register_holder(b)
 	revision+=1
 	return {"ok":true,"reason":"%s: %s" % [land.data["jobs"][job]["name"],land.data["jobs"][job]["text"]]}
@@ -874,12 +888,34 @@ func path_toward(from: Vector3,to: Vector3,g: AStarGrid2D) -> Array[Vector3]:
 	if not cache.has(key):
 		if cache.size()>=256:
 			cache.clear()
-		cache[key]=g.get_id_path(a,b,true)
+		var goal:=_nearest_reached(a,b,g)
+		cache[key]=g.get_id_path(a,b,true) if goal.x<-9999 else g.get_id_path(a,goal)
 		g.set_meta("toward",cache)
 	if cache[key].size()>1:
 		for id in cache[key]:
 			result.append(nav_point(id))
 	return result
+
+## The cell nearest to `b` that can be walked to from `a`, looked for in rings round `b`. Without it the search for a way that
+## does not exist went over the whole map (6 to 25 ms, whenever a guard wanted to where nobody can walk). x -99999 = not
+## known: `a` itself is cut off from HQ.
+const FAR_OFF:=Vector2i(-99999,0)
+func _nearest_reached(a: Vector2i,b: Vector2i,g: AStarGrid2D) -> Vector2i:
+	var reach:=_reach(g) if g.has_meta("solid") else {}
+	if reach.is_empty() or reach["cells"][_nav_index(a)]==0:
+		return FAR_OFF
+	var cells: PackedByteArray=reach["cells"]
+	var best:=FAR_OFF
+	var least:=INF
+	for ring in NAV_WIDTH:
+		if float(ring*ring)>least:
+			break
+		for i in range(-ring,ring+1):
+			for c in [b+Vector2i(i,-ring),b+Vector2i(i,ring),b+Vector2i(-ring,i),b+Vector2i(ring,i)]:
+				if g.region.has_point(c) and cells[_nav_index(c)]==1 and float((c-b).length_squared())<least:
+					least=float((c-b).length_squared())
+					best=c
+	return best
 
 func route_length(from: Vector3,route: Array) -> float:
 	var previous:=Vector3(from.x,0,from.z)
@@ -1015,7 +1051,19 @@ func is_edge(c: Vector2i) -> bool:
 		var next:=section_of(c+way)
 		if next!=home and Valley.valid_section(next) and not owned.has(next):
 			return true
-	return false
+	return is_bend(c)
+
+## The cell where two sides meet at an inner corner of uneven land: foreign land only touches its point. A wall belongs
+## there too, or the two sides stand beside each other and do not join (owner, 2026-12-27: "a corner has no wall").
+func is_bend(c: Vector2i) -> bool:
+	var home:=section_of(c)
+	if not owned.has(home):
+		return false
+	var at:=c-home*SECTION
+	if (at.x!=0 and at.x!=SECTION-1) or (at.y!=0 and at.y!=SECTION-1):
+		return false
+	var way:=Vector2i(-1 if at.x==0 else 1,-1 if at.y==0 else 1)
+	return Valley.valid_section(home+way) and not owned.has(home+way) and owned.has(home+Vector2i(way.x,0)) and owned.has(home+Vector2i(0,way.y))
 
 ## A gate or a tower may join a wall that stands, is being built or is planned; a wall may come below one that waits.
 func _goes_on_wall(kind: String,c: Vector2i) -> bool:
@@ -1478,9 +1526,18 @@ func reorder_plan(id: String, target: Vector2i) -> bool:
 
 ## Recheck funding, clearance and routes in priority order. Failed candidates keep
 ## their original footprint and queue position. At most one starts each tick.
-func start_next_plan(actors: Array) -> String:
+## `patient`: the town asks in every step. One that could not start (somebody in the way, no way round it) is looked at again
+## after WAIT_AGAIN askings or when something was built or fell, and at most one is looked at in a step: each look measures
+## the ways of the whole town, 10 to 25 ms in a big one.
+const WAIT_AGAIN:=10
+var _refused:={} # plan id -> [the layout, askings left]
+func start_next_plan(actors: Array,patient: bool=false) -> String:
 	if sites.size() >= MAX_SAVED_SITES:
 		return ""
+	for id in _refused.keys():
+		_refused[id][1]-=1
+		if _refused[id][0]!=revision or _refused[id][1]<=0:
+			_refused.erase(id)
 	var ahead:={} # goods for what stands before the walls in line
 	var line_full:=line_sites()>=LINE_SITES
 	for index in range(plans.size()):
@@ -1490,6 +1547,8 @@ func start_next_plan(actors: Array) -> String:
 		var needs:=price(kind,plans[index]["anchor"])
 		var line:=kind in LINE_KINDS
 		if line and (line_full or needs.keys().any(func(good): return ledger.available(good)-int(ahead.get(good,0))<int(needs[good]))):
+			continue
+		if patient and _refused.has(plans[index]["id"]):
 			continue
 		if not can_fund(kind,plans[index]["anchor"]):
 			for good in needs:
@@ -1502,6 +1561,9 @@ func start_next_plan(actors: Array) -> String:
 		plans.insert(index, plan)
 		for cell in plan["cells"]:
 			occupied[cell] = "plan"
+		_refused[plan["id"]]=[revision,WAIT_AGAIN]
+		if patient:
+			return ""
 	return ""
 
 ## Open sites of walls and gates (not the ones being raised a level).

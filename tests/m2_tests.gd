@@ -225,9 +225,11 @@ func _run() -> void:
 		for g in c:
 			spent[g] = int(spent.get(g, 0)) + int(c[g])
 	var before_stock: Dictionary = up.inventory.stock_snapshot()
-	var station_empty = station_at(up, "sawmill", up_at)
-	station_empty.input["wood"] = 0
-	station_empty.output["planks"] = 0
+	for line in up.lines(up.station_id("sawmill", up_at)): # on level 3 it makes furniture too
+		for good in line.input:
+			line.input[good] = 0
+		for good in line.output:
+			line.output[good] = 0
 	check(up.apply({"cmd": "strategy", "action": "demolish", "id": "", "cell": up_at})["ok"], "a level 3 sawmill can be demolished once empty")
 	var after_stock: Dictionary = up.inventory.stock_snapshot()
 	var exact_refund := true

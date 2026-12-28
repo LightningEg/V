@@ -83,23 +83,39 @@ static func feed_station(sim, station) -> int:
 	return moved
 
 ## The stores (Depots, Warehouses) a building stands wall to wall with. Kept until something is built or removed.
+## The town is looked through once after that, not once for each machine.
 static var _touch: Dictionary = {}
 static var _touch_of := [0, -1]
+static var _others := {} # anchor -> cells of what is no store
+static var _store_at := {} # cell -> number of the store on it, in the order they were built
+static var _store_ids: Array = []
 static func touching(sim, anchor: Vector2i) -> Array:
 	var town = sim.settlement
 	var now := [town.get_instance_id(), town.revision]
 	if now != _touch_of:
 		_touch_of = now
 		_touch.clear()
+		_others = {}
+		_store_at = {}
+		_store_ids = []
+		for b in town.buildings:
+			var id: String = town.holder_id(b["kind"], b["anchor"])
+			if not Hubs.is_hub(id):
+				if not _others.has(b["anchor"]):
+					_others[b["anchor"]] = b["cells"]
+			elif sim.inventory.has_holder(id):
+				for c in b["cells"]:
+					_store_at[c] = _store_ids.size()
+				_store_ids.append(id)
 	if not _touch.has(anchor):
-		var out: Array = []
-		var here: Array = town.buildings.filter(func(b): return b["anchor"] == anchor and not Hubs.is_hub(town.holder_id(b["kind"], b["anchor"])))
-		if not here.is_empty():
-			for b in town.buildings:
-				var id: String = town.holder_id(b["kind"], b["anchor"])
-				if Hubs.is_hub(id) and sim.inventory.has_holder(id) and here[0]["cells"].any(func(c): return b["cells"].any(func(d): return absi(c.x - d.x) + absi(c.y - d.y) == 1)):
-					out.append(id)
-		_touch[anchor] = out
+		var numbers: Array = []
+		for c in _others.get(anchor, []):
+			for way in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var number: int = _store_at.get(c + way, -1)
+				if number >= 0 and not numbers.has(number):
+					numbers.append(number)
+		numbers.sort()
+		_touch[anchor] = numbers.map(func(number): return _store_ids[number])
 	return _touch[anchor]
 
 ## One in ten machines asks in each step, so they never ask all at once.

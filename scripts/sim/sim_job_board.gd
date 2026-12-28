@@ -89,37 +89,65 @@ func starves(station, good: String) -> bool:
 ## What people only enjoy comes after everything a home, a machine or a site needs.
 const COMFORT_WEIGHT := 0.3
 
-## Demand figures of this simulation step (what the town saves up for, use a day). Every machine and worker
-## asks for them many times a step, so each is worked out once, at its first use, and dropped when the step
-## ends. Outside a step nothing is kept: cards, commands and tests always read the present state. A loaded
-## game starts between two steps, so it works out the same figures (nothing here is saved).
+## THE TOWN'S BOOK (owner, 2026-12-27: "calculate once"): what the town needs (what it saves up for, use a day, limits, what
+## homes want). It is worked out once a second (COUNT_EVERY steps), each figure at its first use, and every machine, home
+## and person reads the same one. It is opened anew before that when something is commanded, built or removed, and at
+## dawn. What lies in the stores and what is on its way is never in it: that is always the present state, so nothing is
+## taken or promised twice. Outside a step there is no book: cards, commands and tests read the present state.
+## Not saved: a loaded game works it out.
+const COUNT_EVERY := 10
 var _memo: Variant = null
+## What changes hands from one step to the next (what an order still lacks): kept for one step only.
+var _step: Variant = null
 
-func begin_step() -> void:
-	_memo = {}
+func open_step() -> void:
+	if _held == null or _held["of"] != sim().settlement.revision or int(sim().clock.ticks) % COUNT_EVERY == 0:
+		_new_book()
+	else:
+		_memo = _held
+	_held = null
+	_step = {}
 	made = {}
 	_effort = 0
 	_later = false
 
-func end_step() -> void:
-	_memo = null
+## The next one who asks counts again.
+func renew() -> void:
+	if _memo != null:
+		_new_book()
 	_held = null
 
-## Between two turns of the same step (sim_world.gd) the figures are put away: cards and commands read the present
-## state. They come back for the next turn unless something was commanded or built since.
+func _new_book() -> void:
+	_memo = {"of": sim().settlement.revision} # the layout it was made for
+	_turn += 1
+
+## Between two turns the book is shut: cards and commands read the present state.
 var _held: Variant = null
-var _held_at := -1
 func hold() -> void:
 	_held = _memo
-	_held_at = sim().settlement.revision
 	_memo = null
+	_step = null
 
 func go_on() -> void:
-	_memo = _held if _held != null and _held_at == sim().settlement.revision else {}
+	if _held != null and _held["of"] == sim().settlement.revision:
+		_memo = _held
+	else:
+		_new_book()
 	_held = null
+	_step = {}
 
 func forget() -> void:
 	_held = null
+
+## A card or an icon asks many things at once: they are worked out once for all of them, from the present state. The book of the
+## town is not touched.
+func begin_step() -> void:
+	_new_book()
+	_step = {}
+
+func end_step() -> void:
+	_memo = null
+	_step = null
 
 func forget_marks() -> void:
 	if _memo != null:
@@ -128,9 +156,11 @@ func forget_marks() -> void:
 func configure(sim, cfg: Dictionary) -> void:
 	_sim = weakref(sim)
 	_memo = null
+	_held = null
 	category_order = cfg["jobs"]["category_order"].duplicate()
 	load_order = LOADS.duplicate()
 	_dry = {}
+	forget_people()
 	_homes = {}
 	_homes_of = []
 	max_stock = {}
@@ -287,39 +317,145 @@ func static_use_per_day(good: String) -> float:
 		_memo[key] = _static_use_per_day(good)
 	return _memo[key]
 
-## Who runs what and what is on its way, counted in one pass over the people and machines instead of one
-## pass per machine: {crew: station -> people, coming: good -> units on their way to storage, made: good ->
-## units waiting in machines}.
+## THE TOWN COUNTS ONCE (owner, 2026-12-27: "Can we aggregate and calculate once. So 2 homes need x, not every home
+## calculating"). Who runs what and who carries what where is one pass over the people, not one for each machine, home
+## and good that asks:
+##   crew: machine -> people          build: site -> people
+##   coming: good -> units on their way to storage          fetched: good -> units still in a store that somebody is on the
+##   way to fetch for a machine or a home          for_site: site -> good -> units on the way to be fetched for it
+##   to, from: kind of place -> id -> good -> units on the way there / still to fetch there
+##   made: good -> units waiting in machines
 func town_counts() -> Dictionary:
-	var world = sim()
-	var crew := {}
-	var coming := {}
-	var made := {}
-	for worker in world.workers:
-		var job: Dictionary = worker.job
-		if job.is_empty():
-			continue
-		if job.get("type") == "operate":
-			crew[job["station"]] = int(crew.get(job["station"], 0)) + 1
-		elif job.get("type") == "transport" and job["to"]["type"] == "holder":
-			coming[job["good"]] = int(coming.get(job["good"], 0)) + int(job["qty"])
-	for sid in world.stations:
-		var output: Dictionary = world.stations[sid].output
-		for good in output:
-			made[good] = int(made.get(good, 0)) + int(output[good])
-	return {"crew": crew, "coming": coming, "made": made}
+	var out := _count_people({})
+	out["made"] = _made()
+	return out
 
-## The same, kept while the people take their turns (see _may_keep), or while the machines run: nobody's trip changes then
-## (sim_world.tick_stations).
-var standing: Variant = null
-func _counts() -> Dictionary:
+func _count_people(parts: Dictionary) -> Dictionary:
+	var out := {"crew": {}, "build": {}, "coming": {}, "fetched": {}, "for_site": {}, "to": {}, "from": {}}
+	for worker in sim().workers:
+		if not worker.job.is_empty():
+			parts[worker.get_instance_id()] = _count_one(worker, out)
+	return out
+
+## Adds what one person does. Returns what was added, so it can be taken out again.
+func _count_one(worker, out: Dictionary) -> Array:
+	var parts: Array = []
+	var job: Dictionary = worker.job
+	match job.get("type"):
+		"operate":
+			_put(parts, out["crew"], job["station"], 1)
+		"build":
+			_put(parts, out["build"], job["site"], 1)
+		"transport":
+			var good: String = job["good"]
+			var to: Dictionary = job["to"]
+			if to["type"] == "holder":
+				_put(parts, out["coming"], good, int(job["qty"]))
+			_put(parts, _goods_at(out["to"], to), good, int(job["qty"]))
+			for part in job.get("more", []):
+				_put(parts, _goods_at(out["to"], part["to"]), good, int(part["qty"]))
+			if worker.state == "to_source":
+				var all := _all_of(job)
+				_put(parts, _goods_at(out["from"], job["from"]), good, all)
+				if to["type"] == "site":
+					_put(parts, _goods_at(out["for_site"], to, true), good, int(job["qty"]))
+				elif to["type"] != "holder" and job["from"]["type"] == "holder":
+					_put(parts, out["fetched"], good, mini(all, worker.cap))
+	return parts
+
+static func _put(parts: Array, into: Dictionary, key: String, n: int) -> void:
+	into[key] = int(into.get(key, 0)) + n
+	parts.append([into, key, n])
+
+static func _goods_at(into: Dictionary, place: Dictionary, flat: bool = false) -> Dictionary:
+	var ids: Dictionary = into if flat else into.get_or_add(place["type"], {})
+	return ids.get_or_add(place["id"], {})
+
+func _made() -> Dictionary:
+	var made_now := {}
+	for station in sim().stations.values():
+		var output: Dictionary = station.output
+		for good in output:
+			made_now[good] = int(made_now.get(good, 0)) + int(output[good])
+	return made_now
+
+## The count is kept while the machines run (`standing`: nobody's trip changes then, sim_world.tick_stations) and while the
+## people take their turns: only who did something is counted again. Null when it cannot be kept.
+var standing: Variant = null:
+	set(value):
+		standing = value
+		_turn += 1
+var _people: Variant = null
+## By number, never the person: people hold the board, and a circle would keep a whole old town in memory.
+var _parts := {} # person -> what of the count is theirs
+var _seen_as := {} # person -> the job, the doing and the load they were counted with
+var _turn := 0 # goes up with every change of the count
+
+func _now() -> Variant:
 	if standing != null:
 		return standing
-	if not _may_keep():
+	if _memo == null or _who == null:
+		return null
+	if _people == null:
+		_look_round()
+	else:
+		_recount(_who)
+	return _people
+
+## Has this person done something since they were counted?
+func _recount(worker) -> void:
+	var id: int = worker.get_instance_id()
+	var was: Array = _seen_as[id]
+	if is_same(worker.job, was[0]) and worker.state == was[1] and worker.cap == was[2]:
+		return
+	for part in _parts[id]:
+		part[0][part[1]] -= part[2]
+	_parts[id] = _count_one(worker, _people)
+	_seen_as[id] = [worker.job, worker.state, worker.cap]
+	_turn += 1
+
+## The count of before still holds for whoever does the same as then; the others are counted again. Somebody came or went, or
+## a job was changed in place (forget_people): all of them.
+var _counted := {}
+func _look_round() -> void:
+	_turn += 1
+	var workers: Array = sim().workers
+	if _counted.is_empty() or _seen_as.size() != workers.size() or not workers.all(func(worker): return _seen_as.has(worker.get_instance_id())):
+		_parts = {}
+		_seen_as = {}
+		_counted = _count_people(_parts)
+		for worker in workers:
+			var id: int = worker.get_instance_id()
+			_seen_as[id] = [worker.job, worker.state, worker.cap]
+			if not _parts.has(id):
+				_parts[id] = []
+		_people = _counted
+		return
+	_people = _counted
+	_people.erase("made")
+	for worker in workers:
+		_recount(worker)
+
+func forget_people() -> void:
+	_counted = {}
+	_people = null
+	_turn += 1
+
+func _counts() -> Dictionary:
+	var out: Variant = _now()
+	if out == null:
 		return town_counts()
-	if not _kept.has("counts"):
-		_kept["counts"] = town_counts()
-	return _kept["counts"]
+	_may_keep() # what waits in the machines changes with what somebody does
+	if not out.has("made"):
+		out["made"] = _made()
+	return out
+
+## The same for who only needs it now: the machines, and what the town uses a day.
+func people_now() -> Dictionary:
+	_look_round()
+	var out: Dictionary = _people
+	_people = null
+	return out
 
 ## The houses somebody lives in (kept for the step like the other demand figures).
 func _lived_in() -> Array:
@@ -348,9 +484,8 @@ var _homes := {}
 var _homes_of := []
 func _home_figures() -> Dictionary:
 	var world = sim()
-	var key := "homes:%d" % world.settlement.revision
-	if _memo != null and _memo.has(key):
-		return _memo[key]
+	if _memo != null and _memo.get("homes at") == world.settlement.revision:
+		return _homes
 	var housing = world.housing
 	var ids: Array = housing.house_ids()
 	var lived_in := _lived_in()
@@ -359,7 +494,7 @@ func _home_figures() -> Dictionary:
 		_homes_of = made_of
 		_homes = {"use": _work_out_home_use()}
 	if _memo != null:
-		_memo[key] = _homes
+		_memo["homes at"] = world.settlement.revision
 	return _homes
 
 func _work_out_home_use() -> Dictionary:
@@ -382,9 +517,10 @@ func _work_out_home_use() -> Dictionary:
 
 func _step_crew() -> Dictionary:
 	if _memo == null:
-		return town_counts()["crew"]
+		return _count_people({})["crew"]
 	if not _memo.has("crew"):
-		_memo["crew"] = town_counts()["crew"]
+		var now: Variant = _now()
+		_memo["crew"] = (now if now != null else people_now())["crew"].duplicate()
 	return _memo["crew"]
 
 func _static_use_per_day(good: String) -> float:
@@ -499,7 +635,8 @@ func processed_room(need: Dictionary) -> int:
 	return sim().inventory.free_storage() - pending_in - raw_shortfall_total(need, true)
 
 func _on_the_way_in(good: String) -> int:
-	return int(_counts()["coming"].get(good, 0)) if standing != null or _may_keep() else in_transit_to_storage(good)
+	var now: Variant = _now()
+	return int(now["coming"].get(good, 0)) if now != null else in_transit_to_storage(good)
 
 ## Units of a good on their way into storage.
 func in_transit_to_storage(kind: String) -> int:
@@ -554,9 +691,10 @@ func building_weight(anchor: Vector2i, include_sites: bool = false) -> float:
 
 # --- reservations (derived from workers' current jobs) -------------------------
 func in_transit_to(kind: String, to_type: String, to_id: String) -> int:
+	var now: Variant = _now()
+	if now != null:
+		return int(now["to"].get(to_type, {}).get(to_id, {}).get(kind, 0))
 	var total := 0
-	if _loads != null:
-		return int(_loads.get([kind, to_type, to_id], 0))
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
 		if job.get("type") != "transport" or job["good"] != kind:
@@ -568,6 +706,9 @@ func in_transit_to(kind: String, to_type: String, to_id: String) -> int:
 
 ## Units set aside for a site that somebody is on the way to fetch.
 func _fetching_for_site(good: String, site_id: String) -> int:
+	var now: Variant = _now()
+	if now != null:
+		return int(now["for_site"].get(site_id, {}).get(good, 0))
 	var total := 0
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
@@ -583,6 +724,9 @@ func site_open(site_id: String, good: String) -> int:
 
 ## Units still lying in a store that somebody is already on the way to fetch.
 func being_fetched(good: String) -> int:
+	var now: Variant = _now()
+	if now != null:
+		return int(now["fetched"].get(good, 0))
 	var total := 0
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
@@ -591,8 +735,9 @@ func being_fetched(good: String) -> int:
 	return total
 
 func in_transit_from(kind: String, from_type: String, from_id: String) -> int:
-	if _loads != null:
-		return int(_loads.get([kind, from_type, from_id, "from"], 0))
+	var now: Variant = _now()
+	if now != null:
+		return int(now["from"].get(from_type, {}).get(from_id, {}).get(kind, 0))
 	var total := 0
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
@@ -605,6 +750,9 @@ static func _all_of(job: Dictionary) -> int:
 	return int(job["qty"]) + job.get("more", []).reduce(func(sum, part): return sum + int(part["qty"]), 0)
 
 func spots_taken(station_id: String) -> int:
+	var now: Variant = _now()
+	if now != null:
+		return int(now["crew"].get(station_id, 0))
 	var count := 0
 	for worker in sim().workers:
 		if worker.job.get("type") == "operate" and worker.job.get("station") == station_id:
@@ -612,6 +760,9 @@ func spots_taken(station_id: String) -> int:
 	return count
 
 func builders_taken(site_id: String) -> int:
+	var now: Variant = _now()
+	if now != null:
+		return int(now["build"].get(site_id, 0))
 	var count := 0
 	for worker in sim().workers:
 		if worker.job.get("type") == "build" and worker.job.get("site") == site_id:
@@ -751,6 +902,8 @@ func enough_for_now() -> void:
 func share_list(worker) -> void:
 	if _who != null:
 		_may_keep() # what the one before did
+		if _people != null:
+			_recount(_who)
 	_who = worker
 	if worker == null:
 		drop_list()
@@ -759,9 +912,16 @@ func share_list(worker) -> void:
 		_was = [worker.cargo, worker.state, worker.job]
 		_changes = sim().inventory.changes
 
+## Something changed that is not the doing of the person whose turn it is: everybody is looked at again.
 func drop_list() -> void:
+	_people = null # what of it still holds: _look_round
+	_drop_kept()
+
+func _drop_kept() -> void:
 	_kept.clear()
 	_picks.clear()
+	if _people != null:
+		_people.erase("made")
 
 ## May the kept lists be read? Drops them first when the person whose turn it is did something since.
 func _may_keep() -> bool:
@@ -772,49 +932,15 @@ func _may_keep() -> bool:
 		return true
 	# Walking out to gather, and what goes into one's own bag there, is on no list.
 	if changes != _changes or _who.cargo < _was[0] or not _who.job.is_empty() or not _was[2].is_empty():
-		drop_list()
+		_drop_kept()
 	_picks.clear()
 	_was = [_who.cargo, _who.state, _who.job]
 	_changes = changes
 	return true
 
-## The loads people have as their job, counted once while the list below is made (it asks for them for every
-## machine, good and store): [good, type, id] -> units on the way there, with "from" units still to fetch there.
-var _loads: Variant = null
-
-func _count_loads() -> Dictionary:
-	var out := {}
-	for worker in sim().workers:
-		var job: Dictionary = worker.job
-		if job.get("type") != "transport":
-			continue
-		var key := []
-		for part in [job] + job.get("more", []):
-			key = [job["good"], part["to"]["type"], part["to"]["id"]]
-			out[key] = int(out.get(key, 0)) + int(part["qty"])
-		if worker.state == "to_source":
-			key = [job["good"], job["from"]["type"], job["from"]["id"], "from"]
-			out[key] = int(out.get(key, 0)) + _all_of(job)
-	return out
-
-## The same, kept while nobody's trip changes: as long as the lists above, and while the machines run.
-func _loads_now() -> Dictionary:
-	if standing != null:
-		if not standing.has("loads"):
-			standing["loads"] = _count_loads()
-		return standing["loads"]
-	if not _may_keep():
-		return _count_loads()
-	if not _kept.has("loads"):
-		_kept["loads"] = _count_loads()
-	return _kept["loads"]
-
 func _transport_jobs() -> Array:
 	_count("loads")
-	_loads = _loads_now()
-	var jobs := _open_requests()
-	_loads = null
-	return jobs
+	return _open_requests()
 
 func _open_requests() -> Array:
 	var world = sim()
@@ -838,20 +964,20 @@ func _open_requests() -> Array:
 	for sid in _dry.keys():
 		if not world.stations.has(sid) or world.stations[sid].has_inputs():
 			_dry.erase(sid)
+	var none := {} # goods of which there is nothing to bring
+	for good in Ledger.KINDS:
+		if ledger.available(good) <= 0:
+			none[good] = true
 	for sid in world.station_ids():
 		var station = world.stations[sid]
-		if station.paused or (station.line_of != "" and limit_reached(station)):
+		if station.recipe_in.is_empty() or station.paused:
 			continue
-		var priority := ordered.has(_product_of(station))
-		var weight := category_weight("supply") * (2.0 if priority else 1.0)
-		var mark := mark_at(station.anchor)
 		# Input below the request fraction: bring the missing goods from holders that have them.
 		for good in station.recipe_in:
-			if ledger.available(good) <= 0: # nothing to bring
+			if none.has(good) or float(station.input.get(good, 0)) >= float(station.input_cap(good)) * fraction + 0.001:
 				continue
-			var source := Hubs.pickup(world, station.point)
-			if float(station.input.get(good, 0)) >= float(station.input_cap(good)) * fraction + 0.001:
-				continue
+			if station.line_of != "" and limit_reached(station):
+				break
 			var want: int = station.input_room_for(good) - in_transit_to(good, "station", sid)
 			if want <= 0:
 				continue
@@ -869,35 +995,30 @@ func _open_requests() -> Array:
 				longer += float(now - int(_dry.get_or_add(sid, now))) / 100.0
 			var qty := mini(want, mini(left.call(good), spare))
 			if qty > 0:
+				var weight := category_weight("supply") * (2.0 if ordered.has(_product_of(station)) else 1.0)
+				var mark := mark_at(station.anchor)
+				var source := Hubs.pickup(world, station.point)
 				jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, source], "good": good, "qty": qty,
 					"from": {"type": "holder", "id": source}, "to": {"type": "station", "id": sid},
 					"category": "supply", "weight": weight * longer, "rank": rank_of("machines" if still else "rest", mark)})
-	# Houses ask for their household supplies (food, water, ... GDD 5.7) below the request fraction.
-	var lived_in := _lived_in()
-	for hid in world.housing.house_ids():
+	# Houses ask for their household supplies (food, water, ... GDD 5.7) below the request fraction: sim_housing.table.
+	var homes: Dictionary = world.housing.table()
+	for hid in homes["asks"]:
 		var building: Dictionary = world.housing.building_of(hid)
 		# "Houses first" (owner): a house that misses something for today comes before topping up buffers.
-		var hurry := 1.0 if world.housing.supplied(hid) else HOUSE_HURRY
+		var fed: bool = homes["fed"][hid]
 		var needed: Array = world.housing.wanted_goods(building)
-		for good in world.housing.takes(building) if lived_in.has(hid) else needed:
-			var first := hurry if needed.has(good) else COMFORT_WEIGHT
-			if ledger.available(good) <= 0:
+		for good in homes["asks"][hid]:
+			if none.has(good):
 				continue
-			var cap: int = world.housing.buffer_cap(building, good)
-			# Half a buffer is one full day. A part of a day on top (3 water at 2 a day) would leave the house short
-			# tomorrow morning, so that is topped up as well.
-			var holds: int = world.housing.supply_count(hid, good)
-			var a_day: int = maxi(1, cap / world.housing.BUFFER_DAYS)
-			if float(holds) >= float(cap) * fraction + 0.001 and holds % a_day == 0:
-				continue
-			var want: int = world.housing.room_for(hid, good) - in_transit_to(good, "house", hid)
+			var want: int = int(homes["room"][hid][good]) - in_transit_to(good, "house", hid)
 			if want <= 0:
 				continue
-			var rank := rank_of("extras" if not needed.has(good) else ("rest" if world.housing.supplied(hid) else "homes"), str(building.get("priority", "normal")))
-			var door := Vector3(building["access"].x, 0.0, building["access"].z)
-			var source := Hubs.pickup(world, door)
 			var qty := mini(want, left.call(good))
 			if qty > 0:
+				var first := (1.0 if fed else HOUSE_HURRY) if needed.has(good) else COMFORT_WEIGHT
+				var rank := rank_of("extras" if not needed.has(good) else ("rest" if fed else "homes"), str(building.get("priority", "normal")))
+				var source := Hubs.pickup(world, Vector3(building["access"].x, 0.0, building["access"].z))
 				jobs.append({"type": "transport", "id": "house:%s:%s:%s" % [hid, good, source], "good": good, "qty": qty,
 					"from": {"type": "holder", "id": source}, "to": {"type": "house", "id": hid},
 					"category": "supply", "weight": category_weight("supply") * first, "rank": rank})
@@ -1195,7 +1316,16 @@ func _open_machines() -> Array:
 ## counts what is stored, on its way to storage and waiting in station buffers.
 ## A machine marked First counts like one the next plan waits for, one marked Last comes after all others.
 func station_need(station, saving: Dictionary = {}, demand: Variant = null, counts: Dictionary = {}) -> Array:
-	var need := _station_need(station, saving, demand, counts)
+	var need: Array
+	if _memo != null and _memo.has("pending") and is_same(saving, _memo["pending"]) and _may_keep():
+		# It is the good that is needed: all machines that make it are needed as much.
+		var needs: Dictionary = _kept.get_or_add("needs", {})
+		var product := _product_of(station)
+		if not needs.has(product):
+			needs[product] = _station_need(station, saving, demand, counts)
+		need = needs[product]
+	else:
+		need = _station_need(station, saving, demand, counts)
 	match mark_at(station.anchor):
 		"high":
 			return [4, need[1]]
@@ -1238,21 +1368,20 @@ func house_wants(good: String) -> int:
 
 func _house_wants(good: String) -> int:
 	var world = sim()
-	var total := 0
-	var alone: bool = _loads == null
-	if alone:
-		_loads = _loads_now()
-	var housing = world.housing
-	var lived_in := _lived_in()
-	for hid in housing.house_ids():
-		var lists: Dictionary = housing.lists(housing.building_of(hid))
-		if lists["takes" if lived_in.has(hid) else "wanted"].has(good):
-			total += maxi(0, maxi(0, int(lists["cap"][good]) - housing.supply_count(hid, good)) - int(_loads.get([good, "house", hid], 0)))
+	var now: Variant = _now()
+	if now == null:
+		now = people_now()
+	# What all homes together have room for, less what is on its way to one of them.
+	var homes: Dictionary = world.housing.table()
+	var total := int(homes["all"].get(good, 0))
+	if total > 0:
+		var on_way: Dictionary = now["to"].get("house", {})
+		for hid in on_way:
+			total -= mini(int(on_way[hid].get(good, 0)), int(homes["room"].get(hid, {}).get(good, 0)))
 	if good == "fuel":
+		var lamps: Dictionary = now["to"].get("lamp", {})
 		for lid in world.daynight.lamp_ids():
-			total += maxi(0, world.daynight.lamp_room(lid) - in_transit_to("fuel", "lamp", lid))
-	if alone:
-		_loads = null
+			total += maxi(0, world.daynight.lamp_room(lid) - int(lamps.get(lid, {}).get("fuel", 0)))
 	return total
 
 ## A workable station whose product the houses, lamps or the pending need are short of (rank 3).
@@ -1376,13 +1505,33 @@ func order_shortfall(product: String) -> int:
 		missing -= maxi(0,int(st.output.get(product,0)) - in_transit_from(product,"station",sid))
 	return maxi(0,missing)
 
+## It is a question about the good, not about the machine: ten machines that make the same get one answer, until something
+## comes into a store or leaves it.
+var _full := {}
+var _full_of := Vector2i(-1, -1)
 func limit_reached(station, counts: Dictionary = {}) -> bool:
 	if station.paused:
 		return true
 	var product := _product_of(station)
 	if orders.has(product):
 		return order_shortfall(product)<=0
-	return product != "" and (has_limit(product) or not station.alone.is_empty()) and machine_room(station, product, counts) <= 0
+	if product == "":
+		return false
+	var alone: bool = not station.alone.is_empty()
+	if _memo == null or _now() == null:
+		return (alone or has_limit(product)) and machine_room(station, product, counts) <= 0
+	var now := Vector2i(_turn, sim().inventory.changes)
+	if now != _full_of:
+		_full_of = now
+		_full = {}
+	var key := product + LINE if alone else product
+	if not _full.has(key):
+		var full: bool = (alone or has_limit(product)) and machine_room(station, product, counts) <= 0
+		if _full_of != now: # asked again on the way here
+			return full
+		_full[key] = full
+	return _full[key]
+const LINE := " alone"
 
 func _product_of(station) -> String:
 	return str(station.recipe_out.keys()[0]) if not station.recipe_out.is_empty() else ""

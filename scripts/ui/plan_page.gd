@@ -121,10 +121,9 @@ static func _villages(sim) -> Dictionary:
 
 static func _land(sim) -> Dictionary:
 	var town = sim.settlement
-	var many := {"forest": 0, "scrap": 0, "farm": 0, "open": 0}
-	for s in town.owned:
-		if s != town.land.HQ:
-			many[town.land.type_of(s)] = int(many.get(town.land.type_of(s), 0)) + 1
+	var many := {}
+	for type in ["forest", "scrap", "farm", "open"]:
+		many[type] = town.land.lands_of([type], town.owned)
 	var out := {"id": "land", "icon": "town", "title": "Land", "next": "Yours: %d forest, %d scrap, %d farm, %d open" % [many["forest"], many["scrap"], many["farm"], many["open"]], "rules": []}
 	out["rules"].append("Every forest, scrapyard or farm speeds up gathering there by %d%%" % roundi(town.land.LAND_STEP * 100.0))
 	out["rules"].append("The price goes up with every %d lands" % int(sim.config["expansion"]["step_sections"]))

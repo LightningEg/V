@@ -22,6 +22,7 @@ const RING := {"shield": Color("#2f9a66"), "plus": Color("#1f8f55"), "flag": Col
 const PLATE := Color("#fffdf6")
 const OWNED := Color(0.91, 0.78, 0.45, 0.2)
 const OWNED_EDGE := Color("#e6cf8c")
+const LAND_EDGE := Color(0.93, 0.95, 0.85, 0.4)
 const FOG := Color(0.03, 0.05, 0.04, 0.72)
 const TEXT := Color("#f3ead2")
 const FRONTIER_COLOURS := {"forest": Color("#3f6b3a"), "scrap": Color("#7a6a58"), "farm": Color("#a08a3c"), "hills": Color("#8a7f70"), "meadow": Color("#7fa05a"), "ruins": Color("#6b5b6b"), "open": Color("#9a9a72")}
@@ -164,6 +165,18 @@ func _danger(s: Vector2i, r: Rect2, shown: float = 1.0) -> void:
 	var side := clampf(absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x) * 0.22, 11.0, 24.0)
 	draw_skulls(self, _picture("skull"), _screen(Vector3(r.end.x - 1.0, 0, r.position.y + 1.0)) + Vector2(-side * 0.53 * count, side * 0.6), count, side, shown)
 
+static func _first(land, s: Vector2i) -> bool:
+	return land.squares(s).all(func(square): return square == s or square.y > s.y or (square.y == s.y and square.x > s.x))
+
+## The edge of a square, without the side to the other half of its land.
+func _edge(quad: PackedVector2Array, land, s: Vector2i, color: Color) -> void:
+	if quad.is_empty():
+		return
+	var all: Array = land.squares(s)
+	for i in 4:
+		if not all.has(s + [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT][i]):
+			draw_line(quad[i], quad[(i + 1) % 4], color, 2.0)
+
 func _draw() -> void:
 	if world == null or world.camera == null:
 		return
@@ -171,31 +184,34 @@ func _draw() -> void:
 	var sim = world.sim
 	if ReleaseGate.open("frontier"):
 		_draw_frontier(sim)
+	var land = town.land
 	for s in Valley.all_sections():
 		var r: Rect2 = Valley.section_rect(s)
 		var quad := _quad_or_empty(r)
-		var centre := _screen(Valley.section_center(s))
+		# A land of two squares is one land: one sign, one picture, one edge. With one half in the fog the other speaks for it.
+		var other: Vector2i = land.squares(s)[-1]
+		var leads: bool = _first(land, s) or not town.is_revealed(other)
 		if not town.is_revealed(s):
 			_fill(quad, FOG)
 			_danger(s, r, 0.45) # faint: what you know stands out
 			continue
 		if town.owned.has(s):
-			if not quad.is_empty():
-				_fill(quad, OWNED)
-				var edge := quad.duplicate()
-				edge.append(quad[0])
-				draw_polyline(edge, OWNED_EDGE, 2.0)
-		else:
+			_fill(quad, OWNED)
+			_edge(quad, land, s, OWNED_EDGE)
+		elif leads:
 			_danger(s, r)
-		if town.adjacent(s) and not town.owned.has(s):
+		if not town.owned.has(s) and not quad.is_empty() and land.squares(s).size() > 1:
+			_edge(quad, land, s, LAND_EDGE)
+		if leads and town.adjacent(s) and not town.owned.has(s):
 			var can_claim: bool = town.claim_problems(s, world.faction.first_assigned).is_empty()
-			_sign(centre, "plus", can_claim)
+			_sign((_screen(Valley.section_center(s)) + _screen(Valley.section_center(other if town.is_revealed(other) else s))) * 0.5, "plus", can_claim)
 			# Far land wants a hub (master 4.8): a soft amber edge. Hub walk times are lookups in distance
 			# fields built once per layout (sim_hubs.gd), so this stays cheap per frame.
-			if not quad.is_empty() and Hubs.section_far(sim, s):
-				var far_edge := quad.duplicate()
-				far_edge.append(quad[0])
-				draw_polyline(far_edge, FAR_EDGE, 2.0)
+			if Hubs.section_far(sim, s):
+				for square in land.squares(s):
+					_edge(_quad_or_empty(Valley.section_rect(square)), land, square, FAR_EDGE)
+		if not leads:
+			continue
 		var icon := holds_icon(town, s)
 		if icon != "":
 			draw_texture_rect(_picture(icon), Rect2(_screen(Vector3(r.position.x + 2.0, 0, r.position.y + 2.0)) - Vector2(8, 8), Vector2(20, 20)), false, Color(1, 1, 1, 0.85))

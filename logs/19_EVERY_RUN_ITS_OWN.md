@@ -552,7 +552,7 @@ Said once when it happens; also on the attack page and on the card of a nest.
 | **Home** | Only one of the good forest and the good scrapyard is sure to lie beside HQ, the other anywhere at home |
 | **Fight skills** | Cost scrap, metal and steel, no longer medicine and clothes (Herb broth and Steel, shared with other branches, stay) |
 | **Land with a job** | Work (machines 30 % faster, things grow back sooner), homes (Houses 25 % cheaper, 1 bed more), stores (half as much again), guard (towers 25 % cheaper, 20 % further). Chosen on the card of the land, can be changed; the building that comes with it comes once |
-| **More space** | A claim takes the square beside it too, when one is explored and free, for a quarter more. Each square counts half for the attacks |
+| **More space** | Since the evening of 2026-12-27 most lands ARE two squares (16 x 32 m): one name, kind, trait, job, sign on the map and claim, for a quarter more. Woods go with woods first, then with open land; about 20 such lands a run. Villages, the pass and what is left over stay one square; a nest in one half has to be cleared for the whole. A land counts once for the gathering bonus. In a run begun before, a land takes the free square beside it and makes it its own. Each square counts half for the attacks |
 | **Town, Plan** | What sets things off and what comes next, with the game's own figures: steps, danger, what the strength of an attack is made of, the next town level, skills, friends, land, winter. When the next attack comes and from where is still not told |
 | **Skills page** | Every skill says what it leads to |
 

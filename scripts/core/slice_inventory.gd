@@ -44,16 +44,22 @@ var reserves: Dictionary = _zeros():
 		reserves = full
 var _deposited := _zeros()
 ## Derived: sum of holder capacities. Assigning adjusts the HQ (compat for fixtures).
+## Kept until a store comes, goes or grows: in a big town every machine asks for it several times a step.
 var storage_capacity: int:
 	get:
-		var total := 0
-		for id in _order:
-			total += int(_holders[id]["capacity"])
-		return total
+		if _capacity < 0:
+			_capacity = 0
+			for id in _order:
+				_capacity += int(_holders[id]["capacity"])
+		return _capacity
 	set(value):
 		_holders[HQ_ID]["capacity"] = maxi(0, int(_holders[HQ_ID]["capacity"]) + value - storage_capacity)
+		_capacity = -1
 		_free_slots = -1
 		changes += 1
+var _capacity := -1
+## Goes up when a store comes, goes or gets another door (sim_hubs keeps who is nearest to what by it). Not saved.
+var doors := 0
 
 static func _zeros() -> Dictionary:
 	var zero := {}
@@ -106,6 +112,7 @@ func set_holder_capacity(id: String, capacity: int) -> bool:
 		return false
 	_holders[id]["capacity"] = capacity
 	changes += 1
+	_capacity = -1
 	_free_slots = -1
 	return true
 
@@ -116,6 +123,8 @@ func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> 
 	_holders[id] = {"capacity": capacity, "stock": _zeros(), "total": 0, "position": position}
 	_order.append(id)
 	changes += 1
+	doors += 1
+	_capacity = -1
 	_free_slots = -1
 	return true
 
@@ -123,6 +132,7 @@ func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> 
 func move_holder(id: String, position: Vector3) -> void:
 	if _holders.has(id) and id != HQ_ID:
 		changes += 1
+		doors += 1
 		_holders[id]["position"] = position
 
 ## Remove a holder, relocating its stock into the others. Atomic: fails (changing
@@ -141,6 +151,8 @@ func remove_holder(id: String) -> bool:
 	var removed: Dictionary = _holders[id]
 	_holders.erase(id)
 	changes += 1
+	doors += 1
+	_capacity = -1
 	_stock_by_kind.clear()
 	_free_slots = -1
 	var ok := true
@@ -155,6 +167,8 @@ func remove_holder(id: String) -> bool:
 		_holders[id] = removed
 		_order.insert(position, id)
 		changes += 1
+		doors += 1
+		_capacity = -1
 		return false
 	return true
 
@@ -176,6 +190,8 @@ func lose_holder(id: String, whole: bool) -> Dictionary:
 		_holders.erase(id)
 		_order.erase(id)
 		changes += 1
+		doors += 1
+		_capacity = -1
 		_stock_by_kind.clear()
 		_free_slots = -1
 	for kind in lost:
@@ -185,6 +201,7 @@ func lose_holder(id: String, whole: bool) -> Dictionary:
 			if cut > 0:
 				_site_reserved[site][kind] = int(_site_reserved[site][kind]) - cut
 				over -= cut
+				changes += 1
 	return lost
 
 ## A transporter picks goods up from one holder (never below the protected reserve).
@@ -241,11 +258,17 @@ func restore_moving(data: Dictionary) -> bool:
 	return true
 
 # --- construction reservations -------------------------------------------------
+## Added up once for all goods and kept until something changes: every machine asks for it, whatever it works with.
+var _promised := {}
+var _promised_at := -1
 func site_reserved_total(kind: String) -> int:
-	var total := 0
-	for id in _site_reserved:
-		total += int(_site_reserved[id].get(kind, 0))
-	return total
+	if _promised_at != changes:
+		_promised_at = changes
+		_promised = {}
+		for id in _site_reserved:
+			for good in _site_reserved[id]:
+				_promised[good] = int(_promised.get(good, 0)) + int(_site_reserved[id][good])
+	return int(_promised.get(kind, 0))
 
 func site_reservation(site_id: String) -> Dictionary:
 	return (_site_reserved[site_id] as Dictionary).duplicate() if _site_reserved.has(site_id) else {}

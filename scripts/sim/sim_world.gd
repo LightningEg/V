@@ -509,6 +509,17 @@ func places(id: String) -> int:
 
 ## The season, the villages and the ground: how much faster (or slower) a machine runs by itself.
 func run_factor(station) -> float:
+	if not _paces_held: # a card asks
+		return _run_factor(station)
+	if not _paces.has(station.id):
+		_paces[station.id] = _run_factor(station)
+	return _paces[station.id]
+
+## Kept while the machines run, until the day, a friendship or the land changes.
+var _paces := {}
+var _paces_of := []
+var _paces_held := false
+func _run_factor(station) -> float:
 	return daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor)
 
 ## What the machines that need nothing bring in of a good a day.
@@ -541,6 +552,7 @@ func _let_go() -> void:
 			w.route_def = {}
 		if w.job.has("more"): # further stops of the load that are gone: the save would be refused as long as he carries it
 			w.job["more"] = w.job["more"].filter(func(part): return not gone.call(part["to"]))
+			job_board.forget_people()
 			if w.job["more"].is_empty():
 				w.job.erase("more")
 		if (w.job.get("type") == "operate" and not stations.has(str(w.job.get("station", "")))) or gone.call(w.job.get("from")) or gone.call(w.job.get("to")):
@@ -825,7 +837,7 @@ func station_id(kind: String, anchor: Vector2i) -> String:
 	return "%s_%d_%d" % [kind, anchor.x, anchor.y]
 
 func station_ids() -> Array:
-	if _station_ids.size() != stations.size() or not stations.has_all(_station_ids):
+	if _station_ids.size() != stations.size():
 		_station_ids = stations.keys()
 		_station_ids.sort()
 		_lines = {}
@@ -864,7 +876,7 @@ func tick_stations(delta: float) -> void:
 	var hero_station = null
 	if not combat_active and HeroWork.is_stationary(self):
 		hero_station = HeroWork.nearby_station(self)
-	var counts: Dictionary = job_board.town_counts() # nobody picks a new job while the machines run
+	var counts: Dictionary = job_board.people_now() # nobody picks a new job while the machines run
 	job_board.standing = counts
 	var crews := {}
 	for worker in workers:
@@ -872,6 +884,11 @@ func tick_stations(delta: float) -> void:
 			if not crews.has(worker.job["station"]):
 				crews[worker.job["station"]] = []
 			crews[worker.job["station"]].append(worker)
+	_paces_held = true
+	var paces_of := [clock.day_index(), neighbors.farm_factor("farm"), land.ground()]
+	if paces_of != _paces_of:
+		_paces_of = paces_of
+		_paces = {}
 	var hands := 0.0
 	if hero_station != null:
 		hands = skills.hero_hands()
@@ -890,6 +907,7 @@ func tick_stations(delta: float) -> void:
 					for i in range(station.cycles - cycles_before):
 						housing.count_action(worker, "operate")
 	job_board.standing = null
+	_paces_held = false
 
 ## Facts only: classify what a worker did this step (working, walking loaded/empty, waiting, idle).
 func _account_time(worker, delta: float, before: Vector3) -> void:
@@ -1085,7 +1103,7 @@ func ruin_building(building: Dictionary) -> Dictionary:
 	for good in faction.targets:
 		faction.targets[good] = mini(int(faction.targets[good]), inventory.storage_capacity)
 	autonomy.clamp_limits(inventory)
-	job_board.begin_step()
+	job_board.renew()
 	return lost
 
 ## A nest lies in a section the fog has lifted from.
@@ -1206,7 +1224,7 @@ func step() -> void:
 
 func _run_slot() -> void:
 	if _slot == 0:
-		job_board.begin_step()
+		job_board.open_step()
 	else:
 		job_board.go_on()
 	match _slot:
@@ -1220,10 +1238,7 @@ func _run_slot() -> void:
 			tick_workers(fixed_step, _slot - CREW_SLOT)
 			_mark("tick_workers")
 	_slot = (_slot + 1) % SLOTS
-	if _slot == 0:
-		job_board.end_step()
-	else:
-		job_board.hold()
+	job_board.hold()
 
 ## No step is half done.
 func between_steps() -> bool:
@@ -1248,6 +1263,7 @@ func _open_step() -> void:
 	if clock.ticks % clock.ticks_per_day == 0:
 		if clock.season() != "winter" and clock.season_at(clock.day_index() + 1) == "winter":
 			emit_event({"type": "winter_coming"})
+		job_board.renew()
 		job_board.enough_for_now()
 		housing.on_day(clock.day_index())
 		_mark("day: housing")
@@ -1345,12 +1361,12 @@ func _close_step() -> void:
 func _start_planned_build() -> void:
 	if (settlement.plans.is_empty() and settlement.raises.is_empty()) or combat_active:
 		return
-	var id := settlement.start_next_plan(actor_points())
+	var id := settlement.start_next_plan(actor_points(), true)
 	if id.is_empty():
 		id = settlement.start_next_raise()
 	if not id.is_empty():
 		sync_sites()
-		job_board.begin_step() # the plans head changed: what the town saves up for did too
+		job_board.renew() # the plans head changed: what the town saves up for did too
 		job_board.enough_for_now()
 		emit_event({"type":"plan_started", "id":id, "kind":sites[id].kind})
 
@@ -1366,6 +1382,7 @@ func reset_accumulator() -> void:
 	_accumulator_us = 0
 	_slot = 0
 	job_board.end_step()
+	job_board.forget()
 
 func _fog_keys() -> Array:
 	var keys: Array = settlement.revealed.keys()

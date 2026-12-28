@@ -25,7 +25,7 @@ static func land_for(sim, kind: String) -> Dictionary:
 	for own in town.owned:
 		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var s: Vector2i = own + d
-			if not town.adjacent(s) or town.nest_sections.has(s):
+			if not town.adjacent(s) or town.nest_in(s) != "":
 				continue
 			var right: bool = tags.is_empty() or tags.any(func(t): return town.region_sections(t).has(s))
 			# The rim (Valley.depth) last: dear and dangerous. The outer land asks for coins on top. Then the nearest to HQ.

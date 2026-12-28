@@ -32,9 +32,10 @@ static func rounded(units: int) -> String:
 static func contents(sim, s: Vector2i) -> Dictionary:
 	var out := {"wood": 0, "trees": 0, "scrap": 0, "piles": 0, "food": 0, "bushes": 0}
 	var fields = sim.fields
+	var squares := room(sim.settlement, s).filter(sim.settlement.is_revealed) # what the fog hides is not counted
 	for id in fields.order:
 		var node: Dictionary = fields.nodes[id]
-		if int(node["units"]) <= 0 or Valley.section_at(node["point"]) != s:
+		if int(node["units"]) <= 0 or not squares.has(Valley.section_at(node["point"])):
 			continue
 		var kind := str(node["kind"])
 		out[kind] = int(out[kind]) + int(node["units"])
@@ -58,10 +59,17 @@ static func contents_line(sim, s: Vector2i) -> String:
 		parts.append("regrows")
 	return " · ".join(parts)
 
+## The squares that are this land: before the claim with the one that comes along (settlement.with_it).
+static func room(town, s: Vector2i) -> Array:
+	var second: Vector2i = town.with_it(s) if not town.owned.has(s) else town.NO_SQUARE
+	return [s, second] if second != town.NO_SQUARE else town.land.squares(s)
+
 ## The same as pictures with a number for the first page of the card.
 static func facts(sim, s: Vector2i) -> Array:
 	var c := contents(sim, s)
 	var out: Array = []
+	if room(sim.settlement, s).size() > 1:
+		out.append({"icon": "map", "text": "Double size", "tint": Color("#17403a")})
 	for entry in [["wood", int(c["wood"])], ["scrap", int(c["piles"])], ["food", int(c["bushes"])]]:
 		if entry[1] > 0:
 			out.append({"good": entry[0], "text": rounded(entry[1]) if entry[0] == "wood" else "×%d" % entry[1]})
@@ -140,8 +148,8 @@ static func nearby_lines(world, s: Vector2i) -> Array:
 			out.append("⚑ %s is here" % str(nb.def(id)["name"]))
 		elif absi(at.x - s.x) + absi(at.y - s.y) == 1:
 			out.append("Road toward %s" % str(nb.def(id)["name"]))
-	if town.nest_sections.has(s):
-		out.append("☠ %s in this land" % str(town.nest_sections[s]))
+	if town.nest_in(s) != "":
+		out.append("☠ %s in this land" % town.nest_in(s))
 	else:
 		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			if town.nest_sections.has(s + d) and town.is_revealed(s + d):
@@ -164,12 +172,9 @@ static func checklist(world, s: Vector2i) -> Array:
 	var rows: Array = []
 	var seen: bool = town.is_revealed(s)
 	rows.append({"id": "explored", "ok": seen, "text": "Explore it first: walk there to lift the fog." if not seen else "Explored"})
-	var nest: bool = seen and town.nest_sections.has(s)
-	rows.append({"id": "no_nest", "ok": not nest, "text": ("Clear the %s first." % str(town.nest_sections[s])) if nest else "No nest"})
-	var touches := false
-	for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		if town.owned.has(s + d):
-			touches = true
+	var nest: bool = seen and town.nest_in(s) != ""
+	rows.append({"id": "no_nest", "ok": not nest, "text": ("Clear the %s first." % town.nest_in(s)) if nest else "No nest"})
+	var touches: bool = town.land.squares(s).any(town.touches)
 	rows.append({"id": "touches", "ok": touches, "text": "Touches your land" if touches else "It must touch land you own."})
 	var coins: int = Commands.claim_coins(sim, s)
 	if coins > 0:
@@ -271,9 +276,6 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 		model["gives"] = gives(sim, s, job)
 		if not comes.is_empty():
 			lines.append("Comes with a %s" % str(town.spec(comes[0])["name"]))
-		var second: Vector2i = town.with_it(s)
-		if second != town.NO_SQUARE:
-			lines.append("With it: %s" % str(town.region_info(second)[0]))
 	if seen and town.adjacent(s):
 		var caption := "Claim this land · " + cost_words(town.claim_cost(s))
 		var coins: int = Commands.claim_coins(sim, s)

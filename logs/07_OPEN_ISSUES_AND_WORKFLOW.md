@@ -83,3 +83,9 @@ Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10
 - Play on a phone: speed, size of the warnings, length of the crossing, the Warden.
 - About 55 suites of the gate fail on old expectations, on `main` as well. Compare line by line with `main` until they are written anew. Not settled whether these show a real fault: `doors_tests` (3), `round2_trade_tests` (planks home again), `automation_tests` (2).
 - Not seen yet: the open gate in the valley, mines, the convoy's cart on the road, a squad on its way.
+
+## Open after the speed and land round (2026-12-28)
+- **A phone has not measured it.** Wanted: Menu, Settings, Speed line on, a picture of it at the end of a run. All figures so far are from a desktop processor.
+- Single long steps that are left: a planned building starts or a building falls (the walking map of the town is made anew, about 10 ms on a desktop), a save (about 5 ms). Next idea: put that map right for one building, as the map of the fight is now.
+- "Balance" gives a town of 24 people whose machines run themselves 9 Haulers, 15 Gatherers and no Maker, although the machines have places free. The same before this round; whether that is wanted is the owner's call.
+- `speed_tests` "with nobody there it goes on by itself, slower" calls `_room_at`, which is gone; fails on `main` as well.

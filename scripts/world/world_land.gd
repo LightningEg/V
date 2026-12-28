@@ -8,6 +8,7 @@ const Art = preload("res://scripts/view/field_art.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Pal = preload("res://scripts/view/outpost_palette.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const MapLayer = preload("res://scripts/ui/map_layer.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const TINTS := {"forest": Color(0.17, 0.30, 0.17, 0.72), "scrap": Color(0.40, 0.34, 0.30, 0.78), "farm": Color(0.50, 0.38, 0.20, 0.72), "open": Color(0.60, 0.62, 0.40, 0.55)}
 ## Beyond the pass: pale salt and mud, and yellow crust where the sulphur lies.
@@ -31,9 +32,7 @@ func show_land() -> void:
 	LookPass.paint_land(world, colours(world.settlement.land), types(world.settlement.land))
 	dress.build(world)
 	world.strategy_panel.name_land(world.settlement)
-	for child in world.get_children():
-		if child is Label3D and child.has_meta("region_marker"):
-			child.text = str(world.settlement.region_info(child.get_meta("section"))[0])
+	name_lands()
 	if root != null:
 		root.free()
 	root = Node3D.new()
@@ -46,6 +45,19 @@ func show_land() -> void:
 		root.add_child(view)
 		views.append(view)
 	refresh()
+
+## One name for each land, in the middle of it.
+func name_lands() -> void:
+	var land = world.settlement.land
+	for child in world.get_children():
+		if child is Label3D and child.has_meta("region_marker"):
+			var s: Vector2i = child.get_meta("section")
+			var all: Array = land.squares(s)
+			var both: bool = all.size() > 1 and all.all(world.settlement.is_revealed)
+			child.text = str(world.settlement.region_info(s)[0]) if not both or MapLayer._first(land, s) else ""
+			child.position = Valley.section_center(s) + Vector3(0, 0.45, 0)
+			if both:
+				child.position = (Valley.section_center(all[0]) + Valley.section_center(all[1])) * 0.5 + Vector3(0, 0.45, 0)
 
 static func colours(land) -> Image:
 	var img := Image.create(ACROSS, ACROSS, false, Image.FORMAT_RGBA8)
@@ -69,6 +81,7 @@ static func types(land) -> Image:
 
 ## Under fog nothing shows; a find that was taken has no mark over it any more.
 func refresh() -> void:
+	name_lands()
 	var town = world.settlement
 	for i in views.size():
 		var p: Dictionary = town.land.places[i]
@@ -87,6 +100,7 @@ func apply_event(event: Dictionary) -> bool:
 			world.hud.toast.push("You arrive with %s" % event["text"], "★")
 		"land_job":
 			world._sync_buildings()
+			LookPass.paint_land(world, colours(world.settlement.land), types(world.settlement.land))
 			var job: Dictionary = world.settlement.land.data["jobs"][event["job"]]
 			world.hud.toast.push("%s%s" % [job["name"], ". A %s stands there" % world.settlement.spec(event["building"])["name"] if event["building"] != "" else ""], "★")
 		"place_seen":

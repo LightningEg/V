@@ -220,8 +220,11 @@ func place(sim) -> void:
 	var taken := {HQ: true}
 	for id in sim.neighbors.order:
 		taken[sim.neighbors.places[id]["section"]] = true
+	var nests := {}
 	for nest in sim.nests.nests:
-		taken[nest["section"]] = true
+		nests[nest["section"]] = true
+	_join(taken, nests)
+	taken.merge(nests)
 	var kinds := _shuffled(data["places"].keys(), rng)
 	var home := _shuffled(BESIDE_HQ + CORNERS, rng)
 	var outer := Valley.old_sections().filter(func(s): return not Valley.is_home(s))
@@ -250,7 +253,8 @@ func _add_place(sim, rng: RandomNumberGenerator, kinds: Array, sections: Array, 
 			var cell := _free_place(sim.settlement, s, rng)
 			if cell.x == 9999:
 				continue
-			taken[s] = true
+			for square in squares(s):
+				taken[square] = true
 			kinds.erase(kind)
 			places.append({"kind": kind, "cell": cell, "seen": false, "done": false, "count": 0})
 			return
@@ -291,6 +295,85 @@ static func centre_of(town, cell: Vector2i) -> Vector3:
 	var a: Vector3 = town.cell_center(cell)
 	var b: Vector3 = town.cell_center(cell + Vector2i(PLACE - 1, PLACE - 1))
 	return (a + b) * 0.5
+
+# --- one land, two squares --------------------------------------------------------------------------------
+## ONE LAND WITH A LOT OF SPACE (owner, 2026-12-27: "you are giving me two lands, not a lot of one land"): most lands are two
+## squares with one name, one kind, one trait and one job. In the record both squares hold the same region, so nothing
+## else has to be saved. Squares with a village or the pass stay by themselves, and so does what is left over. A nest in one half has to be cleared for
+## the whole land; two nests are never in one land.
+const STEPS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
+
+## The squares of the land `s` lies in, `s` first.
+func squares(s: Vector2i) -> Array:
+	var out: Array = [s]
+	var id: String = regions.get(s, "")
+	if id != "":
+		for d in STEPS:
+			if regions.get(s + d, "") == id:
+				out.append(s + d)
+	return out
+
+## May these two be one land? They lie in the same belt, so the price, the danger and what grows there are the same.
+static func same_belt(a: Vector2i, b: Vector2i) -> bool:
+	return Valley.valid_section(a) and Valley.valid_section(b) and Valley.depth(a) == Valley.depth(b) and Valley.is_home(a) == Valley.is_home(b) and Valley.is_old(a) == Valley.is_old(b)
+
+## `b` becomes part of the land of `a`. A new dictionary, so that every figure kept for the old one is worked out anew.
+func join(a: Vector2i, b: Vector2i) -> void:
+	regions = regions.duplicate()
+	regions[b] = regions[a]
+
+## Pairs up the squares of a new run. Woods with woods first, then with open land, which is swallowed: more room to build.
+## The last land of its kind in a belt, a good one beside HQ and stony ground are never swallowed.
+func _join(alone: Dictionary, nests: Dictionary) -> void:
+	var rng := _rng("join")
+	var free := {}
+	var left := {} # belt -> kind or tag -> how many lands
+	for s in _shuffled(Valley.all_sections(), rng):
+		if s == HQ or s == pass_at():
+			continue
+		for key in _kinds(s):
+			left[key] = int(left.get(key, 0)) + 1
+		if not alone.has(s):
+			free[s] = true
+	while not free.is_empty():
+		# The one with the fewest neighbours to go with is next, so few are left over.
+		var s := Vector2i(99, 99)
+		var least := 9
+		for at in free:
+			var many := STEPS.filter(func(d): return free.has(at + d) and same_belt(at, at + d) and not (nests.has(at) and nests.has(at + d))).size()
+			if many < least:
+				least = many
+				s = at
+		free.erase(s)
+		var best := {}
+		for d in STEPS:
+			var other: Vector2i = s + d
+			if not free.has(other) or not same_belt(s, other) or (nests.has(s) and nests.has(other)):
+				continue
+			for pair in [[s, other], [other, s]]:
+				var worth := _worth(pair[0], pair[1], left)
+				if worth > 0 and (best.is_empty() or worth > best["worth"]):
+					best = {"worth": worth, "stays": pair[0], "goes": pair[1], "other": other}
+		if best.is_empty():
+			continue
+		for key in _kinds(best["goes"]):
+			left[key] -= 1
+		join(best["stays"], best["goes"])
+		free.erase(best["other"])
+
+func _kinds(s: Vector2i) -> Array:
+	var belt := [Valley.is_home(s), Valley.is_old(s)]
+	return [belt + [type_of(s)]] + region(s).get("tags", []).map(func(tag): return belt + [tag])
+
+## How well `goes` becomes part of `stays`: 0 = not at all.
+func _worth(stays: Vector2i, goes: Vector2i, left: Dictionary) -> int:
+	if (type_of(stays) == "farm" and NO_FIELDS.has(goes) and Valley.is_home(goes)) or (Valley.is_home(goes) and region(goes).has("bonus") and type_of(goes) != "farm"):
+		return 0
+	if _kinds(goes).any(func(key): return int(left[key]) <= (2 if str(key.back()) in ["forest", "scrap", "farm", "open"] and not Valley.is_home(goes) else 1)):
+		return 0
+	var a := type_of(stays)
+	var b := type_of(goes)
+	return 3 if a == b else (2 if b == "open" else 1)
 
 # --- what a section is ----------------------------------------------------------------------------------
 const PASS_INFO := {"name": "The pass", "type": "open", "text": "The way out of the valley"}
@@ -401,8 +484,9 @@ func bring(sim, s: Vector2i) -> String:
 	if not jobs.has(s):
 		return ""
 	for kind in brings(jobs[s], s):
-		if sim.settlement.has_blueprint(kind) and _build_free(sim, kind, s * 8 + Vector2i(3, 3)).x != 9999:
-			return kind
+		for square in squares(s) if sim.settlement.has_blueprint(kind) else []:
+			if sim.settlement.owned.has(square) and _build_free(sim, kind, square * 8 + Vector2i(3, 3)).x != 9999:
+				return kind
 	return ""
 
 func extra_store(s: Vector2i) -> int:
@@ -415,9 +499,13 @@ static func section_of(p: Dictionary) -> Vector2i:
 func rule(p: Dictionary) -> Dictionary:
 	return data["places"][p["kind"]]
 
+## The special place of the land this square belongs to.
 func place_at(s: Vector2i) -> Dictionary:
+	if places.is_empty():
+		return {}
+	var all := squares(s)
 	for p in places:
-		if section_of(p) == s:
+		if all.has(section_of(p)):
 			return p
 	return {}
 
@@ -508,34 +596,47 @@ func gather_bonus(role: String, owned: Dictionary) -> float:
 	return _bonus[role]
 
 func _gather_bonus(role: String, owned: Dictionary) -> float:
+	return 1.0 + minf(LAND_MOST, LAND_STEP * lands_of(LAND_GOOD.keys().filter(func(type): return LAND_GOOD[type] == role), owned))
+
+## How many lands of these kinds are among the squares owned: a land of two squares is one.
+func lands_of(types: Array, owned: Dictionary) -> int:
 	var many := 0
+	var seen := {}
 	for s in owned:
-		if s != HQ and str(LAND_GOOD.get(type_of(s), "")) == role:
-			many += 1
-	return 1.0 + minf(LAND_MOST, LAND_STEP * many)
+		if s == HQ or not types.has(type_of(s)):
+			continue
+		var id: Variant = regions.get(s, s)
+		many += 0 if seen.has(id) else 1
+		seen[id] = true
+	return many
 
 ## A machine on its good ground: 1.3 = 30% faster.
 ## Kept for each machine: the land and its special places stay what they are for a whole run.
 var _work := {}
 var _work_of := []
 func work_factor(kind: String, anchor: Vector2i) -> float:
-	if _work_of.is_empty() or not is_same(_work_of[0], places) or not is_same(_work_of[1], regions) or _work_of[2] != [places.size(), regions.size(), number, jobs.hash()]:
-		_work_of = [places, regions, [places.size(), regions.size(), number, jobs.hash()]]
-		_work = {}
+	ground()
 	var key := [kind, anchor]
 	if not _work.has(key):
 		_work[key] = _work_factor(kind, anchor)
 	return _work[key]
+
+## A number that goes up when what the land does for machines has changed.
+var _grounds := 0
+func ground() -> int:
+	if _work_of.is_empty() or not is_same(_work_of[0], places) or not is_same(_work_of[1], regions) or _work_of[2] != [places.size(), regions.size(), number, jobs.hash()]:
+		_work_of = [places, regions, [places.size(), regions.size(), number, jobs.hash()]]
+		_work = {}
+		_grounds += 1
+	return _grounds
 
 func _work_factor(kind: String, anchor: Vector2i) -> float:
 	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
 	var out := (home_work(kind) if at_home(kind, s) else 1.0) * float(_job(s).get("faster", 1.0))
 	if trait_of(s).get("kinds", []).has(kind):
 		out *= float(trait_of(s)["faster"])
-	for p in places:
-		if section_of(p) == s and rule(p).get("kinds", []).has(kind):
-			return out * float(rule(p)["faster"])
-	return out
+	var p := place_at(s)
+	return out * float(rule(p)["faster"]) if not p.is_empty() and rule(p).get("kinds", []).has(kind) else out
 
 ## Wide ground and Old foundations: what a building in this section costs, as a share.
 ## `role`: the job of the land makes homes or towers cheaper.

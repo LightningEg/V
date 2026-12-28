@@ -255,16 +255,18 @@ static func ranked(sim, from: Vector3, ids: Array, by_walk: bool = true) -> Arra
 
 ## The nearest hub to a point by walk time ("" when there is none).
 static func nearest_hub(sim, from: Vector3) -> String:
-	var order := ranked(sim, from, hub_ids(sim))
-	return str(order[0]) if not order.is_empty() else ""
+	return _first(sim, from, true)
 
 ## Round trip (s) from a point to its nearest hub and back; -1 when no hub can be walked to.
 static func round_trip(sim, from: Vector3) -> float:
-	var best := INF
-	var cell := _walkable_near(sim.settlement, sim.settlement.worker_nav, from)
-	for id in hub_ids(sim):
-		best = minf(best, _walk_from(sim, from, cell, str(id)))
-	return best * 2.0 if best < INF else -1.0
+	var town = sim.settlement
+	var cell := _walkable_near(town, town.worker_nav, from)
+	if cell.x <= -9999:
+		return -1.0
+	var steps := _near(sim, true).steps_to(_solid(town.worker_nav), _index(cell))
+	if steps < 0:
+		return -1.0
+	return (float(steps) + Rules.planar_delta(from, town.nav_point(cell)).length()) / float(sim.config["workers"]["speed"]) * 2.0
 
 ## Is a section far from storage (its round trip to the nearest hub is past the ring)? Land no worker
 ## can walk to yet (-1) is not flagged: the card has no time to show for it.
@@ -277,10 +279,99 @@ static func gives_out(id: String) -> bool:
 
 ## Where goods for this destination are fetched: the hub or Drop point nearest to it ("" when there is none).
 static func pickup(sim, to: Vector3) -> String:
-	for id in _order(sim, to):
-		if gives_out(str(id)):
-			return str(id)
-	return ""
+	return _first(sim, to, false)
+
+## WHO IS NEAREST (owner, 2026-12-27: "I still see some fps drop at end game"). One walk over the map that starts at
+## every store at once and stops as soon as it has come to the place that is asked for. A distance field for each store
+## says the same, but in a town with 14 of them that was 40 to 70 ms in the step after every building and every wall
+## that fell. The full order of all doors (drop_order) still uses the fields.
+class Near extends RefCounted:
+	var made_of := []
+	var ids: Array = []
+	var points: Array = []
+	## Steps from each cell to the nearest store (-1: not walked to yet), and which stores are that near, one bit each.
+	var dist := PackedInt32Array()
+	var who := PackedInt64Array()
+	var rim := PackedInt32Array()
+	var at := 0
+	var found := {}
+
+	## The edge of the map is always solid, so a step never leaves it. A cell is asked for when all of its distance is done.
+	func steps_to(mask: PackedByteArray, cell: int) -> int:
+		while dist[cell] < 0 and not rim.is_empty():
+			var next := PackedInt32Array()
+			var step := at + 1
+			for i in rim:
+				var from := who[i]
+				for j in [i - 1, i + 1, i - WIDTH, i + WIDTH]:
+					if mask[j] != 0:
+						continue
+					if dist[j] < 0:
+						dist[j] = step
+						who[j] = from
+						next.append(j)
+					elif dist[j] == step:
+						who[j] |= from
+			rim = next
+			at = step
+		return dist[cell]
+
+## More stores than bits: then the long way (_order).
+const MOST_NEAR := 62
+
+static func _near(sim, hubs_only: bool) -> Near:
+	var town = sim.settlement
+	var grid: AStarGrid2D = town.worker_nav
+	var key := "near_hubs" if hubs_only else "near"
+	var made_of := [sim.inventory.get_instance_id(), sim.inventory.doors]
+	var near: Near = grid.get_meta(key) if grid.has_meta(key) else null
+	if near != null and near.made_of == made_of:
+		return near
+	near = Near.new()
+	near.made_of = made_of
+	near.ids = sim.inventory.holder_ids().filter(func(id): return is_hub(str(id)) or (not hubs_only and is_drop_point(str(id))))
+	near.points = near.ids.map(func(id): return point_of(sim, str(id)))
+	near.dist.resize(WIDTH * WIDTH)
+	near.dist.fill(-1)
+	near.who.resize(WIDTH * WIDTH)
+	for i in mini(near.ids.size(), MOST_NEAR):
+		var start := _walkable_near(town, grid, near.points[i])
+		if start.x > -9999:
+			var cell := _index(start)
+			if near.dist[cell] < 0:
+				near.dist[cell] = 0
+				near.rim.append(cell)
+			near.who[cell] |= 1 << i
+	grid.set_meta(key, near)
+	return near
+
+## The store nearest to a point: by steps, then in a straight line, then the older one. The same as the first of ranked().
+static func _first(sim, to: Vector3, hubs_only: bool) -> String:
+	var near := _near(sim, hubs_only)
+	var key := Vector2i(roundi(to.x * 100.0), roundi(to.z * 100.0))
+	if near.found.has(key):
+		return near.found[key]
+	var best := ""
+	if near.ids.size() > MOST_NEAR:
+		best = str(ranked(sim, to, near.ids)[0])
+	else:
+		var grid: AStarGrid2D = sim.settlement.worker_nav
+		var cell := _walkable_near(sim.settlement, grid, to)
+		var those := -1 # nobody walks there: all of them, in a straight line
+		if cell.x > -9999 and near.steps_to(_solid(grid), _index(cell)) >= 0:
+			those = near.who[_index(cell)]
+		var best_line := INF
+		for i in near.ids.size():
+			if those & (1 << i) == 0:
+				continue
+			var line: float = Rules.planar_delta(to, near.points[i]).length()
+			if line < best_line:
+				best_line = line
+				best = str(near.ids[i])
+	if near.found.size() >= 1024:
+		near.found.clear()
+	near.found[key] = best
+	return best
 
 ## Every door near a point: hubs and Drop points nearest first, then any other holder (Camps) nearest first.
 ## The order only depends on the layout and the holders, so it is kept with the distance fields (dropped
@@ -330,7 +421,7 @@ static func _new_orders(sim, holders: Array, grid: AStarGrid2D) -> Dictionary:
 static func drop_target(sim, near: Vector3, qty: int = 1) -> String:
 	if sim.inventory.free_storage() < maxi(1, qty):
 		return ""
-	return str(drop_order(sim, near)[0])
+	return _first(sim, near, false)
 
 ## Hub card: the buildings that use this hub (it is their nearest hub). {"stations": n, "houses": n, "camps": n}
 static func users_of(sim, hub: String) -> Dictionary:

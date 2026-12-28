@@ -215,9 +215,68 @@ func supplied(id: String) -> bool:
 			return false
 	return true
 
+## THE HOMES ASK TOGETHER (owner, 2026-12-27: "Can we aggregate and calculate once. So 2 homes need x, not every home
+## calculating"). All homes are looked at once in a step of the simulation; when goods come into one, only that one is
+## looked at again (`_moved`).
+##   room: home -> good -> units that still fit      all: good -> the same of all homes together
+##   asks: home -> goods it wants brought now (less than half full, or a part of a day over)
+##   fed: home -> holds all it needs for a day       hungry: how many do not
+## Half a buffer is one full day. A part of a day on top (3 water at 2 a day) would leave the house short tomorrow morning, so
+## that is topped up as well. A home nobody lives in takes its supplies, but nothing to enjoy.
+func table() -> Dictionary:
+	var kept: Variant = sim.job_board._memo
+	if kept != null and kept.has("table") and kept["table"]["of"] == sim.settlement.revision:
+		return kept["table"]
+	var out := {"of": sim.settlement.revision, "room": {}, "all": {}, "asks": {}, "fed": {}, "hungry": 0, "lived_in": sim.job_board._lived_in()}
+	for id in house_ids():
+		_look(out, id)
+	if kept != null:
+		kept["table"] = out
+	return out
+
+func _look(out: Dictionary, id: String) -> void:
+	var row := lists(building_of(id))
+	var has: Dictionary = state_of(id)["supplies"]
+	var part := float(sim.config["jobs"]["request_fraction"])
+	var room := {}
+	var asks: Array = []
+	for good in row["takes" if out["lived_in"].has(id) else "wanted"]:
+		var most: int = row["cap"][good]
+		var holds := int(has.get(good, 0))
+		room[good] = maxi(0, most - holds)
+		out["all"][good] = int(out["all"].get(good, 0)) + room[good]
+		if room[good] > 0 and (float(holds) < float(most) * part + 0.001 or holds % maxi(1, most / BUFFER_DAYS) != 0):
+			asks.append(good)
+	var fed := true
+	for good in row["need"]:
+		fed = fed and int(has.get(good, 0)) >= int(row["need"][good])
+	out["room"][id] = room
+	out["fed"][id] = fed
+	out["hungry"] += 0 if fed else 1
+	out["asks"][id] = asks
+
+## Goods came into this home or left it.
+func _moved(id: String) -> void:
+	var kept: Variant = sim.job_board._memo
+	if kept == null: # not in a step: what was counted before no longer holds
+		sim.job_board.forget()
+		return
+	if not kept.has("table"):
+		return
+	var out: Dictionary = kept["table"]
+	if out["of"] != sim.settlement.revision or not out["room"].has(id):
+		kept.erase("table")
+		return
+	for good in out["room"][id]:
+		out["all"][good] -= out["room"][id][good]
+	out["hungry"] -= 0 if out["fed"][id] else 1
+	_look(out, id)
+
 ## Owner decision "Houses first": some built house is not supplied, so it waits on goods (the claim is not
 ## saved for until none does). Derived.
 func houses_waiting() -> bool:
+	if sim.job_board._memo != null:
+		return int(table()["hungry"]) > 0
 	for id in house_ids():
 		if not supplied(id):
 			return true
@@ -237,6 +296,7 @@ func accept(id: String, good: String, amount: int) -> int:
 		var state := state_of(id)
 		state["supplies"][good] = supply_count(id, good) + moved
 		Comforts.serve(self, id)
+		_moved(id)
 		if not was_supplied and supplied(id) and building_of(id).get("kind", "") == "house":
 			# "Founders move in": a house that just became supplied takes shelter residents into its free
 			# beds at once, and they count toward the tier (refresh: beds, tier, promotions).
@@ -259,6 +319,7 @@ func release(id: String) -> bool:
 	if not goods.is_empty() and not sim.inventory.transact({}, goods):
 		return false
 	state["supplies"] = {}
+	_moved(id)
 	return true
 
 func forget(id: String) -> void:
@@ -455,6 +516,7 @@ func on_day(day: int) -> void:
 		else:
 			state["missed_days"] = int(state["missed_days"]) + 1
 		Comforts.serve(self, id)
+		_moved(id)
 	update_settlement_tier()
 	update_people()
 	Growth.on_dawn(sim, day)

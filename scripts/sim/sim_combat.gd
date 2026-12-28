@@ -452,27 +452,28 @@ func blocked(p: Vector3) -> bool:
 	return not Valley.inside(p, 1.0) or _grid.is_point_solid(sim.settlement.nav_id(p))
 
 ## Attackers walk round things when that is short and break through when it is not.
+## The map the infected walk by. A building that came or went is put into it or taken out of it; the whole map is made only
+## once (it was made anew after every change of the town, a plan or a site too: 5 to 12 ms in a big one).
+var _standing := {} # anchor -> rect of what is in the map
+var _ground: Array = [] # the fixed things it was made with
 func _refresh_grid() -> void:
 	if _grid != null and _grid_key == sim.settlement.revision:
 		return
 	_grid_key = sim.settlement.revision
-	var grid := AStarGrid2D.new()
-	grid.region = Rect2i(Valley.NAV_MIN, Valley.NAV_MIN, Valley.NAV_MAX - Valley.NAV_MIN + 1, Valley.NAV_MAX - Valley.NAV_MIN + 1)
-	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	grid.update()
-	for i in range(Valley.NAV_MIN, Valley.NAV_MAX + 1):
-		for c in [Vector2i(i, Valley.NAV_MIN), Vector2i(i, Valley.NAV_MAX), Vector2i(Valley.NAV_MIN, i), Vector2i(Valley.NAV_MAX, i)]:
-			grid.set_point_solid(c, true)
-	_solids = []
-	for rect in sim.settlement.obstacles:
-		if rect != HQ_RECT:
-			_mark(grid, rect.grow(0.25), -1.0)
-	_solids.append({"rect": HQ_RECT, "type": "hq", "anchor": Vector2i.ZERO})
-	_mark(grid, HQ_RECT, THROUGH)
+	if _grid == null or _ground != sim.settlement.obstacles:
+		_new_grid()
+	var now := {}
+	_solids = [{"rect": HQ_RECT, "type": "hq", "anchor": Vector2i.ZERO}]
 	for b in sim.settlement.buildings:
 		_solids.append({"rect": b["rect"], "type": "building", "anchor": b["anchor"], "kind": b["kind"]})
-		_mark(grid, b["rect"], THROUGH)
+		now[b["anchor"]] = b["rect"]
+	var gone := _standing.keys().filter(func(anchor): return now.get(anchor) != _standing[anchor])
+	for anchor in gone:
+		_mark(_grid, _standing[anchor], 1.0)
+	for anchor in now:
+		if _standing.get(anchor) != now[anchor] or gone.any(func(at): return _standing[at].intersects(now[anchor])):
+			_mark(_grid, now[anchor], THROUGH)
+	_standing = now
 	_solid_at = {}
 	for i in _solids.size():
 		var rect: Rect2 = _solids[i]["rect"]
@@ -482,6 +483,22 @@ func _refresh_grid() -> void:
 				if not _solid_at.has(c):
 					_solid_at[c] = []
 				_solid_at[c].append([rect, i])
+
+func _new_grid() -> void:
+	_ground = sim.settlement.obstacles.duplicate()
+	_standing = {}
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(Valley.NAV_MIN, Valley.NAV_MIN, Valley.NAV_MAX - Valley.NAV_MIN + 1, Valley.NAV_MAX - Valley.NAV_MIN + 1)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.update()
+	for i in range(Valley.NAV_MIN, Valley.NAV_MAX + 1):
+		for c in [Vector2i(i, Valley.NAV_MIN), Vector2i(i, Valley.NAV_MAX), Vector2i(Valley.NAV_MIN, i), Vector2i(Valley.NAV_MAX, i)]:
+			grid.set_point_solid(c, true)
+	for rect in _ground:
+		if rect != HQ_RECT:
+			_mark(grid, rect.grow(0.25), -1.0)
+	_mark(grid, HQ_RECT, THROUGH)
 	_grid = grid
 
 func _mark(grid: AStarGrid2D, rect: Rect2, weight: float) -> void:

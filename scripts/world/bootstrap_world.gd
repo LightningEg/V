@@ -936,7 +936,9 @@ func _apply_sim_events() -> void:
 				var info: Array=settlement.region_info(event["section"])
 				var nest_here: Dictionary=sim.nests.nest_at(event["section"])
 				var found_nest: bool=not nest_here.is_empty() and not nest_here["cleared"]
-				news.tell("Discovered %s%s" % [info[0], " · %s" % nest_here["name"] if found_nest else ""], "⚑", "land")
+				if not _told_lands.has(settlement.land.squares(event["section"]).max()): # the other half of a land is no news
+					_told_lands[settlement.land.squares(event["section"]).max()]=true
+					news.tell("Discovered %s%s" % [info[0], " · %s" % nest_here["name"] if found_nest else ""], "⚑", "land")
 				_refresh_fog()
 				combat.refresh_nest_views()
 				world_pass.refresh()
@@ -3363,6 +3365,9 @@ func fogged_sections() -> Array:
 		if not settlement.is_revealed(section):
 			out.append(section)
 	return out
+
+## The lands whose finding was told: one of two squares is told once.
+var _told_lands:={}
 
 func _refresh_perimeter() -> void:
 	var old:=territory_extra.get_node_or_null("Perimeter")

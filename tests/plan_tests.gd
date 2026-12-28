@@ -9,6 +9,7 @@ const PlanPage = preload("res://scripts/ui/plan_page.gd")
 const InOut = preload("res://scripts/ui/in_out.gd")
 const SectionCard = preload("res://scripts/ui/section_card.gd")
 const Valley = preload("res://scripts/core/valley.gd")
+const Land = preload("res://scripts/sim/sim_land.gd")
 const MAIN := preload("res://scenes/main.tscn")
 const SAVE_PATH := "user://plan_tests.save"
 var n := 0
@@ -195,6 +196,7 @@ func _jobs() -> void:
 	var had: int = town.buildings.size()
 	var done: Dictionary = sim.apply({"cmd": "strategy", "action": "claim", "id": "stores", "cell": target})
 	check(done["ok"] and town.owned.has(target) and town.owned.has(second), "one claim, two squares (%s)" % str(done.get("reason", "")))
+	_one_land(sim, target, second)
 	check(town.land.job_of(target) == "stores" and town.land.job_of(second) == "stores", "both have the job that was chosen")
 	check(town.buildings.size() == had + 1 and town.buildings.back()["kind"] in ["warehouse", "depot"], "it brings one building of its job")
 	check(points >= 1, "the card says how much stronger attacks get (+%d)" % points)
@@ -212,6 +214,57 @@ func _jobs() -> void:
 	check(town.land.valid_data(town.land.snapshot(), cfg["content"]), "the jobs can be saved")
 	var old := make(0)
 	check(old.settlement.with_it(Vector2i(0, 1)) == old.settlement.NO_SQUARE and not old.settlement.land.has_jobs(), "none of it in the land as it always was")
+
+## Owner, 2026-12-27: "you are giving me two lands, not a lot of one land".
+func _one_land(sim, a: Vector2i, b: Vector2i) -> void:
+	var land = sim.settlement.land
+	check(land.info(a) == land.info(b) and land.type_of(a) == land.type_of(b) and land.trait_of(a) == land.trait_of(b) and land.squares(a) == [a, b], "both squares are one land: one name, one kind, one trait (%s)" % str(land.info(a)))
+	var type: String = land.type_of(a)
+	check(land.lands_of([type], {Vector2i(1, 1): true, a: true, b: true}) == 1, "and it counts once")
+	sim.apply({"cmd": "land_job", "cell": b, "job": "work"})
+	check(land.job_of(a) == "work" and land.job_of(b) == "work", "a new job is for all of it")
+	sim.apply({"cmd": "land_job", "cell": a, "job": "stores"})
+	var pairs := 0
+	var wrong := 0
+	for number in range(1, 13):
+		var other := make(number)
+		var ground = other.settlement.land
+		var kinds := {}
+		for s in Valley.all_sections():
+			var all: Array = ground.squares(s)
+			pairs += all.size() - 1
+			kinds[ground.type_of(s)] = true
+			var nests: int = all.filter(func(at): return not other.nests.nest_at(at).is_empty()).size()
+			wrong += int(all.size() > 2 or nests > 1 or not ground.same_belt(all[0], all[-1]) or all.size() == 2 and (all.has(ground.HQ) or all.has(ground.pass_at()) or all.any(func(at): return other.settlement.village_sections.has(at))))
+		wrong += int(not Land.valid_data(ground.snapshot(), other.config["content"]) or kinds.size() != 4)
+		var home := {}
+		for s in Valley.all_sections():
+			if Valley.is_home(s) and s != ground.HQ:
+				home[ground.type_of(s)] = true
+		wrong += int(home.size() < 4)
+	check(wrong == 0, "in 12 runs a land is two squares at most, in one belt, with one nest at most, and home keeps every kind (%d wrong)" % wrong)
+	# Claimed from its far half, one half still in the fog: refused without goods and nothing is seen; then all of it at once.
+	var town = make(19).settlement
+	var far := Vector2i(99, 99)
+	for s in Valley.all_sections():
+		var all: Array = town.land.squares(s)
+		if all.size() == 2 and not Valley.is_home(s) and Valley.depth(s) == 1 and town.nest_in(s) == "" and not town.touches(s):
+			for d in town.land.STEPS:
+				if Valley.is_home(all[1] + d):
+					far = s
+					town.owned[all[1] + d] = true
+	check(far.x < 90, "fixture: a land beside home, from its far half")
+	var run := make(19)
+	run.settlement.owned.merge(town.owned)
+	run.settlement.revealed[far] = true
+	var near: Vector2i = run.settlement.land.squares(far)[1]
+	run.neighbors.coins = 900
+	check(not run.apply({"cmd": "strategy", "action": "claim", "cell": far})["ok"] and not run.settlement.is_revealed(near), "without the goods nothing is claimed and nothing seen")
+	_rich(run)
+	run.neighbors.coins = 900
+	var done: Dictionary = run.apply({"cmd": "strategy", "action": "claim", "cell": far})
+	check(done["ok"] and run.settlement.owned.has(far) and run.settlement.owned.has(near) and run.settlement.is_revealed(near), "one claim takes both halves, the near one first (%s)" % str(done["reason"]))
+	check(pairs / 2 / 12 >= 16, "most lands have the double space (%d a run)" % (pairs / 2 / 12))
 
 func _plan() -> void:
 	var sim := make(151)

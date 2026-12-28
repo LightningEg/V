@@ -205,7 +205,7 @@ func on_way(id: String, good: String, except = null) -> int:
 func missing(good: String) -> int:
 	if not open.values().any(func(order): return bool(order["accepted"])):
 		return 0
-	var memo: Variant = sim.job_board._memo
+	var memo: Variant = sim.job_board._step
 	var key := "order:" + good
 	if memo != null and memo.has(key):
 		return memo[key]

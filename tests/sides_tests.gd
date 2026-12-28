@@ -53,6 +53,7 @@ func _run() -> void:
 	_built()
 	_standing()
 	_next_square()
+	_corners()
 	print("Sides ready made: %d/%d" % [n - fail, n])
 	quit(1 if fail > 0 else 0)
 
@@ -142,3 +143,87 @@ func _next_square() -> void:
 	var gaps := range(1, xs.size()).map(func(i): return xs[i] - xs[i - 1])
 	check(town.buildings.filter(func(b): return b["kind"] == "gate").size() == 2, "each square has its own gate")
 	check(xs.size() == 4 and gaps.max() <= Walls.TOWERS_APART and gaps.min() >= 2, "along two squares no gap between towers is over six cells (%s)" % str(xs))
+
+## Every cell from which foreign land is one step away, straight or over the corner, and that nothing stands on.
+func open_cells(town) -> Array:
+	var out: Array = []
+	for s in town.owned:
+		for x in 8:
+			for y in 8:
+				var c: Vector2i = s * 8 + Vector2i(x, y)
+				if town.occupied.get(c, "") in ["wall", "gate", "guard_tower"]:
+					continue
+				for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+					var next: Vector2i = town.section_of(c + d)
+					if Town.Valley.valid_section(next) and not town.owned.has(next):
+						out.append(c)
+						break
+	return out
+
+## Owner, 2026-12-27: "there is a bug where a corner has no wall and it is not joined": the inner corner of uneven land.
+func _corners() -> void:
+	var goods := {"planks": 1500, "scrap": 1500, "metal": 1500, "bricks": 1500, "wood": 1500, "tools": 200}
+	# An L: the north side of (2,1) and the east side of (1,0) meet over the corner of (1,1).
+	var bend := Vector2i(15, 8)
+	var sim := town_with([Vector2i(1, 0), Vector2i(2, 1)], goods)
+	var town = sim.settlement
+	check(town.is_bend(bend) and town.is_edge(bend) and not town.preview("shelter", bend, false)["ok"], "the inner corner is kept for a wall")
+	var rows: Array = Walls.view(sim, Vector2i.UP, Vector2i(2, 1))["missing"]
+	check(rows.any(func(p): return p["anchor"] == bend and p["kind"] == "wall") and rows.size() == 9, "the side takes the corner it ends in with it")
+	var stock: int = sim.inventory.available("planks")
+	var done := build(sim, "2_1_north", Vector2i.UP, "")
+	var anchors: Array = done["events"].filter(func(e): return e["type"] == "side_placed")[0]["anchors"]
+	check(anchors.has(bend) and sim.apply({"cmd": "strategy", "action": "undo_side", "cells": anchors})["ok"] and not town.occupied.has(bend) and sim.inventory.available("planks") == stock, "Undo takes the corner back too")
+	build(sim, "2_1_north", Vector2i.UP, "")
+	check(not Walls.view(sim, Vector2i.RIGHT, Vector2i(1, 0))["missing"].any(func(p): return p["anchor"] == bend), "the other side does not build it a second time")
+	finish_all(sim)
+	check(Walls.view(sim, Vector2i.UP, Vector2i(2, 1))["raise"]["anchors"].has(bend) or town.building_level(town.building_at_anchor(bend)) >= town.max_level("wall"), "Upgrade raises it with the side")
+	# Many shapes, all sides with one tap each: no cell is left open, on land bought at once or square by square.
+	var holes := 0
+	var inside := 0
+	var towns := 0
+	for tower in ["", "guard_tower"]:
+		for seed_value in 5:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed_value
+			var land: Array = [Vector2i(1, 1)]
+			for i in 5:
+				var next: Array = []
+				for s in land:
+					for w in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+						if Town.Valley.valid_section(s + w) and not land.has(s + w) and not next.has(s + w):
+							next.append(s + w)
+				land.append(next[rng.randi() % next.size()])
+			for grown in [false, true]:
+				sim = town_with([] if grown else land, goods)
+				town = sim.settlement
+				_wall_in(sim, tower)
+				if grown:
+					for s in land.slice(1):
+						town.revealed[s] = true
+						sim.neighbors.coins = 5000
+						if sim.apply({"cmd": "strategy", "action": "claim", "cell": s})["ok"]:
+							_wall_in(sim, tower)
+				towns += 1
+				holes += open_cells(town).size()
+				inside += town.buildings.filter(func(b): return town.is_defence(b["kind"]) and not town.is_edge(b["anchor"])).size()
+	check(holes == 0, "every wall is joined in %d towns of all shapes (%d open cells)" % [towns, holes])
+	check(inside == 0, "and claiming the square before a corner leaves no piece in the middle of the land (%d)" % inside)
+
+func _wall_in(sim, tower: String) -> void:
+	for one in Walls.list(sim.settlement):
+		build(sim, one["id"], one["way"], tower)
+	for i in 40:
+		if sim.settlement.sites.is_empty() and sim.settlement.plans.is_empty():
+			break
+		for id in sim.site_ids():
+			var site = sim.sites[id]
+			for good in site.needs:
+				site.delivered[good] = int(site.needs[good])
+			sim.inventory.release_site(id)
+			sim.settlement.complete_site(id)
+			sim.sites.erase(id)
+		while not sim.settlement.start_next_plan([]).is_empty():
+			pass
+		sim.sync_sites()
+	sim.drain_events()

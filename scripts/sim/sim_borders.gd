@@ -14,6 +14,61 @@ const ORDER := {"gate": 0, "wall": 1}
 
 ## Moves everything that faced `section` (just claimed). Returns [{kind, from, to}].
 static func push(sim, section: Vector2i) -> Array:
+	var moved := _push(sim, section)
+	moved.append_array(_straighten(sim, section))
+	return moved
+
+## The piece of an inner corner (settlement.is_bend) stands in the middle of the land once the square before it is claimed: it
+## goes to the nearest place of the new edge that is still open, or is taken down and its goods come back.
+static func _straighten(sim, section: Vector2i) -> Array:
+	var town = sim.settlement
+	var last: int = Settlement.SECTION - 1
+	var out: Array = []
+	for way in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+		var home: Vector2i = section + way
+		if not town.owned.has(home):
+			continue
+		var c: Vector2i = home * Settlement.SECTION + Vector2i(last if way.x < 0 else 0, last if way.y < 0 else 0)
+		if town.is_edge(c):
+			continue
+		for plan in town.plans.duplicate():
+			if plan["anchor"] == c and town.is_defence(plan["kind"]):
+				town.cancel_plan(plan["id"])
+		var site: int = town.site_at(c)
+		if site >= 0 and town.is_defence(town.sites[site]["kind"]):
+			sim.cancel_site(town.sites[site]["id"])
+		var at: int = town.building_at_anchor(c)
+		if at < 0 or not town.is_defence(town.buildings[at]["kind"]) or town.site_at(c) >= 0:
+			continue
+		var piece: Dictionary = town.buildings[at]
+		var open: Array = []
+		for x in Settlement.SECTION:
+			for y in Settlement.SECTION:
+				var to: Vector2i = section * Settlement.SECTION + Vector2i(x, y)
+				if town.is_edge(to) and not town.occupied.has(to) and not town.reserved.has(to):
+					open.append(to)
+		open.sort_custom(func(a, b): return [(a - c).length_squared(), a] < [(b - c).length_squared(), b])
+		var before: Array = town.buildings.duplicate()
+		town.lift(piece)
+		town.relaid()
+		var to := Vector2i(-99, -99)
+		for place in open:
+			_clear(sim, [place])
+			if town.set_down(piece, place):
+				to = place
+				break
+		if to.x < -90:
+			town.put_back(before)
+			if not town.demolish(c): # no room in the stores for its goods
+				continue
+			sim.combat.hurt.erase(c)
+		else:
+			out.append({"kind": piece["kind"], "from": c, "to": to})
+			sim.combat.moved({c: to})
+			town.move_raises({c: to})
+	return out
+
+static func _push(sim, section: Vector2i) -> Array:
 	var town = sim.settlement
 	var rows: Array = [] # [building, way]
 	for way in WAYS:

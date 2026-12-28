@@ -161,6 +161,7 @@ func configure(station_id: String, building_kind: String, building_anchor: Vecto
 	alone = recipe.get("alone", [])
 	recipe_in = {}
 	recipe_out = {}
+	_caps_of = -1
 	input = {}
 	output = {}
 	for good in recipe["inputs"]:
@@ -187,6 +188,7 @@ func replace_recipe(recipe: Dictionary) -> void:
 	min_tier = str(recipe.get("min_tier", "survivors"))
 	work_seconds = float(recipe["work_seconds"])
 	progress = share * work_seconds
+	_caps_of = -1
 	for good in recipe["inputs"]:
 		recipe_in[good] = int(recipe["inputs"][good])
 	for good in recipe["outputs"]:
@@ -211,12 +213,17 @@ func _never_waits() -> void:
 ## Share of the input buffer one good may fill, so a multi-input recipe can never be
 ## starved by one good filling the whole buffer.
 func input_cap(good: String) -> int:
-	if not recipe_in.has(good):
-		return 0
-	var need_total := 0
-	for g in recipe_in:
-		need_total += int(recipe_in[g])
-	return maxi(int(recipe_in[good]), int(floor(float(input_capacity) * float(recipe_in[good]) / float(need_total))))
+	if _caps_of != input_capacity or _caps.size() != recipe_in.size():
+		_caps_of = input_capacity
+		_caps = {}
+		var need_total := 0
+		for g in recipe_in:
+			need_total += int(recipe_in[g])
+		for g in recipe_in:
+			_caps[g] = maxi(int(recipe_in[g]), int(floor(float(input_capacity) * float(recipe_in[g]) / float(need_total))))
+	return _caps.get(good, 0)
+var _caps := {} # kept until the level or the recipe changes
+var _caps_of := -1
 
 func input_room_for(good: String) -> int:
 	return maxi(0, mini(input_cap(good) - int(input.get(good, 0)), input_capacity - input_total()))

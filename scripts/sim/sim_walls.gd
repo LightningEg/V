@@ -47,11 +47,11 @@ static func states(town) -> Dictionary:
 	var pieces := _pieces(town)
 	var rows := {}
 	for name in SIDES:
-		rows[name] = edge(town, SIDES[name])
+		rows[name] = whole(town, SIDES[name])
 	var out := {}
 	for one in list(town):
 		var lanes: Array = rows[one["name"]]
-		var row := _row(town, pieces, lanes.filter(func(lane): return lane["section"] == one["section"]), _depths(town, pieces, lanes, one["way"]), one["way"])
+		var row := _row(town, pieces, lanes.filter(func(lane): return lane["section"] == one["section"]), _depths(town, pieces, _straight(lanes), one["way"]), one["way"])
 		var rising: bool = row["stands"].any(func(b): return _rises(town, b["anchor"]))
 		out[one["id"]] = "" if not row["free"].is_empty() else ("waits" if not row["waits"].is_empty() or rising else "stands")
 	return out
@@ -74,6 +74,22 @@ static func edge(town, way: Vector2i) -> Array:
 			out.append({"cell": corner + along * i, "run": run, "section": s})
 	return out
 
+## The same with the inner corners the side ends in (settlement.is_bend): {.., "bend": true}. Both sides that meet there
+## count it; whichever is built first closes it.
+static func whole(town, way: Vector2i) -> Array:
+	var lanes := edge(town, way)
+	var along := Vector2i(absi(way.y), absi(way.x))
+	var out := lanes.duplicate()
+	for i in lanes.size():
+		for step in [-along, along]:
+			var c: Vector2i = lanes[i]["cell"] + step
+			if town.section_of(c) != lanes[i]["section"] and town.is_bend(c):
+				out.append({"cell": c, "run": lanes[i]["run"], "section": lanes[i]["section"], "bend": true})
+	return out
+
+static func _straight(lanes: Array) -> Array:
+	return lanes.filter(func(lane): return not lane.has("bend"))
+
 static func _dot(a: Vector2i, b: Vector2i) -> int:
 	return a.x * b.x + a.y * b.y
 
@@ -82,8 +98,8 @@ static func _dot(a: Vector2i, b: Vector2i) -> int:
 static func view(sim, way: Vector2i, section: Vector2i = ALL, tower: String = "") -> Dictionary:
 	var town = sim.settlement
 	var pieces := _pieces(town)
-	var lanes := edge(town, way)
-	var depth := _depths(town, pieces, lanes, way)
+	var lanes := whole(town, way)
+	var depth := _depths(town, pieces, _straight(lanes), way)
 	var row := _row(town, pieces, lanes if section == ALL else lanes.filter(func(lane): return lane["section"] == section), depth, way)
 	var free: Array = row["free"]
 	var stands: Array = row["stands"]
@@ -91,13 +107,13 @@ static func view(sim, way: Vector2i, section: Vector2i = ALL, tower: String = ""
 	var line: Array = row["line"]
 	# One gate is enough for all squares that look the same way; more are the player's choice.
 	var tops := _tops(town)
-	var gate: bool = row["gate"] or section != ALL and _row(town, pieces, lanes, depth, way)["gate"] or lanes.any(func(lane): return tops.get(lane["cell"] - way * int(depth[lane["run"]]), "") == "gate")
+	var gate: bool = row["gate"] or section != ALL and _row(town, pieces, lanes, depth, way)["gate"] or _straight(lanes).any(func(lane): return tops.get(lane["cell"] - way * int(depth[lane["run"]]), "") == "gate")
 	var extra := {}
 	if tower != "":
 		for s in _unique(lanes.map(func(lane): return lane["section"])):
 			if section == ALL or s == section:
-				ready_made(sim, _row(town, pieces, lanes.filter(func(lane): return lane["section"] == s), depth, way)["places"], way, tower, tops, extra)
-	var entry := NONE if gate or tower != "" else _gate_place(town, free, pieces, way)
+				ready_made(sim, _row(town, pieces, _straight(lanes).filter(func(lane): return lane["section"] == s), depth, way)["places"], way, tower, tops, extra)
+	var entry := NONE if gate or tower != "" else _gate_place(town, free.filter(func(c): return not town.is_bend(c)), pieces, way)
 	for c in extra:
 		if extra[c] == "gate" and entry == NONE:
 			entry = c
@@ -123,7 +139,7 @@ static func _row(town, pieces: Dictionary, lanes: Array, depth: Dictionary, way:
 		var at: int = depth[lane["run"]]
 		var cell: Vector2i = lane["cell"]
 		var found := {}
-		for d in [at, at - 1, at + 1, 0]:
+		for d in [at, at - 1, at + 1, 0] if not lane.has("bend") else [0]:
 			# A piece further in counts unless it stands in the row of another side.
 			if d >= 0 and found.is_empty() and (d == 0 or not town.is_edge(cell - way * d)):
 				found = pieces.get(cell - way * d, {})
@@ -262,6 +278,8 @@ static func _gate_place(town, free: Array, pieces: Dictionary, way: Vector2i) ->
 			elif town.occupied.has(next) and pieces.get(next, {}).is_empty():
 				worst = 2
 		return worst
+	if free.is_empty():
+		return NONE
 	# On uneven land the part that lies furthest out: that is where people go.
 	var front: int = free.reduce(func(far, c): return maxi(far, _dot(town.section_of(c), way)), -99)
 	var extra := func(c: Vector2i) -> float: return 100.0 * float(beside.call(c)) + 2.0 * Valley.SECTION_SIZE * float(front - _dot(town.section_of(c), way))

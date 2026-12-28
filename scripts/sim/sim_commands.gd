@@ -313,21 +313,34 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = settlement.last_result
 				return
 			var second: Vector2i = settlement.with_it(cell)
+			var hidden: Array = [cell, second].filter(func(s): return s != settlement.NO_SQUARE and not settlement.is_revealed(s))
+			# The square that touches your land comes first: walls move out from there.
+			if second != settlement.NO_SQUARE and not settlement.touches(cell):
+				var far := cell
+				cell = second
+				second = far
+				settlement.reveal(cell)
 			success = settlement.claim(cell, faction.first_assigned)
+			if not success: # nothing is seen for nothing
+				for s in hidden:
+					settlement.revealed.erase(s)
 			if success:
+				for s in hidden:
+					settlement.reveal(s)
+					_event(result, "revealed", {"section": s})
 				sim.neighbors.coins -= coin_cost
 				_event(result, "section_claimed", {"cell": cell})
 				sim.raids.town_grew(cell)
 				var moves := Borders.push(sim, cell)
-				if second != settlement.NO_SQUARE: # the square beside it comes along
+				if second != settlement.NO_SQUARE: # the other half of this land
 					settlement.owned[second] = true
+					if settlement.land.squares(cell).size() == 1:
+						settlement.land.join(cell, second)
 					settlement.revision += 1
 					moves += Borders.push(sim, second)
 				if settlement.land.has_jobs():
 					var job: String = id if settlement.land.data["jobs"].has(id) else settlement.land.best_job(cell)
-					for s in [cell, second]:
-						if s != settlement.NO_SQUARE:
-							settlement.give_job(s, job)
+					settlement.give_job(cell, job)
 					var brought: String = settlement.land.bring(sim, cell)
 					if brought != "": # it stands at once, so it also works at once (found by the owner's "Save failed")
 						sim.sync_stations()

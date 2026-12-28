@@ -14,6 +14,10 @@ func _run() -> void:
 	_nearest_pickup()
 	_same_answers()
 	_few_searches()
+	_no_way_there()
+	_plans_that_wait()
+	_let_go()
+	_map_of_the_fight()
 	_kept_figures()
 	_whole_valley()
 	_all_find_cover()
@@ -89,7 +93,9 @@ func _kept_figures() -> void:
 	sim.autostaff.set_enabled(true)
 	var board = sim.job_board
 	var town = sim.settlement
-	var wrong := {"room": 0, "homes": 0, "land": 0, "fields": 0}
+	var wrong := {"room": 0, "homes": 0, "land": 0, "fields": 0, "who carries and works": 0, "homes that ask together": 0, "nearest store": 0, "capacity": 0, "promised to sites": 0}
+	var doors: Array = [Vector3(0, 0, 4), Vector3(14, 0, 3), Vector3(-12, 0, 9), Vector3(6, 0, -16), Vector3(-3, 0, 20)]
+	var asked := 0
 	var rooms := {}
 	var uses := {}
 	var lands := {}
@@ -118,6 +124,16 @@ func _kept_figures() -> void:
 							sim.fields.take_node(id, 9999)
 		sim.step()
 		sim.drain_events()
+		wrong["who carries and works"] += int(_bare(board.people_now()) != _bare(board._count_people({})))
+		var held: Dictionary = board._held if board._held != null and board._held["of"] == town.revision else {}
+		if held.has("table"):
+			asked += 1
+			wrong["homes that ask together"] += int(held["table"]["room"] != sim.housing.table()["room"] and held["table"]["lived_in"] == sim.housing.table()["lived_in"])
+		wrong["capacity"] += int(sim.inventory.storage_capacity != sim.inventory.holder_ids().reduce(func(all, id): return all + sim.inventory.holder_capacity(id), 0))
+		wrong["promised to sites"] += int(board.RAW.any(func(good): return sim.inventory.site_reserved_total(good) != sim.inventory._site_reserved.values().reduce(func(all, row): return all + int(row.get(good, 0)), 0)))
+		if i % 20 == 0:
+			var stores: Array = sim.inventory.holder_ids().filter(func(id): return Hubs.gives_out(id))
+			wrong["nearest store"] += doors.filter(func(at): return Hubs.pickup(sim, at) != str(Hubs.ranked(sim, at, stores)[0])).size()
 		board.begin_step()
 		for amount in [0, 3]: # the store changes in the middle of a step too
 			sim.inventory.receive_worker("planks", amount)
@@ -135,12 +151,26 @@ func _kept_figures() -> void:
 			lands[factor] = true
 			wrong["land"] += int(factor != 1.0 / town.land.gather_bonus(good, town.owned))
 			wrong["fields"] += int(sim.fields.has_any(good) != sim.fields.nodes.values().any(func(node): return node["kind"] == good and int(node["units"]) > 0))
+	check(asked > 100, "fixture: the homes' common list was in use (%d)" % asked)
 	check(rooms.size() > 1 and uses.size() > 2 and lands.size() > 1, "fixture: plans, homes and land did change (%d, %d, %d)" % [rooms.size(), uses.size(), lands.size()])
 	for what in wrong:
 		check(wrong[what] == 0, "kept figures of 36 people equal those worked out anew: %s (%d wrong)" % [what, wrong[what]])
 
 ## Owner, 2026-12-23: "kinda smooth but a little bit laggy". What made single steps long was everybody looking for work
 ## at once and every map and distance worked out anew after each building. This counts that work instead of the time.
+## A count without what has gone back to nothing.
+func _bare(count: Variant) -> Variant:
+	if not count is Dictionary:
+		return count
+	var out := {}
+	for key in count:
+		var one: Variant = _bare(count[key])
+		if key is String and key == "made":
+			continue
+		if not (one is Dictionary and one.is_empty()) and not (one is int and one == 0):
+			out[key] = one
+	return out
+
 func _few_searches() -> void:
 	var sim := town()
 	sim.inventory.storage_capacity += 3000
@@ -201,6 +231,78 @@ func _few_searches() -> void:
 
 ## The quick looks at what grows hold in the west of the valley too: the hero gathers there, and nothing goes on
 ## growing inside a building.
+## Whoever wants to where nobody can walk goes as near as he gets, without a search over the whole map.
+func _no_way_there() -> void:
+	var sim := town()
+	for at in [Vector2i(17, 12), Vector2i(12, 17), Vector2i(20, 18)]:
+		put(sim, "house", at)
+	var g: AStarGrid2D = sim.settlement.nav
+	var asked := 0
+	var wrong := 0
+	for b in sim.settlement.buildings + [{"rect": Rect2(-2, -3.5, 4, 3)}]:
+		var middle := Vector3(b["rect"].get_center().x, 0, b["rect"].get_center().y)
+		for from in [Vector3(0, 0, 5), Vector3(-14, 0, 12), Vector3(18, 0, -9)]:
+			var way: Array = sim.settlement.path_toward(from, middle, g)
+			var long: Array = g.get_id_path(sim.settlement._nearest(from, g), sim.settlement.nav_id(middle), true)
+			if way.is_empty() or long.is_empty():
+				continue
+			asked += 1
+			var goal: Vector2i = sim.settlement.nav_id(middle)
+			wrong += int((sim.settlement.nav_id(way[-1]) - goal).length_squared() > (long[-1] - goal).length_squared())
+	check(asked >= 9 and wrong == 0, "the way to where nobody can stand ends as near as the long search does (%d asked, %d wrong)" % [asked, wrong])
+
+## A plan somebody stands on is tried again a moment later, not in every step: each try measures the ways of the whole town.
+func _plans_that_wait() -> void:
+	var sim := town()
+	var ground = sim.settlement
+	for good in ["wood", "scrap", "planks", "bricks", "tools"]:
+		sim.inventory.receive_worker(good, 60)
+	var cell: Vector2i = ground.nearest_valid_cell("shelter", Vector3(4, 0, 6))
+	ground._add_plan("shelter", cell, false, ground.preview("shelter", cell, false))
+	var rect: Rect2 = ground.plans[0]["rect"]
+	var on_it := [Vector3(rect.get_center().x, 0, rect.get_center().y)]
+	check(ground.start_next_plan(on_it, true) == "" and ground.plans.size() == 1, "somebody stands there: the plan stays in line")
+	var tries := 0
+	while ground.start_next_plan([], true) == "" and tries < 50:
+		tries += 1
+	check(tries >= 5 and tries <= ground.WAIT_AGAIN and ground.plans.is_empty(), "it starts within a second once the place is free (after %d steps)" % tries)
+
+## The map the infected walk by is put right building by building: the same as one made anew.
+func _map_of_the_fight() -> void:
+	var sim := town()
+	var ground = sim.settlement
+	var wrong := 0
+	var weights := {}
+	for turn in 12:
+		if turn % 3 == 2:
+			ground.lift(ground.buildings[ground.buildings.size() / 2])
+			ground.relaid()
+		else:
+			put(sim, ["house", "sawmill", "shelter", "well"][turn % 4], Vector2i(10 + turn, 12))
+		sim.combat._refresh_grid()
+		var kept: AStarGrid2D = sim.combat._grid
+		var solids: Dictionary = sim.combat._solid_at.duplicate(true)
+		sim.combat._grid = null
+		sim.combat._refresh_grid()
+		var fresh: AStarGrid2D = sim.combat._grid
+		for x in range(kept.region.position.x, kept.region.end.x):
+			for y in range(kept.region.position.y, kept.region.end.y):
+				var c := Vector2i(x, y)
+				wrong += int(kept.is_point_solid(c) != fresh.is_point_solid(c) or kept.get_point_weight_scale(c) != fresh.get_point_weight_scale(c))
+				weights[fresh.get_point_weight_scale(c)] = true
+		wrong += int(solids != sim.combat._solid_at)
+		sim.combat._grid = kept
+	check(wrong == 0 and weights.size() == 2, "the map of the fight put right for one building equals one made anew (%d wrong)" % wrong)
+
+## What is kept from step to step never holds an old town in memory after another game was loaded or begun.
+func _let_go() -> void:
+	var sim := town()
+	for i in 60:
+		sim.step()
+	var left: Array = [weakref(sim), weakref(sim.job_board), weakref(sim.settlement), weakref(sim.workers[0])]
+	sim = null
+	check(left.all(func(ref): return ref.get_ref() == null), "a game that is over leaves nothing behind")
+
 func _whole_valley() -> void:
 	var sim := town()
 	sim.setup(Config.load_data(), 3)

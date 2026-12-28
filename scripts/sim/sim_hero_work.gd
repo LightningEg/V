@@ -147,7 +147,18 @@ static func touched_rect(sim, site) -> Rect2:
 				rect = b["rect"]
 	return rect
 
+## Kept while he stands still and nothing is built: several things ask in every step.
+var _near = null
+var _near_of := []
 static func nearest(sim):
+	var mine = sim.hero_work
+	var now := [sim.hero.position, sim.settlement.revision, sim.sites.size(), sim.stations.size()]
+	if mine._near_of != now or (mine._near != null and not is_same(mine._near, sim.sites.get(mine._near.id, sim.stations.get(mine._near.id)))):
+		mine._near_of = now
+		mine._near = _nearest(sim)
+	return mine._near
+
+static func _nearest(sim):
 	var closest = null
 	var best := INF
 	for id in sim.station_ids():
