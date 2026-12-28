@@ -2,7 +2,7 @@ extends RefCounted
 ## SKILLS (owner, 2026-12-22): a skill is bought with goods; coins may stand in for the goods that are short, for half of
 ## what the price is worth at most.
 ## FEWER AND BIGGER (owner, 2026-12-28: picked "Fewer, bigger skills", "The last level does something new", "Pick a list,
-## the town buys" and "Two skills that work together"; asked about taking one back: "No, what I pick stays"): 43 skills in
+## the town buys" and "Two skills that work together"; asked about taking one back: "No, what I pick stays"): 44 skills in
 ## eight trees instead of 74. Each has three levels; the third one also does something new ("new" in the data). The top
 ## one of every tree goes on after that without an end.
 ## EFFECTS: what a level gives has names of its own ("gives": effect -> figures), and one skill may give several. The rest of
