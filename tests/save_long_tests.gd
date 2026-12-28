@@ -106,7 +106,8 @@ func _nest(world, sim) -> void:
 	world.combat.apply_event(paid[0])
 	var goods: Dictionary = paid[0]["goods"]
 	var texts: Array = world.field_feedback.labels.filter(func(l): return l.visible).map(func(l): return l.text)
-	check(not goods.is_empty() and goods.keys().all(func(g): return texts.has("+%d" % int(sim.nests.reward_of(nest).get(g, -1)))), "the whole reward flies up: %s" % str(texts))
+	# Down in one blow: a fast clear pays double (2026-12-28).
+	check(not goods.is_empty() and goods.keys().all(func(g): return texts.has("+%d" % (int(sim.nests.reward_of(nest).get(g, -1)) * 2))), "the whole reward flies up: %s" % str(texts))
 
 ## The hero has a site's goods in his bag, the site is taken away and planned again in the same place: what he brings
 ## takes the place of what was set aside for the new one.
@@ -175,6 +176,8 @@ func _gate_gone(world, sim) -> void:
 	town.cancel_plan(town.plans.filter(func(p): return p["anchor"] == gate)[0]["id"])
 	check(town.give_building("gate", gate), "the gate can be built again")
 	check(saves(world), "and the save with the new gate, now the last building, is good")
+	# The double goods filled the store: the gate's goods need room.
+	sim.inventory.transact({"wood": mini(sim.inventory.available("wood"), 20)}, {})
 	check(town.demolish(gate) and not town.worker_path(town.HQ, outside).is_empty() and saves(world), "taken down by hand it is the same")
 	check(town.give_building("wall", gate) == false, "a wall in the last hole would lock everybody in: refused")
 

@@ -145,8 +145,10 @@ func _lands() -> void:
 		if s != land.HQ and land.type_of(s) == "forest":
 			owned[s] = true
 			var now: float = land.gather_bonus("wood", owned)
-			check(is_equal_approx(now, minf(2.0, last + 0.25)), "wood land %d: %.2f times as fast" % [owned.size(), now])
-			last = now
+			# Lands that touch help each other on top of it (2026-12-28).
+			var touching: float = minf(1.0, 0.1 * land.pairs_of(["forest"], owned))
+			check(is_equal_approx(now - touching, minf(2.0, last + 0.25)), "wood land %d: %.2f times as fast" % [owned.size(), now])
+			last = now - touching
 			if owned.size() == 5:
 				break
 	var all: Array = VALLEY.all_sections().filter(func(s): return s != land.HQ and s != land.pass_at()) # the pass only says that it is the way out
