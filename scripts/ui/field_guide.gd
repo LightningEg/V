@@ -31,7 +31,7 @@ const TOPICS := [
 	["Getting goods","wood",[["axe","Walk up to trees, scrap or bushes"],["package","Store it at HQ, a Warehouse or Drop point"],["tools","Tools and Skills make you faster"]]],
 	["Making things","cog",[["build","Build a machine"],["hauler","Haulers bring what it needs"],["maker","Makers make it faster"]]],
 	["People","people",[["bed","Everybody needs a bed"],["food","Hiring takes food"],["target","Balance for me gives out the jobs"],["house","Better Houses make better people"],["star","An Engineer can be Master of a kind of machine"]]],
-	["Your gear","backpack",[["sword","Tap the row above the bottom bar"],["wrench","Repair what is worn"]]],
+	["Your gear","backpack",[["sword","Tap the row above the bottom bar"],["wrench","Repair what is worn"],["skull","At III a weapon takes a form: for big ones or for crowds"]]],
 	["Trade","trade",[["flag","Build a Trading post"],["coins","Set a number and a price to buy or sell"],["handshake","Big orders bring coins and friends"]]],
 	["Skills","skills",[["star","Learn with goods and coins"],["lock","Some open new things to make"],["flag","Settlers open Command, Engineers open Engineer"]]],
 	["Land and map","map",[["map","Tap the small map"],["flag","Tap land next to yours to claim it"],["skull","More skulls, more danger"],["shield","Send Guards to look, to clear a nest or to fetch a find"],["star","Whoever wins fights out there gets stronger"]]],

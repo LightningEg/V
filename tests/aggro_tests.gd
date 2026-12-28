@@ -124,7 +124,7 @@ func _strikes_back() -> void:
 	var g = sim.guards.units[0]
 	g.position = Vector3(22, 0, 24)
 	sim.combat._collect()
-	sim.combat._strike(g.position, Vector3(0, 0, -1), sim.gear.weapon_of(g.gun), 5, 9.0, u, 1.0, {"type": "guard", "id": g.id})
+	sim.combat.strike_all(g.position, Vector3(0, 0, -1), sim.gear.weapon_of(g.gun), 5, 9.0, u, 1.0, {"type": "guard", "id": g.id})
 	check(sim.combat._choose(u, false) == {"type": "guard", "id": g.id}, "a Guard draws whom he shoots")
 	sim.guards.units.clear()
 	check(sim.combat._choose(u, false).get("type", "") in ["building", "hq"], "and is forgotten when he is gone")

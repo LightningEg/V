@@ -332,8 +332,8 @@ func _hero_strike() -> void:
 		if _hero_target != null:
 			sim.blasts.throw(sim.hero.position, _hero_target, float(weapon["splash"]), amount, float(weapon["push"]), {"type": "hero"}, "grenade")
 		return
-	var hits := _strike(sim.hero.position, sim.hero.facing, weapon, amount, float(weapon["reach"]), _hero_target, float(cfg["hero"]["cleave"]), {"type": "hero"})
-	sim.emit_event({"type": "hero_impact", "look": weapon["look"], "hits": hits, "from": sim.hero.position, "to": _hero_target.position if _hero_target != null else sim.hero.position + sim.hero.facing * float(weapon["reach"])})
+	var struck := strike_all(sim.hero.position, sim.hero.facing, weapon, amount, float(weapon["reach"]), _hero_target, float(weapon.get("cleave", cfg["hero"]["cleave"])), {"type": "hero"})
+	sim.emit_event({"type": "hero_impact", "look": weapon["look"], "hits": struck.size(), "aims": struck.map(func(e): return e.position) if weapon.has("shots") else [], "from": sim.hero.position, "to": _hero_target.position if _hero_target != null else sim.hero.position + sim.hero.facing * float(weapon["reach"])})
 
 ## Everything a blow or shot reaches. A slash and a spread take all in the arc, a shot one. `cleave`: what a swung
 ## weapon does to everybody but the one it was meant for. `by`: who strikes, as in a unit's focus.
@@ -355,10 +355,7 @@ func _stops(e, weapon: Dictionary, from: Vector3) -> bool:
 		return true
 	return float(_rule(e).get("front", 1.0)) < 1.0 and not (int(weapon.get("ammo", 0)) > 0 and sim.masters.gives("ammo_bench")) and float(weapon.get("push", 0.0)) < 2.0 and e.facing.dot(Vector3(from.x - e.position.x, 0, from.z - e.position.z).normalized()) > SHIELD
 
-func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, reach: float, target, cleave: float = 1.0, by: Dictionary = {}) -> int:
-	return strike_all(from, facing, weapon, amount, reach, target, cleave, by).size()
-
-## The same, and whom it struck.
+## Returns whom it struck.
 func strike_all(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, reach: float, target, cleave: float = 1.0, by: Dictionary = {}) -> Array:
 	var struck: Array = []
 	if str(weapon["look"]) == "pierce":
@@ -371,6 +368,9 @@ func strike_all(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int,
 	elif str(weapon["look"]) == "shot":
 		if target != null and target.is_alive() and _gap(target.position, from) - target.radius <= reach + 0.8:
 			struck.append(target)
+			for e in nearest_enemies(from, reach, int(weapon["shots"])) if weapon.has("shots") else []: # at several at once
+				if e != target and struck.size() < int(weapon["shots"]):
+					struck.append(e)
 	else:
 		var dir := Vector2(facing.x, facing.z)
 		for e in _enemies:
@@ -383,8 +383,8 @@ func strike_all(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int,
 		var hit := amount
 		if str(weapon["look"]) == "spread": # weaker further out
 			hit = maxi(1, int(float(amount) * clampf(1.25 - 0.6 * _gap(e.position, from) / reach, 0.45, 1.0)))
-		elif e != target and str(weapon["look"]) in ["slash", "smash", "thrust"]:
-			hit = maxi(1, roundi(float(amount) * cleave))
+		elif e != target and (str(weapon["look"]) in ["slash", "smash", "thrust"] or (weapon["look"] == "pierce" and weapon.has("cleave"))):
+			hit = maxi(1, roundi(float(amount) * float(weapon.get("cleave", cleave))))
 		var goes: bool = cracks or weapon.get("through", false)
 		if e == sim.warden.boss and str(by.get("type", "")) == "hero":
 			hit = sim.warden.shot(str(weapon.get("kind", "")), hit)
@@ -1665,8 +1665,8 @@ func _fire(g, gun: Dictionary, target, amount: int) -> void:
 		weapon = _load_steel(weapon, g.position, target)
 	if g.gun > 0:
 		sim.gear.use(g.gun)
-	_strike(g.position, g.facing, weapon, amount, float(gun["reach"]), target, 1.0, {"type": "guard", "id": g.id})
-	sim.emit_event({"type": "guard_shot", "id": g.id, "look": weapon["look"], "from": g.position, "to": target.position})
+	var struck := strike_all(g.position, g.facing, weapon, amount, float(gun["reach"]), target, 1.0, {"type": "guard", "id": g.id})
+	sim.emit_event({"type": "guard_shot", "id": g.id, "aims": struck.map(func(e): return e.position) if weapon.has("shots") else [], "look": weapon["look"], "from": g.position, "to": target.position})
 
 ## One step on the way to a place. False: there is no way.
 func _walk_guard(g, goal: Vector3, delta: float, pace: float = 1.0) -> bool:

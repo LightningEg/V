@@ -1211,7 +1211,8 @@ func _hero_impact(event: Dictionary) -> void:
 		"spread":
 			_blast(world.player.muzzle(), way, float(_swing["reach"]), float(_swing["arc"]))
 		_:
-			fx.shot(world.player.muzzle(), _chest(to))
+			for at in event["aims"] if not event["aims"].is_empty() else [to]:
+				fx.shot(world.player.muzzle(), _chest(at))
 			world.sound.feedback("shot")
 	if int(event["hits"]) > 0:
 		world.camera_kick(0.05 if str(event["look"]) in ["slash", "thrust"] else 0.09)
@@ -1282,7 +1283,8 @@ func _guard_shot(event: Dictionary) -> void:
 			arms_fx.pierce(view.muzzle(), _chest(event["from"] + way * (float(sim.combat.gun_of(view.unit)["reach"]) + 0.5)))
 			world.sound.feedback("sniper")
 		_:
-			fx.shot(view.muzzle(), _chest(to))
+			for at in event["aims"] if not event["aims"].is_empty() else [to]:
+				fx.shot(view.muzzle(), _chest(at))
 			world.sound.feedback("shot")
 
 func _middle_of(anchor: Vector2i) -> Vector3:

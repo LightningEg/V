@@ -310,3 +310,7 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - `materials`: level n takes 5 x (1 + 2 + ... + n). Sinew +4% walking and +6% striking each, Thick plate +8%, Burst gland +12% harm and +4% width.
 - `powers`: twelve, `great` 3 (that many of the strongest nests of a land give one, whatever their grade). Over 8 lands before that rule there were 0 to 11 Deadly nests, usually 1 to 4.
 - Village orders had sizes for three friend levels of five; now 80 / 140 / 200 / 260 / 320.
+
+## Forms of weapons (2026-12-28)
+- `combat.json` `forms` of each weapon: damage, reach, windup, recover, splash and `move` are factors, `arc`, `cleave`, `look`, `shots`, `ammo`, `push` take the place of the plain figure. 6 units of one material each; 50 coins for a missing unit.
+- Harm a second at mark III with strong moves, `tests/forms_tests.gd`, against one / against 24 packed round the hero (plain, big, crowd): Machete 43 57 41 / 310 204 390; Spear 54 66 37 / 117 156 222; Hammer 62 81 40 / 603 327 735; Shotgun 35 44 31 / 309 194 350; Rifle 103 117 86 / 103 158 205; Long rifle 75 97 69 / 225 122 296; Grenades 112 154 73 / 525 249 858.

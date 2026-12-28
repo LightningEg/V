@@ -16,6 +16,8 @@ var sim:
 var data: Dictionary = {}
 ## material -> units brought home.
 var have: Dictionary = {}
+## material -> units spent on forms of weapons. The levels do not fall for it.
+var spent: Dictionary = {}
 ## The powers picked, in order.
 var powers: Array = []
 ## The lots of beaten nests whose power is not picked yet, the oldest first (a lot and not the land: the same three
@@ -36,6 +38,7 @@ func configure(world) -> void:
 	_world_ref = weakref(world)
 	data = world.config["content"]["nests"]
 	have = {}
+	spent = {}
 	powers = []
 	open = []
 	waiting = 0
@@ -179,6 +182,15 @@ func level(id: String) -> int:
 func needed(id: String, at: int) -> int:
 	return int(data["materials"][id]["step"]) * at * (at + 1) / 2
 
+## Units that can still be spent.
+func unspent(id: String) -> int:
+	return int(have.get(id, 0)) - int(spent.get(id, 0))
+
+func spend(pays: Dictionary) -> void:
+	for id in pays:
+		if int(pays[id]) > 0:
+			spent[id] = int(spent.get(id, 0)) + int(pays[id])
+
 ## `which`: some make two things better.
 func better(id: String, which: int = 0) -> float:
 	return float(data["materials"][id]["gives"][which]) * level(id) if not have.is_empty() else 0.0
@@ -301,7 +313,7 @@ func with_hero(at: Vector3) -> float:
 func snapshot() -> Dictionary:
 	if have.is_empty() and powers.is_empty() and open.is_empty() and waiting == 0:
 		return {}
-	return {"have": have.duplicate(), "powers": powers.duplicate(), "open": open.duplicate(), "waiting": waiting, "wind": wind_day}
+	return {"have": have.duplicate(), "spent": spent.duplicate(), "powers": powers.duplicate(), "open": open.duplicate(), "waiting": waiting, "wind": wind_day}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
 	if not record is Dictionary:
@@ -314,6 +326,8 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	for id in record["have"]:
 		if not rules["materials"].has(id) or not record["have"][id] is int or record["have"][id] < 1 or record["have"][id] > MOST:
 			return false
+	if not record.get("spent", {}) is Dictionary or not record.get("spent", {}).keys().all(func(id): return record["have"].has(id) and record["spent"][id] is int and record["spent"][id] >= 1 and record["spent"][id] <= record["have"][id]):
+		return false
 	var seen := {}
 	for id in record["powers"]:
 		if not id is String or not rules["powers"].has(id) or seen.has(id):
@@ -325,6 +339,7 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 
 func restore(record: Dictionary) -> void:
 	have = record.get("have", {}).duplicate()
+	spent = record.get("spent", {}).duplicate()
 	powers = record.get("powers", []).duplicate()
 	open = record.get("open", []).duplicate()
 	waiting = int(record.get("waiting", 0))

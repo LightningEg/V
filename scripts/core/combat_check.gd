@@ -38,6 +38,13 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		bad = Moves.problem(w)
 		if bad != "":
 			return "combat.weapons.%s.%s" % [id, bad]
+		if not w.get("forms") is Dictionary or w["forms"].size() != 2 or not w["forms"].has("big") or not w["forms"].has("crowd"):
+			return "combat.weapons.%s.forms: big and crowd" % id
+		for form in w["forms"]:
+			var f: Dictionary = w["forms"][form]
+			bad = _figures(f.merged({"damage": 1}), {"damage": [0.2, 4]})
+			if bad != "" or not f.get("name") is String or not f.get("text") is String or not f.get("cost") is Dictionary or f["cost"].is_empty() or not f["cost"].keys().all(func(m): return content["nests"]["materials"].has(m) and _num(f["cost"][m], 1, 99)) or (f.has("look") and not LOOKS.has(f["look"])) or (f.has("ammo") and not _num(f["ammo"], 1, 5)):
+				return "combat.weapons.%s.forms.%s: name, text, cost in materials and its figures" % [id, form]
 		if w.has("marks") and (not w["marks"] is Array or w["marks"].size() != 2 or not w["marks"].all(func(c): return _cost(c, goods))):
 			return "combat.weapons.%s.marks: what its two marks cost" % id
 		if w.has("gathers") and (not w["gathers"] is Dictionary or not w["gathers"].keys().all(func(good): return good in ["wood", "scrap", "food"] and _num(w["gathers"][good], 0.01, 1))):
@@ -56,6 +63,8 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	var marks: Variant = data.get("marks")
 	if not marks is Array or marks.size() != 2 or not marks.all(func(m): return _figures(m, {"damage": [1.01, 10], "wear": [1, 10]}) == "" and _cost(m.get("cost"), goods)) or marks[1]["damage"] <= marks[0]["damage"]:
 		return "combat.marks: two, each with damage, wear and cost"
+	if not data.get("forms") is Dictionary or _figures(data["forms"], {"mark": [2, 3], "coins": [1, 1000]}) != "":
+		return "combat.forms: from which mark, and the coins for one missing material"
 	bad = _figures(data.get("marks_on"), {"damage": [0.01, 2], "wear": [0, 2], "dearer": [1.01, 3]})
 	if bad != "" or not data["marks_on"].get("weapons") is Array or not data["marks_on"]["weapons"].all(func(id): return data["weapons"].has(id)) or not _cost(data["marks_on"].get("cost"), goods):
 		return "combat.marks_on: weapons, cost and " + bad

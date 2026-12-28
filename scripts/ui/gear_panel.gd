@@ -127,7 +127,7 @@ func refresh(sim, shown: bool) -> void:
 			goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(better[good])))
 	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay, g.squad, g.fights])
 	var spoils = sim.spoils
-	var key := var_to_str([[spoils.have, spoils.powers, spoils.open, spoils.waiting], guards_page, slot, kind, hiring, arming, sim.gear.repair_plan(), sim.gear.arm_plan().size(), _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
+	var key := var_to_str([[spoils.have, spoils.spent, spoils.powers, spoils.open, spoils.waiting], guards_page, slot, kind, hiring, arming, sim.gear.repair_plan(), sim.gear.arm_plan().size(), _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:
 		return
 	_key = key
@@ -230,7 +230,7 @@ func _won(sim) -> void:
 		var gives: PackedStringArray = []
 		for i in rule["gives"].size():
 			gives.append("%s +%d%%" % [str(rule["words"][i]), roundi(spoils.better(id, i) * 100.0)])
-		_won_line(card, rule, "%s %s" % [rule["name"], sim.gear.roman(at)] if at > 0 else str(rule["name"]), "%s · %d/%d" % [", ".join(gives) if at > 0 else str(rule["text"]), int(spoils.have[id]) - spoils.needed(id, at), spoils.needed(id, at + 1) - spoils.needed(id, at)]).name = "Material_" + id
+		_won_line(card, rule, "%s %s" % [rule["name"], sim.gear.roman(at)] if at > 0 else str(rule["name"]), "%s · %d/%d" % [", ".join(gives) if at > 0 else str(rule["text"]), int(spoils.have[id]) - spoils.needed(id, at), spoils.needed(id, at + 1) - spoils.needed(id, at)] + (" · %d left for weapons" % spoils.unspent(id))).name = "Material_" + id
 	if spoils.waiting > 0:
 		_won_line(card, {"icon": "people"}, "%d set free" % spoils.waiting, "They come as soon as there is a free bed").name = "Waiting"
 
@@ -416,6 +416,8 @@ func _kind(sim, kind: String) -> void:
 		_item(c, sim, id)
 	if not shown.is_empty():
 		_improve(c, sim, shown[0])
+	if rule.has("forms"):
+		_forms(c, sim, rule, shown[0] if not shown.is_empty() else 0)
 	var more: PackedStringArray = []
 	if here.size() > shown.size():
 		more.append("%d more spare" % (here.size() - shown.size()))
@@ -443,6 +445,8 @@ func _item(parent: Control, sim, id: int) -> void:
 		Kit.picture(row, Kit.texture("check"), 22, Kit.GOOD)
 	elif who == "guard":
 		Kit.label(row, sim.guards.with_gun(id).title, 15, Kit.QUIET)
+	if gear.form_of(id) != "":
+		Kit.picture(row, Kit.texture(gear.FORMS[gear.form_of(id)][0]), 22).tooltip_text = gear.name_of(id)
 	if gear.mark_of(id) > 3: # a gun can go on without an end
 		Kit.amount(row, Kit.texture("star"), gear.roman(gear.mark_of(id)), Kit.GOOD, 17, 20)
 	else:
@@ -457,6 +461,47 @@ func _item(parent: Control, sim, id: int) -> void:
 		Kit.button(row, "Use", func(): command.emit({"cmd": "gear", "action": "wear", "id": id, "guard": 0}), false, null, 74).name = "Use"
 	elif slot != "weapon":
 		Kit.button(row, "", func(): command.emit({"cmd": "gear", "action": "off", "slot": slot}), false, Kit.texture("close"), 48).tooltip_text = "Take off"
+
+## The two forms a weapon of mark III can take: what each is for, what it does, and its price. Before that, only what
+## will be there. `id`: the one in hand, else the best spare one (0 = none).
+func _forms(parent: Control, sim, rule: Dictionary, id: int) -> void:
+	var gear = sim.gear
+	var from := int(gear.cfg["forms"]["mark"])
+	var box := Kit.column(parent, 6)
+	box.name = "Forms"
+	var able: bool = id > 0 and gear.mark_of(id) >= from
+	Kit.label(box, "Take one of two forms. You can change it later" if able else "At %s it takes one of two forms:" % gear.roman(from), 15, Kit.QUIET, true)
+	for form in gear.FORMS:
+		var f: Dictionary = rule["forms"][form]
+		var has: bool = able and gear.form_of(id) == form
+		var row := Kit.row(box, 8)
+		row.name = "Form_" + form
+		Kit.picture(row, Kit.texture(gear.FORMS[form][0]), 28)
+		var words := Kit.column(row, 0)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var head := Kit.row(words, 6)
+		Kit.title(head, str(f["name"]), 17)
+		Kit.label(head, gear.FORMS[form][1], 15, Kit.GOOD)
+		Kit.label(words, str(f["text"]), 15, Kit.TEXT, true)
+		if not able:
+			continue
+		var now: Dictionary = gear.formed(rule, f)
+		var figures := Kit.flow(words, 12)
+		Kit.amount(figures, Kit.texture("swords"), str(roundi(float(now["damage"]) * gear.sharp(id))), Kit.TEXT, 15, 20).tooltip_text = "Damage"
+		Kit.amount(figures, Kit.texture("target"), "%.1f m" % float(now["reach"]), Kit.TEXT, 15, 20).tooltip_text = "Reach"
+		Kit.amount(figures, Kit.texture("clock"), "%.1f s" % (float(now["windup"]) + float(now["recover"])), Kit.TEXT, 15, 20).tooltip_text = "Seconds a blow"
+		if has:
+			Kit.picture(row, Kit.texture("check"), 26, Kit.GOOD).name = "Has"
+			continue
+		var asked: Dictionary = gear.form_price(id, form)
+		for what in f["cost"]:
+			var material: Dictionary = sim.spoils.data["materials"][what]
+			Kit.amount(figures, Kit.texture(str(material["icon"])), "%s %d/%d" % [material["name"], int(asked["pays"][what]), int(f["cost"][what])], Kit.TEXT if asked["own"] else Kit.WARN, 15, 20)
+		var cmd := {"cmd": "gear", "action": "form", "id": id, "form": form}
+		if asked["own"]:
+			Kit.button(row, "Take", func(): command.emit(cmd), true, null, 80).name = "Take"
+		else:
+			Kit.coin_button(row, int(asked["coins"]), bool(asked["ok"]), func(): command.emit(cmd.merged({"coins": true}))).name = "Take"
 
 ## The next mark: shown once the town has Engineers; without the right Master it says who is missing.
 func _improve(parent: Control, sim, id: int) -> void:

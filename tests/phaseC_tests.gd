@@ -94,7 +94,7 @@ func _rules() -> void:
 	check(sim.neighbors.trade_slots() == 2, "a level 1 Trading post opens 2 routes")
 	r = route(sim, 1, "ashforge", "scrap", 10, "metal", 5)
 	check(not r["ok"] and "Trader" in r["reason"], "only a Trader can run a route (%s)" % r["reason"])
-	r = route(sim, 0, "ashforge", "wood", 10, "", 0)
+	r = route(sim, 0, "ashforge", "planks", 10, "", 0)
 	check(not r["ok"] and "does not buy" in r["reason"], "you can only sell what the village wants (%s)" % r["reason"])
 	r = route(sim, 0, "ashforge", "", 0, "food", 5)
 	check(not r["ok"] and "does not sell" in r["reason"], "and buy what it sells (%s)" % r["reason"])

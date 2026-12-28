@@ -76,12 +76,15 @@ func strike(weapon: Dictionary, amount: int, target) -> int:
 	var by := {"type": "hero"}
 	var move := of(str(weapon["kind"]), sim.gear.mark_of(int(weapon.get("item", 0))))
 	var arm := weapon.duplicate()
+	arm["look"] = str(sim.gear.rule(str(weapon["kind"])).get("look", weapon["look"])) # the move of the plain weapon, whatever its form
+	arm.erase("cleave")
+	arm.erase("shots") # a form that shoots at several; the move has its own number
 	arm["reach"] = float(weapon["reach"]) * float(move.get("reach", 1.0))
 	arm["arc"] = float(move.get("arc", weapon["arc"]))
 	arm["push"] = float(move.get("push", weapon["push"]))
 	if move.get("through", false):
 		arm["through"] = true
-	var hit := maxi(1, roundi(float(amount) * float(move["damage"]) * sim.trips.move_factor()))
+	var hit := maxi(1, roundi(float(amount) * float(move["damage"]) * float(weapon.get("move_part", 1.0)) * sim.trips.move_factor()))
 	var shots := int(move.get("shots", 1))
 	var struck: Array = []
 	var aims: Array = []
@@ -115,7 +118,7 @@ func strike(weapon: Dictionary, amount: int, target) -> int:
 		fell = fell or not e.is_alive()
 	if fell and move.get("again", false):
 		blows = every() - 1
-	sim.emit_event({"type": "hero_move", "look": weapon["look"], "kind": weapon["kind"], "from": hero.position, "to": at, "aims": aims, "hits": struck.size(), "reach": float(arm["reach"]), "arc": float(arm["arc"]), "stun": stun})
+	sim.emit_event({"type": "hero_move", "look": arm["look"], "kind": weapon["kind"], "from": hero.position, "to": at, "aims": aims, "hits": struck.size(), "reach": float(arm["reach"]), "arc": float(arm["arc"]), "stun": stun})
 	var volley: float = sim.skills.power("f_volley")
 	if volley > 0.0:
 		combat.volley(volley)

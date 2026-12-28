@@ -70,7 +70,65 @@ static func roman(n: int) -> String:
 
 ## "Rifle", "Rifle II", "Rifle III".
 func name_of(id: int) -> String:
-	return "%s %s" % [item_rule(id)["name"], roman(mark_of(id))] if mark_of(id) > 1 else str(item_rule(id).get("name", ""))
+	var name := str(form_rule(id, form_of(id)).get("name", item_rule(id).get("name", "")))
+	return "%s %s" % [name, roman(mark_of(id))] if mark_of(id) > 1 else name
+
+# --- forms ----------------------------------------------------------------------------------------------------
+## TWO FORMS (owner, 2026-12-28: "Two forms per weapon", "Give and take plus I swap weapons depending on situation",
+## and to change it later "for a price"). A weapon of mark III can take one of two: "big" for the big ones, "crowd" for
+## crowds. Each is better at the one and worse at the other than the plain weapon. Which one to carry is up to the player.
+## Paid with what monsters leave (sim_spoils.gd), missing ones with coins. Figures: combat.json, "forms" of each weapon:
+## damage, reach, windup, recover and splash are factors, "move" one for the strong move, the rest takes the place of the
+## plain figure ("move" itself stays the plain weapon's).
+const FORMS := {"big": ["skull", "For big ones"], "crowd": ["users", "For crowds"]}
+const FACTORS := ["damage", "reach", "windup", "recover", "splash"]
+
+func form_of(id: int) -> String:
+	return str(items[id].get("form", "")) if items.has(id) else ""
+
+func form_rule(id: int, form: String) -> Dictionary:
+	return item_rule(id).get("forms", {}).get(form, {})
+
+static func formed(plain: Dictionary, form: Dictionary) -> Dictionary:
+	var out := plain.duplicate()
+	for key in form:
+		if key in FACTORS:
+			out[key] = float(plain[key]) * float(form[key])
+		elif not key in ["name", "text", "cost", "move"]:
+			out[key] = form[key]
+	if form.has("damage"): # the strong move is never harder than that of the plain weapon
+		out["move_part"] = minf(1.0, 1.0 / float(form["damage"])) * float(form.get("move", 1.0))
+	return out
+
+## {pays: {material: units}, missing, coins, own (nothing is missing), ok (the coins are there)}
+func form_price(id: int, form: String) -> Dictionary:
+	var out := {"pays": {}, "missing": 0, "coins": 0}
+	var cost: Dictionary = form_rule(id, form).get("cost", {})
+	for what in cost:
+		var there := mini(sim.spoils.unspent(what), int(cost[what]))
+		out["pays"][what] = there
+		out["missing"] += int(cost[what]) - there
+	out["coins"] = int(out["missing"]) * int(cfg["forms"]["coins"])
+	out["own"] = out["missing"] == 0
+	out["ok"] = int(out["coins"]) <= int(sim.neighbors.coins)
+	return out
+
+func take_form(id: int, form: String, buy_missing: bool = false) -> Dictionary:
+	if form_rule(id, form).is_empty():
+		return {"ok": false, "reason": "It has no such form."}
+	if mark_of(id) < int(cfg["forms"]["mark"]):
+		return {"ok": false, "reason": "First: mark %s." % roman(int(cfg["forms"]["mark"]))}
+	if form_of(id) == form:
+		return {"ok": false, "reason": "It has that form."}
+	if sim.guards.with_gun(id) != null and sim.guards.with_gun(id).stay != "":
+		return {"ok": false, "reason": "Their gun is their own."}
+	var asked := form_price(id, form)
+	if not asked["own"] and not (buy_missing and asked["ok"]):
+		return {"ok": false, "reason": "Not enough coins." if buy_missing else "Not enough from monsters."}
+	sim.spoils.spend(asked["pays"])
+	sim.neighbors.coins -= int(asked["coins"])
+	items[id]["form"] = form
+	return {"ok": true, "reason": "%s ready." % name_of(id)}
 
 ## A figure of its mark: 1.0 for a plain one. Guns go on past the third with gun parts, by the same step every time.
 func _of_mark(id: int, what: String) -> float:
@@ -168,6 +226,9 @@ func weapon_of(id: int) -> Dictionary:
 	if r.has("powder") and sim.inventory.available("powder") < int(r["powder"]):
 		out["kind"] = "club"
 		return out
+	r = formed(r, form_rule(id, form_of(id)))
+	if int(r["ammo"]) > int(item_rule(id)["ammo"]) and sim.strategy.ammo_total() < int(r["ammo"]): # the last rounds
+		r["ammo"] = sim.strategy.ammo_total()
 	out = r.duplicate()
 	out["kind"] = str(items[id]["kind"])
 	out["item"] = id
@@ -310,7 +371,7 @@ func repair_all(buy_missing: bool = false) -> Dictionary:
 
 ## How good a gun is in a guard's hands: what it hits for in a second, half of that when it is broken.
 func _guard_worth(id: int) -> float:
-	var r := item_rule(id)
+	var r := formed(item_rule(id), form_rule(id, form_of(id)))
 	return float(r["damage"]) * sharp(id) / (float(r["windup"]) + float(r["recover"])) * (0.5 if broken(id) else 1.0)
 
 ## The best spare guns go to the guards with the worst ones: [[guard, item], ...]. Your own weapon stays yours.
@@ -374,7 +435,7 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 		return false
 	for id in record["items"]:
 		var row: Variant = record["items"][id]
-		if not id is int or id < 1 or id >= int(record["next"]) or not row is Dictionary or not row.get("kind") is String or slot_of(content, row["kind"]) == "" or not row.get("wear") is int or int(row["wear"]) < 0 or not row.get("mark", 1) is int or int(row.get("mark", 1)) < 1 or int(row.get("mark", 1)) > (MOST_MARK if content["marks_on"]["weapons"].has(row["kind"]) else 3):
+		if not id is int or id < 1 or id >= int(record["next"]) or not row is Dictionary or not row.get("kind") is String or slot_of(content, row["kind"]) == "" or not row.get("wear") is int or int(row["wear"]) < 0 or not row.get("mark", 1) is int or int(row.get("mark", 1)) < 1 or not row.get("form", "") is String or (row.has("form") and (int(row.get("mark", 1)) < int(content["forms"]["mark"]) or not content[TABLE[slot_of(content, row["kind"])]][row["kind"]].get("forms", {}).has(row["form"]))) or int(row.get("mark", 1)) > (MOST_MARK if content["marks_on"]["weapons"].has(row["kind"]) else 3):
 			return false
 	for slot in SLOTS:
 		var id: Variant = record["worn"].get(slot)

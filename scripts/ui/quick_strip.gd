@@ -126,13 +126,23 @@ func refresh(sim, scale: float) -> void:
 	var best := {}
 	for id in gear.items:
 		var kind: String = gear.items[id]["kind"]
-		if not gear.cfg["weapons"].has(kind) or (best.has(kind) and best[kind] == held) or sim.guards.with_gun(id) != null:
+		if not gear.cfg["weapons"].has(kind):
+			continue
+		if gear.form_of(id) != "": # another form is another weapon: both stand here to swap
+			kind += ":" + gear.form_of(id)
+		if (best.has(kind) and best[kind] == held) or sim.guards.with_gun(id) != null:
 			continue
 		if not best.has(kind) or id == held or [gear.mark_of(id), gear.left(id)] > [gear.mark_of(best[kind]), gear.left(best[kind])]:
 			best[kind] = id
-	var hand := str(gear.items[held]["kind"]) if held > 0 else ""
+	var hand := ""
+	for kind in best:
+		if best[kind] == held:
+			hand = kind
 	var rows: Array = []
-	for kind in _order(best, hand, gear.cfg["weapons"]):
+	var kinds: Array = best.keys()
+	var all: Array = gear.cfg["weapons"].keys()
+	kinds.sort_custom(func(a, b): return [all.find(a.get_slice(":", 0)), a] < [all.find(b.get_slice(":", 0)), b])
+	for kind in _order(best, hand, kinds):
 		rows.append([best[kind], kind, ceili(gear.left(best[kind]) * 16.0), best[kind] == held])
 	var wears: Array = []
 	for slot in WEAR:
@@ -154,7 +164,8 @@ func refresh(sim, scale: float) -> void:
 	for i in MOST_WEAPONS:
 		weapons[i].visible = i < rows.size()
 		if i < rows.size():
-			_show_weapon(weapons[i], gear.rule(rows[i][1]), rows[i], int(key[2]))
+			_show_weapon(weapons[i], gear.rule(rows[i][1].get_slice(":", 0)), rows[i], int(key[2]))
+			_form(weapons[i], gear, rows[i][1].get_slice(":", 1) if rows[i][1].contains(":") else "")
 	for i in wears.size():
 		var slot: String = WEAR.keys()[i]
 		var b: Button = get_meta(slot)
@@ -172,7 +183,7 @@ func refresh(sim, scale: float) -> void:
 	_fill_bag(key[3], key[4])
 
 ## Which weapon stands on which tile: a kind keeps its place. With more than fit, the one unused for longest makes room.
-func _order(best: Dictionary, hand: String, all: Dictionary) -> Array:
+func _order(best: Dictionary, hand: String, all: Array) -> Array:
 	_kinds = _kinds.filter(func(k): return best.has(k))
 	if hand != "" and (_used.is_empty() or _used.get(hand, 0) != _uses):
 		_uses += 1
@@ -194,6 +205,20 @@ func _show_weapon(b: Button, rule: Dictionary, row: Array, ammo: int) -> void:
 	_look(b, "held" if row[3] else "plain", str(rule["icon"]), str(rule["name"]))
 	_text(b, str(ammo) if int(rule["ammo"]) > 0 else "", Kit.TEXT if ammo > 0 else Kit.BAD)
 	_line(b, row[2] / 16.0, _wear_color(row[2]))
+
+## A small sign in the corner: this form is for big ones, or for crowds.
+func _form(b: Button, gear, form: String) -> void:
+	var sign: TextureRect = b.get_meta("form") if b.has_meta("form") else null
+	if sign == null:
+		if form == "":
+			return
+		sign = Kit.picture(b, null, 20)
+		sign.position = Vector2(3, 2)
+		sign.size = Vector2(20, 20)
+		b.set_meta("form", sign)
+	sign.visible = form != ""
+	if form != "":
+		Kit.repaint(sign, Kit.texture(gear.FORMS[form][0]))
 
 func _look(b: Button, skin: String, art: String, tip: String) -> void:
 	b.tooltip_text = tip

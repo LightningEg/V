@@ -335,3 +335,9 @@ Owner: "give more meaning to the items we have", then "i dont know how to use th
 - **Powers:** a bolt on the Map. Deadly nests, and at least the three strongest of every land, let you pick one power of three: one for the fight, one to stay alive, one for the town. It stays for the whole run and goes along to the second city. The choice waits in Gear as long as you like; "Pick a power" stands in the list behind the warning sign.
 - The Warden and land 0 give none of it. Nothing about the fights became harder.
 - **Bought goods are not sold on**, by the hero either: at a village's stall you sell only what is your own.
+
+### Two forms of a weapon (2026-12-28)
+- A weapon of mark III takes one of two forms: **for big ones** (skull) or **for crowds** (people). Machete: Cleaver or Reaper. Spear: Pike or Glaive. War hammer: Maul or Quake hammer. Shotgun: Slug gun or Blunderbuss. Rifle: Heavy rifle or Storm rifle. Long rifle: Giant rifle or Repeater. Grenades: Shells or Fire pots.
+- Each is better at one thing and worse at the other than the plain weapon. The strong move stays that of the plain weapon.
+- Paid with what nests leave (the levels those give do not fall), what is missing with coins. It can be changed any time for the same price.
+- **The player swaps**, the game does not: two weapons of a kind with different forms stand side by side on the strip above the bottom bar, each with its sign.

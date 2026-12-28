@@ -507,6 +507,8 @@ static func _gear(sim, c: Dictionary, result: Dictionary) -> void:
 			done = sim.gear.arm_best()
 		"improve":
 			done = sim.gear.improve(int(c.get("id", 0)), c.get("coins") == true)
+		"form": # {id, form: "big" | "crowd"}
+			done = sim.gear.take_form(int(c.get("id", 0)), str(c.get("form", "")), c.get("coins") == true)
 		"wear":
 			done = sim.gear.wear_item(int(c.get("id", 0)), int(c.get("guard", 0)))
 		"off":
