@@ -318,3 +318,7 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 ## Trips, each place its own thing (2026-12-28)
 - Old barracks: 2 nests, danger 10, 105 s, 6 bread, 2 medicine, 3 metal; 6 gun parts, 25 coins. Rail tunnel: 3 of each material, 50 coins. Power dam: 6 steel, 6 components, 4 furniture, 80 coins. The other three as before; the practice land has the old finds (`plain`).
 - A stage or an Engineer more: one part, or half as much more of goods and materials. All dangers handled: x1.5, rounded up. Not measured yet: how fast this makes a town richer; the long runs wait for the end of the audit.
+
+## What attackers leave (2026-12-28)
+- `combat.json` raids `leaves`: clean x1.5 rounded up; the lot 3 gun parts, 2 machine part, 5 nothing; gun parts 3 + strength / 20; the part one tier better every 4 danger levels. Materials as in `nests.json`, counted before a crowd is split up; those a Brood mother hatches leave nothing.
+- "Bring them now" was there before and now also brings the prize sooner; it moves the clock and the danger forward as if the player had waited. Not measured yet.

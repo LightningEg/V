@@ -22,6 +22,9 @@ extends RefCounted
 ## few minutes, in every run but land 0. Each makes everybody tougher, the waves larger and brings one new thing: new
 ## kinds, a thick hide (sim_hides.gd), a second side, a second boss. What the next level brings is told one level ahead;
 ## when a wave comes and from where stays a surprise. When the Warden falls it drops and climbs half as fast.
+## WHAT THEY LEAVE (owner, 2026-12-28: "Attacks leave a prize", bigger for "A clean defence"): a beaten big attack leaves
+## what beaten nests leave, and now and then gun parts or a machine part (sim_spoils.raid_leaves). Nothing broken: half
+## as much again of everything. Paid off or walked away: nothing. Nobody gets stronger or comes more often for it.
 ## A bare SimWorld has attacks off; the game turns them on. Nothing happens while the game is closed.
 const Unit = preload("res://scripts/sim/sim_unit.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
@@ -42,7 +45,7 @@ var side := "north"
 var count := 0
 var beaten := 0
 ## {} or {points, time, lost: buildings lost, pushes: how many of the queue belong to each push still to come,
-## rest: seconds until the next push, calm: seconds since one of them was hit} while they are here.
+## rest: seconds until the next push, calm: seconds since one of them was hit, leaves: what they leave when beaten} while they are here.
 var raid: Dictionary = {}
 var units: Array = []
 ## Still to walk in: kinds, first to last.
@@ -412,6 +415,9 @@ func _arrive() -> void:
 	if level_in(0.0) >= int(rules()["danger"]["two_sides"]):
 		raid["side2"] = _other_side()
 	var comes := party(points, _minutes_at(clock))
+	var leaves: Dictionary = sim.spoils.raid_leaves(comes, points)
+	if not leaves.is_empty():
+		raid["leaves"] = leaves
 	raid["crowd"] = crowd_of(comes, level_in(0.0))
 	var order := in_pushes(in_crowd(comes, raid["crowd"]))
 	queue = order["queue"]
@@ -501,13 +507,17 @@ func _end(won: bool, bought: bool = false) -> void:
 	var points := int(raid["points"])
 	var lost := int(raid["lost"])
 	var coins := points * int(rules()["coins_per_point"]) if won else 0
+	var clean: bool = won and lost == 0 and sim.spoils.on()
+	coins = _more(coins, clean)
 	sim.neighbors.coins += coins
 	var boss := str(raid.get("boss", ""))
 	var found := {}
 	if won and boss != "":
 		for good in rules()["boss_reward"]:
-			found[good] = int(rules()["boss_reward"][good])
+			found[good] = _more(int(rules()["boss_reward"][good]), clean)
 		sim.nests.give(found)
+	var leaves := left_behind() if won else {}
+	var better: Array = sim.spoils.take_in(leaves)
 	raid = {}
 	units = units.filter(func(u): return u.band)
 	queue = []
@@ -516,7 +526,17 @@ func _end(won: bool, bought: bool = false) -> void:
 	_next(minf(float(lost) * float(rules()["breather"]), float(rules()["breather_most"])))
 	sim.combat.raid_over()
 	sim.guards.send_home()
-	sim.emit_event({"type": "raid_over", "won": won, "paid": bought, "lost": lost, "coins": coins, "boss": boss, "goods": found})
+	sim.emit_event({"type": "raid_over", "won": won, "paid": bought, "lost": lost, "coins": coins, "boss": boss, "goods": found, "leaves": leaves, "clean": clean, "better": better})
+
+func _more(n: int, clean: bool) -> int:
+	return ceili(float(n) * float(rules()["leaves"]["clean"])) if clean else n
+
+## What they would leave as things stand now: {id: units}.
+func left_behind() -> Dictionary:
+	var out := {}
+	for id in raid.get("leaves", {}):
+		out[id] = _more(int(raid["leaves"][id]), int(raid["lost"]) == 0)
+	return out
 
 ## The next one. A town that lost buildings gets more time to stand up again.
 func _next(more: float) -> void:
@@ -750,7 +770,7 @@ func faces(party_now: Dictionary) -> Dictionary:
 func view() -> Dictionary:
 	var party_now := coming() if enabled else {}
 	return {"on": enabled, "here": here(), "wait": maxf(0.0, wait), "side": side, "points": int(raid["points"]) if here() else next_points(), "left": alive(), "coins": early_coins(), "count": count, "beaten": beaten,
-		"party": party_now, "faces": faces(party_now), "boss": boss_of(count) if enabled else "", "pay": pay_coins() if enabled else 0, "help": help_coins() if enabled else 0, "helped": helped, "help_left": int(rules()["help_most"]) - helped, "purse": int(sim.neighbors.coins), "ammo": sim.strategy.ammo_total(), "ammo_room": ammo_room(),
+		"leaves": left_behind(), "clean": here() and int(raid["lost"]) == 0, "party": party_now, "faces": faces(party_now), "boss": boss_of(count) if enabled else "", "pay": pay_coins() if enabled else 0, "help": help_coins() if enabled else 0, "helped": helped, "help_left": int(rules()["help_most"]) - helped, "purse": int(sim.neighbors.coins), "ammo": sim.strategy.ammo_total(), "ammo_room": ammo_room(),
 		"danger": {"level": level_in(0.0), "part": danger - floorf(danger), "seconds": next_level_in(), "next": brings(level_in(0.0) + 1), "strength": roundi(drawn_at(clock))} if enabled and grows() else {},
 		"help_size": rules()["help"].size(), "ammo_lot": ammo_lot(), "ammo_price": ammo_price()}
 
@@ -792,6 +812,8 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	for key in ["rest", "calm"]:
 		if not r.get(key, 0.0) is float or not is_finite(r.get(key, 0.0)) or r.get(key, 0.0) < 0.0:
 			return false
+	if not r.get("leaves", {}) is Dictionary or not r.get("leaves", {}).keys().all(func(id): return id is String and r["leaves"][id] is int and r["leaves"][id] > 0 and r["leaves"][id] <= 10000):
+		return false
 	if not r.get("crowd", 1) is int or r.get("crowd", 1) < 1 or r.get("crowd", 1) > 10:
 		return false
 	if r.has("pushes") and (not r["pushes"] is Array or not r["pushes"].all(func(many): return many is int and many > 0) or r["pushes"].reduce(func(sum, many): return sum + many, 0) != record["queue"].size()):
@@ -823,6 +845,9 @@ func restore(record: Dictionary) -> void:
 	danger = record.get("danger", minf(clock / float(rules()["danger"]["every"]), float(rules()["danger"]["old_save"]) - 1.0))
 	band_wait = record.get("band_wait", float(rules()["bands"]["least"]))
 	raid = record["raid"].duplicate(true)
+	for id in raid.get("leaves", {}).keys():
+		if not Ledger.KINDS.has(id) and not sim.spoils.data["materials"].has(id) and not sim.trips.part_rules().has(id):
+			raid["leaves"].erase(id)
 	queue = record["queue"].duplicate()
 	_gap = 0.0
 	units = []

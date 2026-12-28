@@ -123,6 +123,53 @@ static func most_goods(content: Dictionary) -> int:
 
 const FULL_GEAR := 10
 
+## Things brought home from anywhere, each to where it belongs: materials, machine parts, goods. Returns the materials that
+## reached a new level.
+func take_in(found: Dictionary) -> Array:
+	var up: Array = []
+	var goods := {}
+	for id in found:
+		if data["materials"].has(id):
+			var before := level(id)
+			have[id] = mini(int(have.get(id, 0)) + int(found[id]), MOST)
+			if level(id) > before:
+				up.append(id)
+		elif sim.trips.part_rules().has(id):
+			sim.trips.parts[id] = mini(int(sim.trips.parts.get(id, 0)) + int(found[id]), sim.trips.MAX_COUNT)
+		else:
+			goods[id] = int(found[id])
+	if not goods.is_empty():
+		sim.nests.give(goods) # what finds no room waits in the cache
+	return up
+
+## What the attackers of a big attack leave when they are beaten: the materials of those who came, and by the lot some
+## gun parts or a machine part. Known from the moment they are here. Those hatched later leave nothing.
+func raid_leaves(kinds: Array, points: int) -> Dictionary:
+	var out := {}
+	if not on():
+		return out
+	for kind in kinds:
+		for id in data["materials"]:
+			var n := int(data["materials"][id]["from"].get(kind, 0))
+			if n > 0:
+				out[id] = int(out.get(id, 0)) + n
+	var rule: Dictionary = sim.raids.rules()["leaves"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([sim.seed_value, sim.raids.count, "raid leaves"])
+	var pick: float = rng.randf() * rule["lot"].values().reduce(func(sum, w): return sum + float(w), 0.0)
+	for what in rule["lot"]:
+		pick -= float(rule["lot"][what])
+		if pick >= 0.0:
+			continue
+		if what == "part" and sim.settlement.land.city == "":
+			var ids: Array = sim.config["content"]["trips"]["parts"].keys()
+			var tier: int = 1 + (sim.raids.level_in(0.0) - 1) / int(rule["part_every"])
+			out[str(ids[rng.randi() % ids.size()]) + ("_%d" % tier if tier > 1 else "")] = 1
+		elif what != "nothing":
+			out["gun_parts"] = int(rule["gun_parts"]) + points / int(rule["per_points"])
+		break
+	return out
+
 ## The nest is beaten: everything it was worth, at once.
 func beaten(nest: Dictionary) -> void:
 	if not on() or nest.has("pass"):

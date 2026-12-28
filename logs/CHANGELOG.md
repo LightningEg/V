@@ -1448,3 +1448,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Asked (owner):** "do guards and trips next, consult me first"; the answers are in 05. Rules in 01, figures in 02, structure in 03.
 - **New:** dangers on every place, the group filled by the game and changed by a tap, a sixth place (Old barracks), a thing of its own from each place. New suite `crew_tests` (in the quick gate).
 - **Not tested (owner: "Dont test till we finish all points"):** `crew_tests` was written and never run, nor any other suite or the gate. The game was started once on a desktop (software drawing) and the Trips sheet looked at: it opens, without script errors. NOT on a phone.
+
+## 2026-12-28 — Attacks leave a prize
+- **Asked (owner):** picked out of four offers, see 05. Rules in 01, figures in 02, structure in 03.
+- **New suite** `leaves_tests` (in the quick gate).
+- **Not tested (owner: "Dont test till we finish all points"):** `leaves_tests` was written and never run, nor any other suite or the gate. The scripts load without errors. The game was started on a desktop (software drawing) with an attack: the skull page shows the prize, 8 beaten paid 12 coins with nothing broken. The picture of the win itself was not looked at. NOT on a phone.

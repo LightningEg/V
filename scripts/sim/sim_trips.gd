@@ -558,25 +558,17 @@ func _pay() -> void:
 	var coins := 0
 	var stage := int(trip["stage"])
 	var opened := 0
+	var better: Array = []
 	if trip["won"]:
 		won[id] = mini(int(won.get(id, 0)) + 1, MAX_COUNT)
 		found = find_of(id, stage, _with("engineer"), trip["full"])
-		var goods := {}
-		for what in found:
-			if _all_parts.has(what):
-				parts[what] = mini(int(parts.get(what, 0)) + int(found[what]), MAX_COUNT)
-			elif sim.spoils.data["materials"].has(what):
-				sim.spoils.have[what] = mini(int(sim.spoils.have.get(what, 0)) + int(found[what]), sim.spoils.MOST)
-			else:
-				goods[what] = int(found[what])
-		if not goods.is_empty():
-			sim.nests.give(goods) # what finds no room waits in the cache
+		better = sim.spoils.take_in(found)
 		coins = coins_of(id, stage, trip["full"])
 		if stage == open_stage(id) and stage < MOST_STAGE:
 			deep[id] = stage + 1
 			opened = stage + 2 # as the player counts them
 		sim.neighbors.coins += coins
-	sim.emit_event({"type": "trip_home", "place": id, "won": trip["won"], "parts": found, "coins": coins, "points": points(id, stage), "opened": opened})
+	sim.emit_event({"type": "trip_home", "place": id, "won": trip["won"], "parts": found, "better": better, "coins": coins, "points": points(id, stage), "opened": opened})
 
 # --- parts in machines ----------------------------------------------------------------------------
 ## Put a free part into a machine ("" takes it out). The one that was there is free again.

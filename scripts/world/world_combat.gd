@@ -1110,6 +1110,10 @@ func apply_event(event: Dictionary) -> bool:
 			if event["won"]:
 				var boss := str(event["boss"])
 				world.hud.toast.push_urgent("%s · +%d coins%s" % ["%s beaten" % sim.raids.cfg["enemies"][boss]["name"] if boss != "" else "Beaten back", int(event["coins"]), fallen], "✦", "over", event["goods"])
+				var things := things_of(event.get("leaves", {}))
+				if not things.is_empty():
+					world.hud.toast.push("They left %s%s" % [", ".join(PackedStringArray(things.map(func(t): return t[1]))), ". Nothing broken: half as much again" if event["clean"] else ""], "★")
+				_better(event.get("better", []))
 				_won(event)
 				_cheer()
 			elif event["paid"]:
@@ -1129,9 +1133,7 @@ func apply_event(event: Dictionary) -> bool:
 			world.hud.toast.push("Found: %s" % prize["text"], "★")
 			var art: Texture2D = Kit.good_texture(prize["good"]) if prize.has("good") else Kit.texture(str(prize["icon"]))
 			world.field_feedback.show_picture(str(prize["text"]), art, Vector3(event["at"].x, 1.5, event["at"].z), Kit.GOLD, Color.WHITE, world.field_feedback.REWARD)
-			for id in event["better"]:
-				var rule: Dictionary = sim.spoils.data["materials"][id]
-				world.hud.toast.push("%s %s: %s" % [rule["name"], sim.gear.roman(sim.spoils.level(id)), str(rule["text"]).to_lower()], "✦")
+			_better(event["better"])
 			if event["power"]:
 				world.hud.toast.push_urgent("Pick a power in Gear", "★")
 			world._save_soon()
@@ -1153,6 +1155,18 @@ func apply_event(event: Dictionary) -> bool:
 			return false
 	return true
 
+## Materials that reached a new level.
+func _better(ids: Array) -> void:
+	for id in ids:
+		var rule: Dictionary = sim.spoils.data["materials"][id]
+		world.hud.toast.push("%s %s: %s" % [rule["name"], sim.gear.roman(sim.spoils.level(id)), str(rule["text"]).to_lower()], "✦")
+
+## [picture, "4 Sinew", 4] of materials, machine parts and goods.
+func things_of(found: Dictionary) -> Array:
+	return found.keys().map(func(id):
+		var rule: Dictionary = sim.trips.thing(id)
+		return [Kit.good_texture(rule["good"]) if rule.has("good") else Kit.texture(str(rule["icon"])), "%d %s" % [int(found[id]), rule["name"]], int(found[id])])
+
 ## Villages that are Friendly send fighters when a wave comes: one line for all of them.
 func _friends_came() -> void:
 	var villages: PackedStringArray = []
@@ -1170,7 +1184,7 @@ func _won(event: Dictionary) -> void:
 	var boss := str(event["boss"])
 	world.sound.feedback("won_boss" if boss != "" else "won")
 	world.hud.won.covered = func() -> bool: return world.management_open or world.hud.menu.visible or sim.hero.down
-	world.hud.won.play(int(event["coins"]), boss, event["goods"])
+	world.hud.won.play(int(event["coins"]), boss, event["goods"], things_of(event.get("leaves", {})))
 	for i in 6:
 		fx.chips(Vector3(sin(i * 1.05) * 2.4, 2.2, -2.0 + cos(i * 1.05) * 1.9), WARM, 8, 0.12, 2.4, 1.1)
 

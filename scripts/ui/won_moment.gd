@@ -32,11 +32,12 @@ func _init() -> void:
 	set_process(false)
 	hide()
 
-func play(coins: int, boss: String, goods: Dictionary) -> void:
+## `things`: [picture, words] of what else they left.
+func play(coins: int, boss: String, goods: Dictionary, things: Array = []) -> void:
 	_boss = boss != ""
 	_face = Kit.enemy_texture(boss) if _boss else Kit.texture("swords")
 	_text = "+%d" % coins if coins > 0 else ""
-	_goods = goods.keys().slice(0, 4).map(func(good): return [Kit.good_texture(str(good)), "+%d" % int(goods[good])])
+	_goods = (things.map(func(t): return [t[0], "+%d" % int(t[2])]) + goods.keys().map(func(good): return [Kit.good_texture(str(good)), "+%d" % int(goods[good])])).slice(0, 4)
 	_age = 0.0
 	_waited = 0.0
 	_in = coins <= 0

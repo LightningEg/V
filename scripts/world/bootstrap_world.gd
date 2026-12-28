@@ -1583,7 +1583,9 @@ func _hud_top() -> void:
 	# Free play only (Standard mode keeps its goal row): what is stuck, never what to do next.
 	var needs: int = town_needs.rows(sim).size() if free_play and not (guided_return or guide_open or build_mode.active) and str(autonomy.goal).is_empty() else 0
 	hud.update_top({"hp": hp, "max_hp": int(config["player"]["max_hp"]), "fighting": encounter_active, "building": build_mode.active, "needs": needs})
-	hud.update_attack(sim.raids.view())
+	var attack: Dictionary=sim.raids.view()
+	attack["things"]=combat.things_of(attack["leaves"])
+	hud.update_attack(attack)
 	var date_now:=sim.clock.describe()
 	hud.update_clock(str(date_now["season"]), int(date_now["day_of_year"]), bool(date_now["night"]))
 	hud.update_save_status(save_status)

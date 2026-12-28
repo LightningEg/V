@@ -63,6 +63,7 @@ func apply_event(event: Dictionary) -> bool:
 					words.append("stage %d is open" % int(event["opened"]))
 					panel.stages.erase(str(event["place"])) # the deepest they win is picked again
 				world.hud.toast.push("%s: %s" % [name, " · ".join(words)], "✦")
+				world.combat._better(event["better"])
 				world.sound.feedback("complete")
 			else:
 				world.hud.toast.push("%s was too strong. Danger now %d" % [name, int(event["points"])], "⚔")

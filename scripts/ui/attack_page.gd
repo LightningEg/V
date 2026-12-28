@@ -22,6 +22,9 @@ var bring: Button
 var _parts: Dictionary = {}
 var _party: HFlowContainer
 var _about: VBoxContainer
+var _leaves: VBoxContainer
+var _things: HFlowContainer
+var _left := ""
 var _danger: VBoxContainer
 var _bar: ProgressBar
 ## The kind whose line is open; "" = none.
@@ -40,6 +43,11 @@ func _init() -> void:
 	Kit.close_button(head, func(): closed.emit())
 	_party = Kit.flow(self, 5)
 	_party.name = "Party"
+	# What they leave when they are beaten.
+	_leaves = Kit.card(self, 4)
+	_leaves.get_parent().name = "Leaves"
+	_parts["leaves"] = Kit.label(_leaves, "", 15, Kit.QUIET, true)
+	_things = Kit.flow(_leaves, 12)
 	_about = Kit.card(self, 2)
 	var line := Kit.row(_about, 12)
 	_parts["who"] = Kit.label(line, "", 17, Kit.TITLE)
@@ -116,6 +124,7 @@ func _fill() -> void:
 	var party: Dictionary = _view["party"] if here else {} # nobody knows who comes, or when
 	_party.visible = here
 	offers["pay"]["row"].get_parent().get_parent().visible = here
+	_show_leaves(_view.get("leaves", {}) if here else {})
 	var boss := str(_view["boss"])
 	if not party.has(boss):
 		boss = ""
@@ -162,6 +171,18 @@ func _fill() -> void:
 	_show_offer("ammo", "%d ammo" % int(_view["ammo_lot"]), int(_view["ammo_price"]), "No room for more" if int(_view["ammo_room"]) < 1 else "", "You have %d" % int(_view["ammo"]))
 	bring.visible = not here
 	_put(bring, "Bring them now  +%d" % int(_view["coins"]) if int(_view["coins"]) > 0 else "Bring them now")
+
+## Only when it changed: a building fell, or somebody else is here.
+func _show_leaves(leaves: Dictionary) -> void:
+	_leaves.get_parent().visible = not leaves.is_empty()
+	var key := var_to_str([leaves, _view.get("clean", false)])
+	if key == _left or leaves.is_empty():
+		return
+	_left = key
+	_put(_parts["leaves"], "They leave when beaten. " + ("Nothing broken so far: half as much again" if _view.get("clean", false) else "Something broke: the plain prize"))
+	Kit.clear(_things)
+	for row in _view["things"]:
+		Kit.amount(_things, row[0], row[1], Kit.GOOD, 16, 24)
 
 ## One way to spend coins: what it is, why not (when not), and the price on its button.
 func _show_offer(action: String, caption: String, price: int, problem: String, text: String) -> void:

@@ -347,3 +347,8 @@ Owner: "give more meaning to the items we have", then "i dont know how to use th
 - **All handled: half as much again**, coins too. Not handled: the plain prize, nothing worse. Who wins and who gets hurt still goes by strength alone.
 - **The game fills the group:** nobody hurt, as many dangers handled as that allows, no more Guards than it takes. A tap takes a Guard in or out; another stage fills it anew.
 - **Each place its own thing:** Bus yard Motors, Glass farm Solar roofs, Old barracks (new) gun parts, Print works Fine gauges, Rail tunnel what monsters leave (sinew, plate, gland), Power dam steel, components and furniture. An Engineer along finds more of it.
+
+### What attackers leave (2026-12-28; not in the practice land)
+- A beaten **big attack** leaves what nests leave: Sinew, Thick plate or Burst gland, by who came. About every second one also leaves gun parts or a machine part, a better one the higher the danger.
+- **A clean defence** (no building, wall, gate or tower lost): half as much again of everything, coins and what a boss leaves too. Something lost: the plain prize.
+- The skull page shows what they leave and whether nothing is broken so far. Paid off, or they walked away: nothing. Small groups leave nothing. No attack is stronger or comes more often for it.
