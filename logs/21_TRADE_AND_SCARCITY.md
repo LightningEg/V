@@ -44,7 +44,12 @@ So today going all in is a loss even with trade. At 1.1 to 1.2 it is about a fif
 8. **One branch or many:** each level of a branch +25% without an end. Nothing is forbidden.
 
 ## The page
-One page, four parts, each with − and +: **Sell** (what, how much to keep), **Always have** (coins fill it up; a floor for coins), **Contracts** (three, pick one, no time limit), **Villages** (how many Traders go there). Everything has a number by itself until the player touches it.
+Owner, on the first drawing: "Relook at ui / I want celing and floor to set up". So **one bar for each good, with a floor and a ceiling**, replaces Sell, Buy and "Always have":
+- Below the floor coins buy it up to the floor. Above the ceiling Traders sell it. Between them nothing happens.
+- Floor off = never buy. Ceiling off = never sell. No other switches, no choice of price.
+- The bar shows floor, ceiling and what is there; one word says what happens now ("Buying 3", "Selling 25", "Fine"). A tap opens − and + for both, the present prices and "Buy 3 now for 78"; Auto gives the numbers back to the game.
+- "Coins never spent" stands below the list. Three tabs: Goods, Contracts, Villages.
+- What changes: floors and ceilings exist (`sim_shelf.gd`, set in Storage, as a share of the stores). Today the floor only keeps Traders from selling; it would now buy as well. An automatic floor must not spend coins on goods nobody asked for: buying starts only where the player set a floor.
 
 ## Order
 1. Buying: coins for what is short in every price, never sold out, "Always have". Buyers for every raw good.
