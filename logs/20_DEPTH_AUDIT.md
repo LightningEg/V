@@ -8,8 +8,8 @@ For each section: what it does today, what popular games do, ideas, where it lan
 | 1 | Trading | first part built, see [21](21_TRADE_AND_SCARCITY.md); contracts, gifts, fame proposed; arbitrage (buy in one village, sell in another) **dropped by the owner** |
 | 2 | Nests | prizes, materials and powers built; what a nest leaves on the land and going deeper are open |
 | 3 | Weapons and hero | two forms for each weapon built; carrying two that swap by themselves **dropped by the owner** (swaps by hand); armour that does something: offered, not taken |
-| 4 | Guards and trips | next |
-| 5 | Attacks and defence | open |
+| 4 | Guards and trips | dangers and the right Guard, group filled by the game, own thing for each place: built |
+| 5 | Attacks and defence | next |
 | 6 | Production chains | open |
 | 7 | People and houses | open |
 | 8 | Land and the Map | open |
@@ -79,6 +79,11 @@ Gifts: Timberhold builds 20% faster; Ashforge weapons 15% harder; Greenrow farms
 **Before:** seven weapons, each with a strong move by itself; a better mark was mostly more damage; one in hand, swapped by hand.
 **Others:** Hades lets you pick one of three changes to how a weapon works. Vampire Survivors: a full weapon and the right thing become a new one. Brotato: several weapons at once. Monster Hunter: each monster's parts open a path of their own.
 **Asked and answered by the owner:** forms yes; "Give and take plus I swap weapons depending on situation"; changing a form for a price, yes. Two weapons that swap by themselves and armour that does something were not picked.
+
+## 4. Guards and trips
+**Before:** a trip added up strength; any Guards would do; five places, all with the same three machine parts.
+**Others:** WoW garrisons: a mission shows its threats, followers counter them, the table shows the chance before sending. XCOM: a promotion is a choice of two abilities. Fallout Shelter: the longer someone stays out, the better the finds and the greater the danger. Darkest Dungeon: who goes matters more than how strong they are.
+**Asked and answered by the owner:** see 05.
 
 ## How it all turns
 Clear a nest: material, prize, land. The land makes goods. Goods go to a village: it grows, the good gets famous, a special good comes back. Special goods make weapons, machines and lands better. Better weapons clear stronger nests.

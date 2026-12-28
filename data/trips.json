@@ -7,7 +7,7 @@
     "motor": {
       "name": "Motor",
       "icon": "fan",
-      "text": "1.5× speed",
+      "text": "1.5\u00d7 speed",
       "speed": 1.5
     },
     "solar": {
@@ -41,7 +41,12 @@
       "find": {
         "motor": 1
       },
-      "coins": 10
+      "coins": 10,
+      "dangers": [
+        "narrow",
+        "crowd",
+        "gate"
+      ]
     },
     {
       "id": "glass_farm",
@@ -61,7 +66,39 @@
       "find": {
         "solar": 1
       },
-      "coins": 20
+      "coins": 20,
+      "dangers": [
+        "crowd",
+        "sickness",
+        "lookouts"
+      ]
+    },
+    {
+      "id": "old_barracks",
+      "name": "Old barracks",
+      "icon": "rifle",
+      "points": 10,
+      "seconds": 105,
+      "nests": 2,
+      "dir": [
+        1,
+        1
+      ],
+      "pack": {
+        "bread": 6,
+        "medicine": 2,
+        "metal": 3
+      },
+      "find": {
+        "gun_parts": 6
+      },
+      "coins": 25,
+      "dangers": [
+        "narrow",
+        "gate",
+        "crowd"
+      ],
+      "late": true
     },
     {
       "id": "print_works",
@@ -82,7 +119,12 @@
       "find": {
         "gauge": 1
       },
-      "coins": 30
+      "coins": 30,
+      "dangers": [
+        "lookouts",
+        "gate",
+        "sickness"
+      ]
     },
     {
       "id": "rail_tunnel",
@@ -101,10 +143,20 @@
         "tools": 2
       },
       "find": {
+        "sinew": 3,
+        "plate": 3,
+        "gland": 3
+      },
+      "coins": 50,
+      "dangers": [
+        "gate",
+        "narrow",
+        "sickness"
+      ],
+      "plain": {
         "motor": 1,
         "gauge": 1
-      },
-      "coins": 50
+      }
     },
     {
       "id": "power_dam",
@@ -124,12 +176,49 @@
         "components": 2
       },
       "find": {
+        "steel": 6,
+        "components": 6,
+        "furniture": 4
+      },
+      "coins": 80,
+      "dangers": [
+        "sickness",
+        "lookouts",
+        "narrow"
+      ],
+      "plain": {
         "solar": 2,
         "motor": 1
-      },
-      "coins": 80
+      }
     }
   ],
   "safe_ratio": 1.25,
-  "members_per_hurt": 2
+  "members_per_hurt": 2,
+  "dangers": {
+    "crowd": {
+      "name": "Crowd",
+      "icon": "users",
+      "kind": "shooter"
+    },
+    "narrow": {
+      "name": "Narrow way",
+      "icon": "brick-wall",
+      "kind": "tank"
+    },
+    "gate": {
+      "name": "Shut gate",
+      "icon": "castle",
+      "kind": "breaker"
+    },
+    "lookouts": {
+      "name": "Lookouts",
+      "icon": "search",
+      "kind": "ranger"
+    },
+    "sickness": {
+      "name": "Sickness",
+      "icon": "biohazard",
+      "kind": "medic"
+    }
+  }
 }

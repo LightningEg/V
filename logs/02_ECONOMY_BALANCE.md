@@ -314,3 +314,7 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 ## Forms of weapons (2026-12-28)
 - `combat.json` `forms` of each weapon: damage, reach, windup, recover, splash and `move` are factors, `arc`, `cleave`, `look`, `shots`, `ammo`, `push` take the place of the plain figure. 6 units of one material each; 50 coins for a missing unit.
 - Harm a second at mark III with strong moves, `tests/forms_tests.gd`, against one / against 24 packed round the hero (plain, big, crowd): Machete 43 57 41 / 310 204 390; Spear 54 66 37 / 117 156 222; Hammer 62 81 40 / 603 327 735; Shotgun 35 44 31 / 309 194 350; Rifle 103 117 86 / 103 158 205; Long rifle 75 97 69 / 225 122 296; Grenades 112 154 73 / 525 249 858.
+
+## Trips, each place its own thing (2026-12-28)
+- Old barracks: 2 nests, danger 10, 105 s, 6 bread, 2 medicine, 3 metal; 6 gun parts, 25 coins. Rail tunnel: 3 of each material, 50 coins. Power dam: 6 steel, 6 components, 4 furniture, 80 coins. The other three as before; the practice land has the old finds (`plain`).
+- A stage or an Engineer more: one part, or half as much more of goods and materials. All dangers handled: x1.5, rounded up. Not measured yet: how fast this makes a town richer; the long runs wait for the end of the audit.

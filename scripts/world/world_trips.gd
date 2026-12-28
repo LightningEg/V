@@ -56,9 +56,9 @@ func apply_event(event: Dictionary) -> bool:
 			if event["won"]:
 				var words: PackedStringArray = []
 				for part in event["parts"]:
-					var rule: Dictionary = trips.part_rules()[part]
+					var rule: Dictionary = trips.thing(part)
 					words.append("%s +%d" % [rule["name"], int(event["parts"][part])])
-					world.field_feedback.show_picture("+%d %s" % [int(event["parts"][part]), rule["name"]], Kit.texture(str(rule["icon"])), world.sim.hero.position, Kit.GOLD)
+					world.field_feedback.show_picture("+%d %s" % [int(event["parts"][part]), rule["name"]], Kit.good_texture(rule["good"]) if rule.has("good") else Kit.texture(str(rule["icon"])), world.sim.hero.position, Kit.GOLD)
 				if int(event.get("opened", 0)) > 0 and world.sim.out.on():
 					words.append("stage %d is open" % int(event["opened"]))
 					panel.stages.erase(str(event["place"])) # the deepest they win is picked again
@@ -70,7 +70,7 @@ func apply_event(event: Dictionary) -> bool:
 		"nest_cleared":
 			# The world's combat glue tells about the nest itself.
 			for place in world.config["content"]["trips"]["places"]:
-				if int(place["nests"]) == world.sim.nests.cleared_count():
+				if int(place["nests"]) == world.sim.nests.cleared_count() and trips.here(place["id"]):
 					world.hud.toast.push("New trip: %s" % place["name"], "➤")
 			return false
 		_:

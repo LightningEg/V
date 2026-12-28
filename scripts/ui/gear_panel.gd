@@ -701,6 +701,9 @@ func _hire(sim, kind: String) -> void:
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	Kit.title(words, str(rule["name"]), 20, Kit.QUIET if far else Kit.TITLE)
 	Kit.label(words, str(rule["text"]), 15, Kit.QUIET, true)
+	var danger: Dictionary = sim.trips.danger_for(kind) if sim.out.on() else {}
+	if not danger.is_empty():
+		Kit.amount(words, Kit.texture(str(danger["icon"])), "Trips: %s" % str(danger["name"]).to_lower(), Kit.GOOD, 15, 20).name = "Handles"
 	Kit.amount(head, Kit.texture("heart"), str(int(rule["hp"])), Kit.TEXT, 17, 24).tooltip_text = "Health"
 	Kit.amount(head, Kit.texture("target"), "%.0f m" % (float(gun["reach"]) * float(rule["reach"]))).tooltip_text = "Reach"
 	if far:

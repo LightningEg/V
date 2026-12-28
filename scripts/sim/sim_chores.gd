@@ -104,17 +104,19 @@ func _send_trip() -> void:
 	var trips = sim.trips
 	if trips.active() or sim.raids.here() or sim.combat_active:
 		return
-	var many: int = trips.most()
+	var many := 0
 	var best := []
 	for id in trips._places:
 		for stage in range(trips.open_stage(id), -1, -1):
-			var guess: Dictionary = trips.predict(id, many, stage)
+			var crew: Array = trips.fill(id, stage)
+			many = crew.size()
+			var guess: Dictionary = trips._judge(id, crew, stage)
 			if guess["won"] and guess["hurt"] == 0 and trips.problem(id, many, stage) == "" and spare(trips.pack_of(id, stage)):
 				if best.is_empty() or int(guess["points"]) > best[0]:
-					best = [int(guess["points"]), id, stage]
+					best = [int(guess["points"]), id, stage, crew]
 				break
 	if not best.is_empty():
-		trips.send(best[1], many, best[2], {"engineer": true, "pioneer": true})
+		trips.send(best[1], 0, best[2], {"engineer": true, "pioneer": true}, best[3])
 
 ## A free Engineer goes where the fewest are, a kind that gives the town something first.
 func _place_engineer() -> void:

@@ -11,6 +11,10 @@ extends RefCounted
 ## counts, and people of the town can go along: an Engineer finds one more part, with a Pioneer the place is worth a visit
 ## again sooner. Two equal parts join to a better one (Motor II, III ..., id "motor_2"), and a part also fits in a
 ## tower, in the wagons and in your own weapon. Free parts find an empty place by themselves (sim_chores "parts").
+## THE RIGHT GUARD (owner, 2026-12-28: "The right Guard for the place", "Game fills, I can change", "Each place its own
+## thing"). A place has one to three dangers, more of them deeper; each is handled by one kind of Guard, or by any Guard
+## with all stripes, who handles one. All handled: half as much again comes home. Not handled: the plain prize, nothing
+## worse. `fill` picks the group, the player changes it. None of this in the practice land.
 const Content = preload("res://scripts/core/content.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Valley = preload("res://scripts/core/valley.gd")
@@ -50,6 +54,10 @@ const STRONGER := 4       # points a stage more
 const MORE_PACK := 0.25   # provisions a stage more
 const MORE_COINS := 0.5
 const PIONEER_REST := 1
+## The stage from which on there are so many dangers.
+const DANGERS_AT := [0, 1, 3]
+const FULL := 1.5         # all dangers handled
+const MORE_FIND := 0.5    # goods and materials a stage more
 const MOST_STAGE := 999
 const MOST_TIER := 30
 const ROMAN = preload("res://scripts/sim/sim_gear.gd")
@@ -63,7 +71,9 @@ func configure(world) -> void:
 	_places = {}
 	for place in _rules()["places"]:
 		var row: Dictionary = place.duplicate()
-		for key in ["pack", "find"]: # JSON numbers are floats, the ledger takes whole units
+		for key in ["pack", "find", "plain"]: # JSON numbers are floats, the ledger takes whole units
+			if not place.has(key):
+				continue
 			row[key] = {}
 			for id in place[key]:
 				row[key][id] = int(place[key][id])
@@ -120,16 +130,98 @@ func pack_of(id: String, stage: int) -> Dictionary:
 		out[good] = ceili(float(_places[id]["pack"][good]) * (1.0 + MORE_PACK * stage))
 	return out
 
-## One part more for every stage and for an Engineer, the kinds of the place in turn.
-func find_of(id: String, stage: int, helped: bool = false) -> Dictionary:
-	var out: Dictionary = _places[id]["find"].duplicate()
+## What comes home: parts, what monsters leave, or goods. For every stage and for an Engineer one part more, the kinds of
+## the place in turn; of the rest half as much more. `full`: every danger was handled.
+func find_of(id: String, stage: int, helped: bool = false, full: bool = false) -> Dictionary:
+	var out: Dictionary = _places[id]["plain" if _places[id].has("plain") and not sim.out.on() else "find"].duplicate()
 	var kinds: Array = out.keys()
-	for i in stage + int(helped):
-		out[kinds[i % kinds.size()]] += 1
+	var more := stage + int(helped)
+	if _all_parts.has(kinds[0]):
+		for i in more:
+			out[kinds[i % kinds.size()]] += 1
+	else:
+		for what in kinds:
+			out[what] = ceili(float(out[what]) * (1.0 + MORE_FIND * more))
+	if full:
+		for what in kinds:
+			out[what] = ceili(float(out[what]) * FULL)
 	return out
 
-func coins_of(id: String, stage: int) -> int:
-	return roundi(float(_places[id]["coins"]) * (1.0 + MORE_COINS * stage))
+func coins_of(id: String, stage: int, full: bool = false) -> int:
+	return roundi(float(_places[id]["coins"]) * (1.0 + MORE_COINS * stage) * (FULL if full else 1.0))
+
+## Name and picture of anything a trip can bring.
+func thing(id: String) -> Dictionary:
+	if _all_parts.has(id):
+		return _all_parts[id]
+	if sim.spoils.data["materials"].has(id):
+		return sim.spoils.data["materials"][id]
+	return {"name": id.replace("_", " ").capitalize(), "good": id, "text": ""}
+
+## A place that is there at all in this land.
+func here(id: String) -> bool:
+	return _places.has(id) and (sim.out.on() or not _places[id].get("late", false))
+
+# --- dangers and who handles them -------------------------------------------------------------------
+func dangers_of(id: String, stage: int) -> Array:
+	if not sim.out.on():
+		return []
+	return _places[id].get("dangers", []).slice(0, DANGERS_AT.filter(func(from): return stage >= from).size())
+
+## The danger a kind of Guard handles.
+func danger_for(kind: String) -> Dictionary:
+	for id in _rules()["dangers"]:
+		if _rules()["dangers"][id]["kind"] == kind:
+			return _rules()["dangers"][id]
+	return {}
+
+func _veteran(g) -> bool:
+	return sim.guards.stripes(g) >= sim.squads.cfg["stripes"].size()
+
+## danger -> the Guard who handles it (0 = nobody). Everybody handles one at most; `crew`: the strongest first.
+func handled(id: String, stage: int, crew: Array) -> Dictionary:
+	var out := {}
+	var busy := {}
+	for danger in dangers_of(id, stage):
+		out[danger] = 0
+		for veteran in [false, true]: # one with all stripes is kept for another danger
+			for gid in crew:
+				var g = sim.guards.by_id(gid)
+				if out[danger] == 0 and not busy.has(gid) and g.kind == _rules()["dangers"][danger]["kind"] and _veteran(g) == veteran:
+					out[danger] = gid
+					busy[gid] = true
+	for danger in out:
+		for gid in crew:
+			if out[danger] == 0 and not busy.has(gid) and _veteran(sim.guards.by_id(gid)):
+				out[danger] = gid
+				busy[gid] = true
+	return out
+
+func _full(id: String, stage: int, crew: Array) -> bool:
+	var by := handled(id, stage, crew)
+	return not by.is_empty() and not by.values().has(0)
+
+## The group the game picks: nobody hurt, as many dangers handled as that allows, and no more Guards than it takes. When
+## nobody hurt is not possible, a win; when that is not either, the strongest.
+func fill(id: String, stage: int) -> Array:
+	var all := _ready()
+	var most_go := int(_rules()["max_guards"])
+	var able: Array = handled(id, stage, all).values().filter(func(gid): return gid != 0)
+	able.sort_custom(func(a, b): return all.find(a) < all.find(b))
+	for unhurt in [true, false]:
+		for keep in range(able.size(), -1, -1):
+			var crew: Array = able.slice(0, keep)
+			for gid in [0] + all.filter(func(one): return not able.slice(0, keep).has(one)):
+				if gid != 0:
+					if crew.size() >= most_go:
+						break
+					crew.append(gid)
+				if crew.is_empty():
+					continue
+				var guess := _judge(id, crew, stage)
+				if guess["won"] and (guess["hurt"] == 0 or not unhurt):
+					return crew
+	return all.slice(0, most_go)
 
 func place(id: String) -> Dictionary:
 	return _places.get(id, {})
@@ -217,7 +309,7 @@ func _judge(id: String, crew: Array, stage: int) -> Dictionary:
 	return {"group": group, "points": need, "won": group >= need, "hurt": 0 if safe or guards <= 0 else ceili(float(guards) / float(cfg["members_per_hurt"]))}
 
 func problem(id: String, guards: int, stage: int = 0) -> String:
-	if not _places.has(id):
+	if not here(id):
 		return "Unknown place."
 	if sim.settlement.land.city != "":
 		return "Only from home."
@@ -241,23 +333,41 @@ func problem(id: String, guards: int, stage: int = 0) -> String:
 
 ## Everything the sheet draws.
 ## `stages`: place -> the stage picked on its card (none: the deepest these Guards win). `along`: {engineer, pioneer} -> bool.
-func view(guards: int, stages: Dictionary = {}, along: Dictionary = {}) -> Dictionary:
+## `crews`: place -> the Guards the player picked for it (none: the group the game fills).
+func view(guards: int, stages: Dictionary = {}, along: Dictionary = {}, crews: Dictionary = {}) -> Dictionary:
 	var who := company()
 	var helped: bool = who["engineer"] != null and along.get("engineer", true)
 	var rows: Array = []
+	var free := _ready()
 	for row in _rules()["places"]:
 		var id := str(row["id"])
+		if not here(id):
+			continue
 		var stage := clampi(int(stages.get(id, best_stage(id, guards))), 0, open_stage(id))
 		var takes := pack_of(id, stage)
 		var pack: Array = []
 		for good in takes:
 			pack.append({"good": good, "need": int(takes[good]), "have": sim.inventory.available(good)})
-		rows.append({"id": id, "name": row["name"], "icon": row["icon"], "seconds": int(row["seconds"]), "pack": pack, "find": find_of(id, stage, helped), "coins": coins_of(id, stage), "missing": nests_missing(id), "rest": days_left(id), "stage": stage, "open": open_stage(id), "guess": predict(id, guards, stage), "problem": problem(id, guards, stage)})
+		var crew: Array = free.slice(0, maxi(0, guards))
+		if sim.out.on():
+			crew = crews[id].filter(func(gid): return free.has(gid)) if crews.has(id) else fill(id, stage)
+		var by := handled(id, stage, crew)
+		var full := _full(id, stage, crew)
+		var find := find_of(id, stage, helped, full)
+		var things := {}
+		for what in find:
+			things[what] = thing(what)
+		var dangers: Array = []
+		for danger in by:
+			var rule: Dictionary = _rules()["dangers"][danger]
+			dangers.append({"name": rule["name"], "icon": rule["icon"], "who": sim.guards.rule(rule["kind"])["name"], "handled": by[danger] != 0})
+		rows.append({"id": id, "name": row["name"], "icon": row["icon"], "seconds": int(row["seconds"]), "pack": pack, "find": find, "things": things, "dangers": dangers, "crew": crew, "coins": coins_of(id, stage, full), "missing": nests_missing(id), "rest": days_left(id), "stage": stage, "open": open_stage(id), "guess": _judge(id, crew, stage), "problem": problem(id, crew.size(), stage)})
 	var running := {}
 	if active():
 		var length := float(_places[trip["place"]]["seconds"])
 		running = {"place": trip["place"], "name": _places[trip["place"]]["name"], "icon": _places[trip["place"]]["icon"], "stage": int(trip["stage"]), "people": trip["people"].size(), "state": trip["state"], "guards": int(trip["crew"]), "won": trip["won"], "hurt": trip["hurt"], "share": clampf(float(trip["time"]) / length, 0.0, 1.0) if trip["state"] == "away" else (1.0 if trip["state"] == "home" else 0.0), "left": ceili(maxf(0.0, length - float(trip["time"]))) if trip["state"] == "away" else 0}
-	return {"places": rows, "trip": running, "parts": parts.duplicate(), "fitted": fitted.size(), "most": most(), "along": {"engineer": who["engineer"].person_name if who["engineer"] != null else "", "pioneer": who["pioneer"].person_name if who["pioneer"] != null else ""}}
+	var people: Array = free.map(func(gid): return sim.guards.by_id(gid)).map(func(g): return {"id": g.id, "kind": sim.guards.rule(g.kind)["name"], "icon": sim.guards.rule(g.kind)["icon"], "worth": _worth(g), "stripes": sim.guards.stripes(g)})
+	return {"places": rows, "guards": people, "room": int(_rules()["max_guards"]), "trip": running, "parts": parts.duplicate(), "fitted": fitted.size(), "most": most(), "along": {"engineer": who["engineer"].person_name if who["engineer"] != null else "", "pioneer": who["pioneer"].person_name if who["pioneer"] != null else ""}}
 
 # --- sending --------------------------------------------------------------------------------------
 ## The point where they leave the known land: in the seen section farthest towards the place that people can walk to.
@@ -279,7 +389,15 @@ func _way_out(id: String) -> Vector3:
 				return p
 	return Vector3.INF
 
-func send(id: String, guards: int, stage: int = 0, along: Dictionary = {}) -> Dictionary:
+## `picked`: the ids of the Guards who go; empty: the `guards` strongest.
+func send(id: String, guards: int, stage: int = 0, along: Dictionary = {}, picked: Array = []) -> Dictionary:
+	var crew: Array = _ready().filter(func(gid): return picked.has(gid)) # the strongest first, nobody twice
+	if picked.is_empty():
+		crew = _ready().slice(0, maxi(0, guards))
+	elif crew.size() != picked.size():
+		return {"ok": false, "reason": "Somebody cannot go now."}
+	else:
+		guards = crew.size()
 	var reason := problem(id, guards, stage)
 	if reason != "":
 		return {"ok": false, "reason": reason}
@@ -288,8 +406,7 @@ func send(id: String, guards: int, stage: int = 0, along: Dictionary = {}) -> Di
 		return {"ok": false, "reason": "No way out of the valley."}
 	if not sim.inventory.transact(pack_of(id, stage), {}):
 		return {"ok": false, "reason": "Not enough goods."}
-	var crew: Array = _ready().slice(0, guards)
-	trip = {"place": id, "members": crew, "crew": crew.size(), "state": "out", "time": 0.0, "exit": exit, "won": false, "hurt": 0, "paid": false, "stage": stage, "people": []}
+	trip = {"place": id, "members": crew, "crew": crew.size(), "state": "out", "time": 0.0, "exit": exit, "won": false, "hurt": 0, "paid": false, "stage": stage, "people": [], "full": false}
 	var who := company()
 	for job in ["engineer", "pioneer"]:
 		if along.get(job, false) and who[job] != null:
@@ -401,6 +518,7 @@ func _step_out() -> void:
 	trip["time"] = 0.0
 	trip["won"] = result["won"]
 	trip["hurt"] = result["hurt"]
+	trip["full"] = result["won"] and _full(id, stage, there)
 	if result["won"]:
 		worn.erase(_at(id, stage))
 		rests[id] = int(sim.clock.day_index()) + (PIONEER_REST if _with("pioneer") else int(_rules()["rest_days"]))
@@ -442,10 +560,18 @@ func _pay() -> void:
 	var opened := 0
 	if trip["won"]:
 		won[id] = mini(int(won.get(id, 0)) + 1, MAX_COUNT)
-		found = find_of(id, stage, _with("engineer"))
-		for part in found:
-			parts[part] = mini(int(parts.get(part, 0)) + int(found[part]), MAX_COUNT)
-		coins = coins_of(id, stage)
+		found = find_of(id, stage, _with("engineer"), trip["full"])
+		var goods := {}
+		for what in found:
+			if _all_parts.has(what):
+				parts[what] = mini(int(parts.get(what, 0)) + int(found[what]), MAX_COUNT)
+			elif sim.spoils.data["materials"].has(what):
+				sim.spoils.have[what] = mini(int(sim.spoils.have.get(what, 0)) + int(found[what]), sim.spoils.MOST)
+			else:
+				goods[what] = int(found[what])
+		if not goods.is_empty():
+			sim.nests.give(goods) # what finds no room waits in the cache
+		coins = coins_of(id, stage, trip["full"])
 		if stage == open_stage(id) and stage < MOST_STAGE:
 			deep[id] = stage + 1
 			opened = stage + 2 # as the player counts them
@@ -660,7 +786,7 @@ static func valid_data(record: Variant, guard_ids: Array, content: Dictionary, t
 		return false
 	var stage: Variant = t.get("stage", 0)
 	var people: Variant = t.get("people", [])
-	if not stage is int or stage < 0 or stage > MOST_STAGE or not people is Array or people.size() > 2:
+	if not t.get("full", false) is bool or not stage is int or stage < 0 or stage > MOST_STAGE or not people is Array or people.size() > 2:
 		return false
 	for one in people:
 		if not one is Array or one.size() != 3 or not one[0] is int or one[0] < 0 or one[0] >= town_people or not one[1] in ["engineer", "pioneer"] or not one[2] is bool:
@@ -698,6 +824,7 @@ func restore(record: Dictionary) -> void:
 		kept_empty[spot] = true
 	if not trip.is_empty():
 		trip.get_or_add("stage", 0)
+		trip.get_or_add("full", false)
 		trip["people"] = trip.get("people", []).map(func(one): return [one[0], one[1]])
 		_people_were = record["trip"].get("people", [])
 	var gone: Array = trip.get("away", [])
@@ -732,6 +859,14 @@ static func problem_in(content: Dictionary, goods: Dictionary) -> String:
 			return "trips.%s: name, icon and a text of 8 words at most" % id
 		if float(p.get("speed", 1.0)) < 1.0 or float(p.get("speed", 1.0)) > 3.0 or float(p.get("own", 0.0)) < 0.0 or float(p.get("own", 0.0)) > 3.0 or (p.has("every") and int(p["every"]) < 2):
 			return "trips.%s: bad figures" % id
+	var kinds: Dictionary = content["combat"]["guards"]
+	if not data.get("dangers") is Dictionary or data["dangers"].is_empty():
+		return "trips: needs dangers"
+	for id in data["dangers"]:
+		var d: Variant = data["dangers"][id]
+		if not d is Dictionary or not d.get("name") is String or not d.get("icon") is String or not kinds.has(d.get("kind")):
+			return "trips.dangers.%s: name, icon and a kind of Guard" % id
+	var known: Array = data["parts"].keys() + content["nests"]["materials"].keys() + goods.keys()
 	var seen := {}
 	for p in data["places"]:
 		if not p is Dictionary or not p.get("id") is String or seen.has(p["id"]) or not p.get("name") is String or not p.get("icon") is String or not p.get("pack") is Dictionary or not p.get("find") is Dictionary or p["find"].is_empty() or not p.get("dir") is Array or p["dir"].size() != 2:
@@ -742,7 +877,10 @@ static func problem_in(content: Dictionary, goods: Dictionary) -> String:
 		for good in p["pack"]:
 			if not goods.has(good) or int(p["pack"][good]) < 1:
 				return "trips.%s: unknown provisions" % p["id"]
-		for part in p["find"]:
-			if not data["parts"].has(part) or int(p["find"][part]) < 1:
-				return "trips.%s: unknown part" % p["id"]
+		for list in [p["find"], p.get("plain", {"motor": 1})]:
+			for what in list:
+				if not known.has(what) or int(list[what]) < 1 or data["parts"].has(what) != data["parts"].has(list.keys()[0]):
+					return "trips.%s: finds parts, or materials and goods" % p["id"]
+		if not p.get("dangers") is Array or p["dangers"].size() != DANGERS_AT.size() or not p["dangers"].all(func(id): return data["dangers"].has(id) and p["dangers"].count(id) == 1):
+			return "trips.%s: three different dangers" % p["id"]
 	return ""

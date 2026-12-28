@@ -1443,3 +1443,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Asked (owner):** "Two forms per weapon", "Give and take plus I swap weapons depending on situation", a change "for a price". Rules in 01, figures in 02, structure in 03, words in 05.
 - **Evidence (desktop, headless, NOT a phone):** new suite `forms_tests` 50/50, `meaning_tests` 136/136, two cities 85/85, `aggro_tests` 64/64, `moves_tests` 42/42. Pictures looked at: Gear, strip. Android build of `457d2a3` succeeded (run 52344099253); not installed on a phone.
 - **Not run:** the whole quick gate was stopped about a third through at the owner's wish, and the long economy runs for trading, nests and forms were not started. Both wait for the end of the audit.
+
+## 2026-12-28 — The right Guard for the place
+- **Asked (owner):** "do guards and trips next, consult me first"; the answers are in 05. Rules in 01, figures in 02, structure in 03.
+- **New:** dangers on every place, the group filled by the game and changed by a tap, a sixth place (Old barracks), a thing of its own from each place. New suite `crew_tests` (in the quick gate).
+- **Not tested (owner: "Dont test till we finish all points"):** `crew_tests` was written and never run, nor any other suite or the gate. The game was started once on a desktop (software drawing) and the Trips sheet looked at: it opens, without script errors. NOT on a phone.

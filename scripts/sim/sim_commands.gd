@@ -430,12 +430,12 @@ static func _skills(sim, c: Dictionary, result: Dictionary) -> void:
 	result["ok"] = bool(done["ok"])
 	result["reason"] = str(done["reason"])
 
-## Trips: {action: "send", place, guards} | "back" | {action: "fit", station, part} ("" takes the part out).
+## Trips: {action: "send", place, guards, stage, along, crew: [ids]} | "back" | {action: "fit", station, part} ("" takes the part out).
 static func _trips(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown trip action."}
 	match str(c.get("action", "")):
 		"send":
-			done = sim.trips.send(str(c.get("place", "")), int(c.get("guards", 0)), int(c.get("stage", 0)), c.get("along", {}))
+			done = sim.trips.send(str(c.get("place", "")), int(c.get("guards", 0)), int(c.get("stage", 0)), c.get("along", {}), c.get("crew", []))
 		"back":
 			done = sim.trips.call_back()
 		"join":

@@ -341,3 +341,9 @@ Owner: "give more meaning to the items we have", then "i dont know how to use th
 - Each is better at one thing and worse at the other than the plain weapon. The strong move stays that of the plain weapon.
 - Paid with what nests leave (the levels those give do not fall), what is missing with coins. It can be changed any time for the same price.
 - **The player swaps**, the game does not: two weapons of a kind with different forms stand side by side on the strip above the bottom bar, each with its sign.
+
+### The right Guard for the place (2026-12-28; not in the practice land)
+- Every place shows its **dangers**: one at stage 1, two from stage 2, three from stage 4. Each is handled by one kind of Guard: Crowd a Shooter, Narrow way a Tank, Shut gate a Breaker, Lookouts a Ranger, Sickness a Medic. A Guard with three stripes handles any one danger, so nothing depends on a village that is not there.
+- **All handled: half as much again**, coins too. Not handled: the plain prize, nothing worse. Who wins and who gets hurt still goes by strength alone.
+- **The game fills the group:** nobody hurt, as many dangers handled as that allows, no more Guards than it takes. A tap takes a Guard in or out; another stage fills it anew.
+- **Each place its own thing:** Bus yard Motors, Glass farm Solar roofs, Old barracks (new) gun parts, Print works Fine gauges, Rail tunnel what monsters leave (sinew, plate, gland), Power dam steel, components and furniture. An Engineer along finds more of it.
