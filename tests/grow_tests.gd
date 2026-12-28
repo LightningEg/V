@@ -1,0 +1,149 @@
+extends "res://tests/meaning_tests.gd"
+## The town grows by itself (owner, 2026-12-28): hiring, new Houses and better ones, and all the times it must not.
+## Simulation only; desktop / headless.
+
+func _run() -> void:
+	_off()
+	_hires()
+	_builds()
+	_raises()
+	_must_not()
+	_kept()
+	print("The town grows: %d/%d" % [n - fail, n])
+	quit(1 if fail else 0)
+
+func on(sim) -> void:
+	sim.apply({"cmd": "chores", "name": "grow", "on": true})
+
+func a_house(sim) -> String:
+	built(sim, "house", Vector3(-8, 0, 8))
+	sim.housing.refresh()
+	for id in sim.housing.house_ids():
+		if sim.housing.building_of(id)["kind"] == "house":
+			feed(sim, id)
+			return id
+	return ""
+
+func feed(sim, id: String) -> void:
+	for good in sim.housing.daily_need(sim.housing.building_of(id)):
+		sim.housing.accept(id, good, 50)
+
+func homes(sim) -> int:
+	return sim.settlement.copies("house")
+
+func _off() -> void:
+	var sim := place(6, 0, 0)
+	check(not sim.chores.does("grow"), "off until the player says so")
+	a_house(sim)
+	var people: int = sim.faction.living_count()
+	go(sim, 200)
+	check(sim.faction.living_count() == people and sim.grow.says == "", "nothing happens")
+
+func _hires() -> void:
+	var sim := place(6, 0, 0)
+	a_house(sim)
+	on(sim)
+	var people: int = sim.faction.living_count()
+	var food: int = sim.inventory.available("food")
+	var coins: int = sim.neighbors.coins
+	sim.grow.look()
+	check(sim.faction.living_count() == people + 1 and sim.inventory.available("food") == food - 4 and sim.neighbors.coins == coins, "a free bed: one is hired, for food (%s)" % sim.grow.says)
+	# What if there is hardly any food?
+	sim.inventory.transact({"food": sim.inventory.available("food") - 10}, {})
+	sim.grow.look()
+	check(sim.faction.living_count() == people + 1 and sim.grow.says.contains("food"), "too little food: nobody (%s)" % sim.grow.says)
+
+func _full_town():
+	var sim := place(6, 0, 0)
+	var id := a_house(sim)
+	on(sim)
+	for i in 40:
+		feed(sim, id)
+		if sim.housing.free_beds(id) == 0:
+			break
+		sim.grow.look()
+	return sim
+
+func _builds() -> void:
+	var sim = _full_town()
+	var before := homes(sim)
+	for i in 30:
+		if homes(sim) > before:
+			break
+		sim.grow.look()
+	check(homes(sim) == before + 1, "no free bed: a new House (%s)" % sim.grow.says)
+	var site: Dictionary = sim.settlement.sites.filter(func(s): return s["kind"] == "house")[0]
+	check(sim.settlement.buildings.any(func(b): return b["kind"] == "house" and maxi(absi(b["anchor"].x - site["anchor"].x), absi(b["anchor"].y - site["anchor"].y)) <= 5), "beside the others")
+	check(not site["cells"].any(func(c): return sim.settlement.is_edge(c)), "the edge stays free for walls")
+	sim.grow.look()
+	check(homes(sim) == before + 1, "one at a time")
+
+func _raises() -> void:
+	var sim = _full_town()
+	sim.chores.most = 20
+	while sim.faction.living_count() < 20 and sim.debug_admit_survivor() >= 0:
+		pass
+	var before := homes(sim)
+	sim.grow.look()
+	check(homes(sim) == before and not sim.settlement.raise_of("house").is_empty(), "as many people as set: better Houses instead (%s)" % sim.grow.says)
+	# What if the next level uses what nobody makes and the store has little of?
+	sim = _full_town()
+	sim.chores.most = 20
+	while sim.faction.living_count() < 20 and sim.debug_admit_survivor() >= 0:
+		pass
+	sim.inventory.transact({"medicine": sim.inventory.available("medicine")}, {})
+	sim.grow.look()
+	check(sim.settlement.raise_of("house").is_empty() and sim.grow.says.contains("medicine"), "not what it could not feed (%s)" % sim.grow.says)
+
+func _must_not() -> void:
+	var sim = _full_town()
+	var before := homes(sim)
+	sim.settlement.wait_raise(sim.settlement.buildings.filter(func(b): return b["kind"] == "sawmill")[0]["anchor"])
+	for i in 5:
+		sim.grow.look()
+	check(homes(sim) == before, "never before what the player has in line (%s)" % sim.grow.says)
+	sim = _full_town()
+	sim.combat_active = true
+	sim.grow.look()
+	check(homes(sim) == before and sim.grow.says.contains("attack"), "not while there is fighting")
+	sim = _full_town()
+	sim.settlement.land.number = 0
+	sim.grow.look()
+	check(homes(sim) == before and sim.grow.says == "", "not in the practice land")
+	# What if there is too little of the goods? It saves up, and machines leave that alone.
+	sim = _full_town()
+	sim.inventory.transact({"planks": sim.inventory.available("planks") - 1}, {})
+	for i in 5:
+		sim.grow.look()
+	check(homes(sim) == before and sim.grow.wants.has("planks") and sim.grow.says.begins_with("Saves up"), "it saves up (%s)" % sim.grow.says)
+	check(sim.grow._never({"planks": 5000}) == "" and sim.grow._never({"furniture": 5000}) == "furniture", "never for what nobody here makes")
+	sim.apply({"cmd": "chores", "name": "grow", "on": false})
+	check(sim.grow.wants.is_empty() and sim.grow.says == "", "switched off: nothing is kept for it")
+	# What if there is no House yet? Where homes go is the player's to say.
+	sim = place(6, 0, 0)
+	on(sim)
+	if homes(sim) == 0 and sim.housing.free_beds(sim.housing.house_ids()[0] if not sim.housing.house_ids().is_empty() else "") == 0:
+		sim.grow.look()
+		check(homes(sim) == 0 and sim.grow.says.begins_with("Build the first House"), "the first one is the player's (%s)" % sim.grow.says)
+	# What if many have nothing to do?
+	sim = place(6, 0, 0)
+	a_house(sim)
+	on(sim)
+	sim.autostaff.looks = sim.autostaff.LOOKS
+	sim.autostaff.idle = {"gatherer": 0.6, "hauler": 0.5, "maker": 0.9}
+	var people: int = sim.faction.living_count()
+	sim.grow.look()
+	check(sim.autostaff.enabled and sim.faction.living_count() == people, "nobody new while many have nothing to do")
+
+func _kept() -> void:
+	var sim := place(6, 0, 0)
+	on(sim)
+	check(sim.apply({"cmd": "chores", "most": 100})["ok"] and not sim.apply({"cmd": "chores", "most": 61})["ok"], "the number of people is one of six")
+	var record: Dictionary = sim.chores.snapshot()
+	check(Chores.valid_data(record) and record["most"] == 100, "saved")
+	sim.chores.restore({})
+	check(sim.chores.most == 60 and not sim.chores.does("grow"), "an older save: off, 60")
+	sim.chores.restore(record)
+	check(sim.chores.most == 100 and sim.chores.does("grow"), "back as it was")
+	record["most"] = 7
+	check(not Chores.valid_data(record), "a wrong number is refused")

@@ -264,7 +264,7 @@ var chores_card: VBoxContainer
 var raw_row: HBoxContainer
 var _chores_key:=""
 var _raw_key:=""
-const CHORES:={"repair":["wrench","Repair worn gear"],"arm":["sword","Best guns to the Guards"],"upgrade":["hammer","Upgrade machines"],"engineers":["cog","Free Engineers find a place"],"trips":["backpack","Guards go on trips","Only safe ones. Who is away does not defend"],"parts":["fan","Machine parts find a place","Two equal ones join to a better one"],"fuel":["flame","Fuel heats Smelters and Kilns","Half as fast again, with fuel to spare"],"settle":["house","Settlers live on far land","They bring 4 loads at once"],"raise":["map","Engineers raise your land","Only with goods to spare"],"ahead":["flag","Pioneers go ahead","New land 30% cheaper, its nest weaker"]}
+const CHORES:={"repair":["wrench","Repair worn gear"],"arm":["sword","Best guns to the Guards"],"grow":["people","The town grows","Hires, makes homes better and builds new ones beside them"],"upgrade":["hammer","Upgrade machines"],"engineers":["cog","Free Engineers find a place"],"trips":["backpack","Guards go on trips","Only safe ones. Who is away does not defend"],"parts":["fan","Machine parts find a place","Two equal ones join to a better one"],"fuel":["flame","Fuel heats Smelters and Kilns","Half as fast again, with fuel to spare"],"settle":["house","Settlers live on far land","They bring 4 loads at once"],"raise":["map","Engineers raise your land","Only with goods to spare"],"ahead":["flag","Pioneers go ahead","New land 30% cheaper, its nest weaker"]}
 const MARK_NAMES:={"high":"First","normal":"Normal","low":"Last"}
 const MARKS_ROUND:=["high","normal","low"]
 
@@ -321,19 +321,26 @@ func _show_chores(now: Dictionary) -> void:
 		b.name="Chore_"+what
 		if on:
 			Kit.painted(b,Kit.PICKED,Kit.PICKED_EDGE,Kit.GOOD)
-	var stay:=Kit.row(chores_card,10)
-	Kit.picture(stay,Kit.texture("package"),32)
-	Kit.label(stay,"Always leave of each good",17,Kit.TEXT,true).size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	var steps: Array=Chores.LEAVES
-	var at: int=steps.find(int(now["leave"]))
-	var less:=Kit.button(stay,"−",func(): command.emit("chore_leave",-1,"",int(steps[at-1])),false,null,56)
-	less.name="LeaveLess"
+		if what=="grow" and on:
+			if str(now["grow"])!="":
+				Kit.label(words,str(now["grow"]),15,Kit.GOOD,true).name="GrowSays"
+			_chore_steps("bed","Up to so many people","most",Chores.MOSTS,int(now["most"]),"Most")
+	_chore_steps("package","Always leave of each good","leave",Chores.LEAVES,int(now["leave"]),"Leave")
+
+## A number the player sets for all of it: [-] 20 [+].
+func _chore_steps(icon: String,text: String,what: String,steps: Array,value: int,id: String) -> void:
+	var row:=Kit.row(chores_card,10)
+	Kit.picture(row,Kit.texture(icon),32)
+	Kit.label(row,text,17,Kit.TEXT,true).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var at:=steps.find(value)
+	var less:=Kit.button(row,"−",func(): command.emit("chore_"+what,-1,"",int(steps[at-1])),false,null,56)
+	less.name=id+"Less"
 	less.disabled=at<=0
-	var n:=Kit.title(stay,str(now["leave"]),20)
+	var n:=Kit.title(row,str(value),20)
 	n.custom_minimum_size.x=40
 	n.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	var more:=Kit.button(stay,"+",func(): command.emit("chore_leave",-1,"",int(steps[at+1])),false,null,56)
-	more.name="LeaveMore"
+	var more:=Kit.button(row,"+",func(): command.emit("chore_"+what,-1,"",int(steps[at+1])),false,null,56)
+	more.name=id+"More"
 	more.disabled=at>=steps.size()-1
 
 func _show_masters(rows: Array) -> void:

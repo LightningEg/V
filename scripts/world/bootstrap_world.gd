@@ -2453,8 +2453,8 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		if said["ok"]:
 			_save_if_enabled()
 		return said["ok"]
-	if action in ["chore","chore_leave"]:
-		var set_so:=_run_command({"cmd":"chores","name":value,"on":id>0} if action=="chore" else {"cmd":"chores","leave":quantity})
+	if action in ["chore","chore_leave","chore_most"]:
+		var set_so:=_run_command({"cmd":"chores","name":value,"on":id>0} if action=="chore" else {"cmd":"chores",action.trim_prefix("chore_"):quantity})
 		if set_so["ok"]:
 			_save_if_enabled()
 		return set_so["ok"]

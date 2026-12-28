@@ -3,11 +3,14 @@ extends RefCounted
 ## over and over, each with a switch of its own; all are off until switched on. They do what the buttons do, at the same
 ## price, and only with goods the town has to spare: what the player keeps safe, what the plans in line wait for and
 ## `leave` of everything stays in the store. Nothing is ever paid in coins.
-const NAMES := ["repair", "arm", "upgrade", "engineers", "fuel", "parts", "settle", "raise", "ahead", "trips"]
+const NAMES := ["repair", "arm", "upgrade", "engineers", "fuel", "parts", "settle", "raise", "ahead", "trips", "grow"]
 ## These cost nothing, or only what is spare, and are on from the start (owner, 2026-12-28: "remember i dont know how to
 ## use them"): each can be switched off. Never in land 0.
 const FROM_START := ["fuel", "parts", "settle", "raise", "ahead"]
 const LEAVES := [0, 10, 20, 50, 100, 200]
+## Up to how many people the town grows by itself (sim_grow.gd).
+const MOSTS := [20, 40, 60, 80, 100, 150]
+const MOST := 60
 const EVERY := 50
 const WORN := 0.6 # repaired once this much or less is left: a new thing is not patched for every scratch
 var _world_ref: WeakRef
@@ -16,6 +19,7 @@ var sim:
 		return _world_ref.get_ref() if _world_ref != null else null
 var on := {}
 var leave := 20
+var most := MOST
 ## Good -> how much of it the town wants in store for what happens by itself next (sim_job_board.stop_at). Without it the
 ## things below waited for goods the town never kept that many of. At most this share of all storage for each good.
 var wish := {}
@@ -36,12 +40,20 @@ func set_on(name: String, value: bool) -> bool:
 		on[name] = true
 	else:
 		on.erase(name)
+		if name == "grow":
+			sim.grow.rest()
 	return true
 
 func set_leave(n: int) -> bool:
 	if not LEAVES.has(n):
 		return false
 	leave = n
+	return true
+
+func set_most(n: int) -> bool:
+	if not MOSTS.has(n):
+		return false
+	most = n
 	return true
 
 ## Does the store have this without touching what stays? Also asked for what Engineers improve (sim_masters.gd).
@@ -57,6 +69,8 @@ func _wishes() -> void:
 	wish = {}
 	if sim.settlement.land.number == 0:
 		return
+	if on.has("grow"):
+		_want(sim.grow.wants)
 	if does("raise"):
 		_want(sim.out.wants())
 	for kind in sim.masters.waits():
@@ -90,6 +104,8 @@ func step() -> void:
 		_send_trip()
 	if on.has("upgrade") and sim.clock.ticks % (EVERY * 2) == 25:
 		_upgrade()
+	if on.has("grow"):
+		sim.grow.look()
 
 ## The one that matters most first (sim_gear.damaged: yours, the Guards', the rest); one at each look.
 func _repair() -> void:
@@ -144,7 +160,10 @@ func _upgrade() -> void:
 			continue
 		seen[kind] = true
 		var cost: Dictionary = town.price(kind, b["anchor"], int(b.get("level", 1)) + 1)
-		if spare(cost):
+		var both := cost.duplicate() # what the town saves up for a home is left alone; while that is built it is their turn
+		for good in sim.grow.wants:
+			both[good] = int(both.get(good, 0)) + int(sim.grow.wants[good])
+		if spare(both):
 			ways.append([sim.skills.worth(cost), kind, b["anchor"]])
 	ways.sort()
 	var said: String = town.last_result
@@ -157,7 +176,7 @@ func _upgrade() -> void:
 	town.last_result = said
 
 func view() -> Dictionary:
-	return {"on": on.duplicate(), "leave": leave}
+	return {"on": on.duplicate(), "leave": leave, "most": most, "grow": sim.grow.says}
 
 func snapshot() -> Dictionary:
 	var out := {"on": NAMES.filter(func(name): return on.has(name) and not FROM_START.has(name)), "leave": leave}
@@ -166,7 +185,9 @@ func snapshot() -> Dictionary:
 		out["off"] = off
 	if not wish.is_empty():
 		out["wish"] = wish.duplicate()
-	return out if out["on"] != [] or leave != 20 or not off.is_empty() or not wish.is_empty() else {}
+	if most != MOST:
+		out["most"] = most
+	return out if out["on"] != [] or leave != 20 or most != MOST or not off.is_empty() or not wish.is_empty() else {}
 
 static func valid_data(record: Variant) -> bool:
 	if not record is Dictionary or record.is_empty():
@@ -176,6 +197,8 @@ static func valid_data(record: Variant) -> bool:
 		return false
 	var want: Variant = record.get("wish", {})
 	if not want is Dictionary or not want.keys().all(func(good): return good is String and want[good] is int and want[good] >= 0 and want[good] <= 1000000):
+		return false
+	if not record.get("most", MOST) is int or not MOSTS.has(record.get("most", MOST)):
 		return false
 	return record.get("on") is Array and record["on"].all(func(name): return name is String and NAMES.has(name)) and record.get("leave") is int and LEAVES.has(record["leave"])
 
@@ -187,3 +210,4 @@ func restore(record: Dictionary) -> void:
 	for name in record.get("off", []):
 		on.erase(name)
 	leave = int(record.get("leave", 20))
+	most = int(record.get("most", MOST))

@@ -81,8 +81,9 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			# All machines of a kind on level 5 work fast or fine: {kind, way}.
 			result.merge(sim.styles.choose(str(command.get("kind", "")), str(command.get("way", ""))), true)
 		"chores":
-			# What the town does by itself: {name, on} | {leave: how much of everything stays in the store}.
-			result["ok"] = sim.chores.set_leave(int(command["leave"])) if command.has("leave") else sim.chores.set_on(str(command.get("name", "")), bool(command.get("on", false)))
+			# What the town does by itself: {name, on} | {leave: how much of everything stays in the store} |
+			# {most: up to how many people it grows}.
+			result["ok"] = sim.chores.set_leave(int(command["leave"])) if command.has("leave") else sim.chores.set_most(int(command["most"])) if command.has("most") else sim.chores.set_on(str(command.get("name", "")), bool(command.get("on", false)))
 		"land":
 			# People out on a land: {action: "settle", section, delta: 1 | -1} | {action: "raise" | "ahead", section}.
 			var place: Variant = command.get("section")
