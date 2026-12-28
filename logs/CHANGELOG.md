@@ -1438,3 +1438,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Older bug fixed:** village orders at friend levels 3 and 4 crashed (three rows of worth for five levels); test added.
 - **Evidence (desktop, headless, NOT a phone):** new suite `nests_tests` 97, 0 failures. Whole quick gate: 4867 passes, 234 failures; red as a whole, as on `main`. Against the version before trading one failing line is new: `phaseC_tests` sold wood to Ashforge, which now wants it; the test takes planks since. Ten suites stop at their time limit, as before.
 - Measured on 8 lands: 3 to 34 nests, 3 to 11 powers, every kind of prize, materials to level 2 or 3 on one land. Pictures looked at (software drawing): Gear, nest card, Map.
+
+## 2026-12-28 — Two forms for each weapon (`457d2a3`)
+- **Asked (owner):** "Two forms per weapon", "Give and take plus I swap weapons depending on situation", a change "for a price". Rules in 01, figures in 02, structure in 03, words in 05.
+- **Evidence (desktop, headless, NOT a phone):** new suite `forms_tests` 50/50, `meaning_tests` 136/136, two cities 85/85, `aggro_tests` 64/64, `moves_tests` 42/42. Pictures looked at: Gear, strip. Android build of `457d2a3` succeeded (run 52344099253); not installed on a phone.
+- **Not run:** the whole quick gate was stopped about a third through at the owner's wish, and the long economy runs for trading, nests and forms were not started. Both wait for the end of the audit.
