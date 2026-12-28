@@ -491,6 +491,13 @@ func _records_of_tools() -> void:
 	check(Chores.valid_data(record) and twin.chores.snapshot() == record and Chores.valid_data({}), "the chores come back")
 	for wrong in [{"on": ["dance"], "leave": 20}, {"on": [], "leave": 21}, {"on": "repair", "leave": 20}, {"leave": 20}, [], 7]:
 		check(not Chores.valid_data(wrong), "refused: %s" % str(wrong))
+	# How long the ways of today were is saved: the jobs go by it (sim_tests found that it was not).
+	sim.facts.record_trip("wood", 31.5)
+	var facts: Dictionary = sim.facts.snapshot()
+	twin.facts.restore(facts.duplicate(true))
+	check(facts["today"]["wood"] == [31.5] and sim.facts.valid_data(facts) and twin.facts.snapshot() == facts, "today's trips come back")
+	for wrong in [{"gold": [1.0]}, {"wood": [-1.0]}, {"wood": ["x"]}, []]:
+		check(not sim.facts.valid_data(facts.merged({"today": wrong}, true)), "refused: %s" % str(wrong))
 	jobs(sim, "count", {"job": "hauler", "delta": 0})
 	go(sim, 400)
 	record = sim.autostaff.snapshot()

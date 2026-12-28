@@ -72,7 +72,8 @@ func count_gathered(kind: String) -> void:
 		gathered[kind] = int(gathered[kind]) + 1
 
 ## Close the day that just ended.
-## M1-11 (runtime only, not saved): gather round trips of today and the medians of past days, and the wood
+## M1-11 (not saved, but for today's round trips: the automatic jobs go by them since 2026-12-28, so a loaded game must
+## know them too): gather round trips of today and the medians of past days, and the wood
 ## each day went into planks, fuel and construction.
 var _trips_today: Dictionary = {}
 var trip_days: Array = []
@@ -261,13 +262,20 @@ func forecast() -> Dictionary:
 
 # --- save ---------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"gathered": gathered.duplicate(), "days": days.duplicate(true), "base_made": _base_made.duplicate(), "base_used": _base_used.duplicate(), "found": found.duplicate()}
+	var out := {"gathered": gathered.duplicate(), "days": days.duplicate(true), "base_made": _base_made.duplicate(), "base_used": _base_used.duplicate(), "found": found.duplicate()}
+	if not _trips_today.is_empty():
+		out["today"] = _trips_today.duplicate(true)
+	return out
 
 static func valid_data(data: Variant) -> bool:
 	if not data is Dictionary or not data.get("gathered") is Dictionary or not data.get("days") is Array or not data.get("base_made") is Dictionary or not data.get("base_used") is Dictionary:
 		return false
-	if data["days"].size() > KEEP_DAYS:
+	if data["days"].size() > KEEP_DAYS or not data.get("today", {}) is Dictionary:
 		return false
+	for good in data.get("today", {}):
+		var all: Variant = data["today"][good]
+		if not good in ["wood", "scrap", "food"] or not all is Array or all.size() > 100000 or not all.all(func(t): return t is float and is_finite(t) and t >= 0.0):
+			return false
 	# Optional (Stage 2): goods found as rewards.
 	if not data.get("found", {}) is Dictionary:
 		return false
@@ -302,4 +310,6 @@ func restore(data: Dictionary) -> bool:
 	_base_made = data["base_made"].duplicate()
 	_base_used = data["base_used"].duplicate()
 	found = data.get("found", {}).duplicate()
+	_trips_today = data.get("today", {}).duplicate(true)
+	trip_days = []
 	return true

@@ -96,6 +96,8 @@ static func _town(sim,people: Array) -> Dictionary:
 	for worker in people:
 		var one=worker.sim if worker is Node else worker
 		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"health":worker.health_status,"route":worker.route.duplicate(),"task":one.task,"job":one.job.duplicate(true),"time_in":one.time_in.duplicate(),"route_fresh":worker.route_revision==sim.settlement.revision,"produced":one.produced,"tier":one.tier,"earned":one.earned_tier,"house":one.house_id,"name":one.person_name,"trait":one.survivor_trait,"actions":one.actions.duplicate(),"sleeping":one.sleeping,"drop":one.drop_station,"workplace":one.workplace,"route_def":one.route_def.duplicate(true),"until":one.gather_until,"pack":one.pack,"node":one.gather_node,"protected":one.cargo_protected})
+		if one.trip_active: # how long the way took is what the automatic jobs go by
+			workers[-1]["trip"]=[one.trip_kind,one.trip_elapsed]
 		if worker.state=="to_stop":
 			# M4-04: a Trader mid-route is saved at home with the load to put away (the trip restarts).
 			workers[workers.size()-1]["state"]="returning" if worker.cargo>0 else "waiting"
@@ -1522,6 +1524,9 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		if not worker.get("tier","survivors") in Content.TIER_IDS or not worker.get("earned","survivors") in Content.TIER_IDS or not worker.get("house","") is String or not worker.get("name","") is String or str(worker.get("name","")).length()>24:
 			return {}
 		if not worker.get("trait","") in [""]+Housing.new().trait_ids_from(cfg["content"]) or not worker.get("actions",{}) is Dictionary:
+			return {}
+		var trip: Variant=worker.get("trip",[])
+		if not trip is Array or not (trip.is_empty() or trip.size()==2 and trip[0] in ["wood","scrap","food"] and trip[1] is float and is_finite(trip[1]) and trip[1]>=0.0):
 			return {}
 		for action_key in worker.get("actions",{}):
 			if not action_key in ["gather","transport","operate","build"] or not integer(worker["actions"][action_key],0,1000000000):
