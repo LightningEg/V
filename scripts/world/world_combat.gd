@@ -1137,6 +1137,9 @@ func apply_event(event: Dictionary) -> bool:
 			if event["power"]:
 				world.hud.toast.push_urgent("Pick a power in Gear", "★")
 			world._save_soon()
+		"first_fine":
+			world.hud.toast.push("A fine piece: %s. Sells double, or makes a better weapon" % Kit.words(event["good"]).to_lower(), "✦")
+			world._save_soon()
 		"power_picked":
 			world.hud.toast.push("%s is yours" % sim.spoils.data["powers"][event["id"]]["name"], "★")
 			world.sound.feedback("complete")

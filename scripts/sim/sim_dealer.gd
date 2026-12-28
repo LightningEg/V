@@ -773,7 +773,7 @@ func rows() -> Array:
 				buy = {"price": nb.buy_price(id, good), "level": nb.deal_level(id, good, false), "name": nb.stop_name(id)}
 		if stock == 0 and not used.has(good) and not says.has(good) and sale.is_empty() and buy.is_empty():
 			continue
-		out.append({"good": good, "have": stock, "floor": floor_of(good), "top": sell_above(good), "own_floor": floors.has(good) or sim.shelf.own.get(good, {}).has("floor"), "own_top": tops.has(good),
+		out.append({"good": good, "have": stock, "fine": sim.fine.there(good), "fine_kept": sim.fine.kept(good), "floor": floor_of(good), "top": sell_above(good), "own_floor": floors.has(good) or sim.shelf.own.get(good, {}).has("floor"), "own_top": tops.has(good),
 			"buy_at": said(good, "buy"), "sell_at": said(good, "sell") if sim.shelf.sells else 0, "state": state(good), "sale": sale, "buy": buy})
 	return out
 

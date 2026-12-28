@@ -1453,3 +1453,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Asked (owner):** picked out of four offers, see 05. Rules in 01, figures in 02, structure in 03.
 - **New suite** `leaves_tests` (in the quick gate).
 - **Not tested (owner: "Dont test till we finish all points"):** `leaves_tests` was written and never run, nor any other suite or the gate. The scripts load without errors. The game was started on a desktop (software drawing) with an attack: the skull page shows the prize, 8 beaten paid 12 coins with nothing broken. The picture of the win itself was not looked at. NOT on a phone.
+
+## 2026-12-28 — Fine goods
+- **Asked (owner):** picked out of four offers, see 05. Rules in 01, figures in 02, structure in 03.
+- **New suite** `fine_tests` (in the quick gate).
+- **Not tested (owner: "Dont test till we finish all points"):** `fine_tests` was written and never run, nor any other suite or the gate. The scripts load without errors. The game was started on a desktop (software drawing) with fine tools put there by hand: the Rifle page shows the line and the Rifle came out as II. Not looked at: a machine making a fine piece, its card, a sale, the Trade page. NOT on a phone.

@@ -3734,6 +3734,7 @@ func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	sim.out.restore(data.get("out",{}))
 	sim.spoils.restore(data.get("spoils",{}))
 	sim.styles.restore(data.get("styles",{}))
+	sim.fine.restore(data.get("fine",{}))
 	sim.cities.restore(data.get("cities",{}))
 	for recruit in recruits: # who is beyond the valley is not seen
 		recruit._sync()

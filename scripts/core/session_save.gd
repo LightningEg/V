@@ -42,6 +42,7 @@ const Skills=preload("res://scripts/sim/sim_skills.gd")
 const Trips=preload("res://scripts/sim/sim_trips.gd")
 const Squads=preload("res://scripts/sim/sim_squads.gd")
 const Styles=preload("res://scripts/sim/sim_styles.gd")
+const Fine=preload("res://scripts/sim/sim_fine.gd")
 const Masters=preload("res://scripts/sim/sim_masters.gd")
 const Chores=preload("res://scripts/sim/sim_chores.gd")
 const Heat=preload("res://scripts/sim/sim_heat.gd")
@@ -178,6 +179,9 @@ static func _town(sim,people: Array) -> Dictionary:
 	var styles: Dictionary=sim.styles.snapshot()
 	if not styles.is_empty():
 		data["styles"]=styles
+	var fine: Dictionary=sim.fine.snapshot()
+	if not fine.is_empty():
+		data["fine"]=fine
 	var steps: Dictionary=sim.steps.snapshot()
 	if not steps.is_empty():
 		data["steps"]=steps
@@ -1565,7 +1569,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		return {}
 	if not Chores.valid_data(data.get("chores",{})):
 		return {}
-	if not Styles.valid_data(data.get("styles",{}),cfg["content"]):
+	if not Styles.valid_data(data.get("styles",{}),cfg["content"]) or not Fine.valid_data(data.get("fine",{}),cfg["content"]):
 		return {}
 	refused="steps"
 	if not Steps.valid_data(data.get("steps",{}),cfg["content"]):

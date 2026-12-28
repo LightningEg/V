@@ -322,3 +322,7 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 ## What attackers leave (2026-12-28)
 - `combat.json` raids `leaves`: clean x1.5 rounded up; the lot 3 gun parts, 2 machine part, 5 nothing; gun parts 3 + strength / 20; the part one tier better every 4 danger levels. Materials as in `nests.json`, counted before a crowd is split up; those a Brood mother hatches leave nothing.
 - "Bring them now" was there before and now also brings the prize sooner; it moves the clock and the danger forward as if the player had waited. Not measured yet.
+
+## Fine goods (2026-12-28)
+- `trade.json` `fine`: share of batches 2% at level 3, +0.5% a level (4.5% at 8), Master +1.5%, each improvement +0.3%, way "Fine" x1.5, 12% at most. 20 of a good at most. Weapon: up to 3 of the dearest good. Pays x2.
+- So selling a good brings 2 to 12% more at most, less for goods that come two in a batch. A weapon at II saves 5 steel and 5 tools (spear, hammer, grenades: their own price) and the Master. Not measured in a long run yet.

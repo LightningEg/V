@@ -10,8 +10,8 @@ For each section: what it does today, what popular games do, ideas, where it lan
 | 3 | Weapons and hero | two forms for each weapon built; carrying two that swap by themselves **dropped by the owner** (swaps by hand); armour that does something: offered, not taken |
 | 4 | Guards and trips | dangers and the right Guard, group filled by the game, own thing for each place: built |
 | 5 | Attacks and defence | what attackers leave, more for a clean defence: built; towers and walls stay as they are (owner) |
-| 6 | Production chains | next |
-| 7 | People and houses | open |
+| 6 | Production chains | fine goods: built; craft, second recipes and neighbours not wanted (owner) |
+| 7 | People and houses | next |
 | 8 | Land and the Map | open |
 | 9 | Skills | open |
 | 10 | The second city | open |
@@ -88,6 +88,11 @@ Gifts: Timberhold builds 20% faster; Ashforge weapons 15% harder; Greenrow farms
 ## 5. Attacks and defence
 **Before:** a beaten attack paid coins, a boss a few goods; levels make towers stronger, never different.
 **Others:** Kingdom Rush: the last upgrade of a tower is a choice of two, and a wave called early pays. RimWorld: raiders carry loot, more with a bigger raid. Orcs Must Die: traps that help each other. They Are Billions: layers of walls at narrow places. Thronefall: a choice at every tower upgrade.
+**Asked and answered by the owner:** see 05.
+
+## 6. Production chains
+**Before:** every good has one way to be made and every piece is the same.
+**Others:** Factorio: machines make pieces of higher quality now and then. Satisfactory and Against the Storm: several recipes for one good. Anno 1800: specialists swap what a building uses.
 **Asked and answered by the owner:** see 05.
 
 ## How it all turns

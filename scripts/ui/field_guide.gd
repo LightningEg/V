@@ -29,7 +29,7 @@ var topics: Dictionary = {} # caption -> {button, body}
 ## [caption, picture, [[picture, line]...]]
 const TOPICS := [
 	["Getting goods","wood",[["axe","Walk up to trees, scrap or bushes"],["package","Store it at HQ, a Warehouse or Drop point"],["tools","Tools and Skills make you faster"]]],
-	["Making things","cog",[["build","Build a machine"],["hauler","Haulers bring what it needs"],["maker","Makers make it faster"]]],
+	["Making things","cog",[["build","Build a machine"],["hauler","Haulers bring what it needs"],["maker","Makers make it faster"],["gem","From level 3 a machine now and then makes a fine piece: it sells for double, and a few of them begin a weapon at II"]]],
 	["People","people",[["bed","Everybody needs a bed"],["food","Hiring takes food"],["target","Balance for me gives out the jobs"],["house","Better Houses make better people"],["star","An Engineer can be Master of a kind of machine"]]],
 	["Your gear","backpack",[["sword","Tap the row above the bottom bar"],["wrench","Repair what is worn"],["skull","At III a weapon takes a form: for big ones or for crowds"]]],
 	["Trade","trade",[["flag","Build a Trading post"],["coins","Set a number and a price to buy or sell"],["handshake","Big orders bring coins and friends"]]],

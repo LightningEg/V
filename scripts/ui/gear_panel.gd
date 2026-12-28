@@ -127,7 +127,7 @@ func refresh(sim, shown: bool) -> void:
 			goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(better[good])))
 	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay, g.squad, g.fights])
 	var spoils = sim.spoils
-	var key := var_to_str([[spoils.have, spoils.spent, spoils.powers, spoils.open, spoils.waiting], guards_page, slot, kind, hiring, arming, sim.gear.repair_plan(), sim.gear.arm_plan().size(), _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
+	var key := var_to_str([[spoils.have, spoils.spent, spoils.powers, spoils.open, spoils.waiting, sim.fine.have.keys().map(func(good): return sim.fine.there(good))], guards_page, slot, kind, hiring, arming, sim.gear.repair_plan(), sim.gear.arm_plan().size(), _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:
 		return
 	_key = key
@@ -428,6 +428,11 @@ func _kind(sim, kind: String) -> void:
 	if rule.has("master") and not sim.masters.gives(str(rule["master"])):
 		Kit.amount(c, Kit.texture("lock"), "First: a Master of the %s" % str(rule["master"]).capitalize(), Kit.QUIET, 15, 22)
 		return
+	var asks: Dictionary = sim.fine.wanted_by(kind) if sim.fine.on() else {}
+	if not asks.is_empty():
+		var enough: bool = sim.fine.enough_for(kind)
+		var words := "%d fine %s: starts as %s II" % [int(asks["n"]), Kit.words(asks["good"]).to_lower(), rule["name"]]
+		Kit.amount(c, Kit.good_texture(asks["good"]), words if enough else "%s. You have %d" % [words, sim.fine.there(asks["good"])], Kit.GOOD if enough else Kit.QUIET, 15, 24).name = "Fine"
 	_price(c, sim, rule["cost"], 0, "Make" if own.is_empty() else "Make one more", "Make_" + kind, "", own.is_empty(), {"cmd": "gear", "action": "buy", "kind": kind})
 
 ## The gun of a fighter who is here for one attack is not yours.

@@ -763,14 +763,15 @@ func sell(id: String, good: String, qty: int) -> Dictionary:
 		return {"ok": false, "reason": problem}
 	var paid := sell_total(id, good, qty)
 	sim.inventory.remove_cargo(good, qty)
-	coins += paid
+	var fine: Dictionary = sim.fine.sold(good, qty, paid)
+	coins += paid + int(fine["coins"])
 	_take_in(id, good, qty)
 	visit_stall()
 	trades += 1
 	add_friendship(id, _thanks(id, good, paid))
 	add_growth(id, paid)
-	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -qty, "coins": paid})
-	return {"ok": true, "reason": "Sold %d %s for %d coins." % [qty, good, paid]}
+	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -qty, "coins": paid + int(fine["coins"])})
+	return {"ok": true, "reason": "Sold %d %s for %d coins.%s" % [qty, good, paid + int(fine["coins"]), " %d fine: double." % int(fine["n"]) if int(fine["n"]) > 0 else ""]}
 
 func blueprint_problem(id: String, building: String) -> String:
 	if not places.has(id) or not def(id)["blueprints"].has(building):
@@ -1253,12 +1254,13 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	if n <= 0:
 		return 0
 	var paid := sale_proceeds(id,worker_id,good,n)
-	coins += paid
+	var fine: Dictionary = sim.fine.sold(good, n, paid)
+	coins += paid + int(fine["coins"])
 	_take_in(id, good, n)
 	trades += 1
 	add_friendship(id, _thanks(id, good, paid))
 	add_growth(id, paid)
-	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "worker": worker_id})
+	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid + int(fine["coins"]), "worker": worker_id})
 	return n
 
 ## Bought by hand on the Trade page (sim_dealer.buy_at): paid now, fetched by a Trader later.

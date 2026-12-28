@@ -211,6 +211,8 @@ static func validate(content: Dictionary) -> String:
 	if not nest_problem.is_empty():
 		return nest_problem
 	var trade_problem := _validate_trade(content["trade"], goods, buildings)
+	if trade_problem.is_empty():
+		trade_problem = load("res://scripts/sim/sim_fine.gd").problem(content)
 	if not trade_problem.is_empty():
 		return trade_problem
 	for n in content["neighbors"]["neighbors"]:

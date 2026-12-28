@@ -148,6 +148,8 @@ func _rules(box: Control, row: Dictionary, data: Dictionary) -> void:
 		Kit.label(box, "No village buys it", 15, Kit.QUIET)
 	else:
 		_rule(box, row, "sell", "Sell", "when above", int(row["top"]), "top")
+		if int(row.get("fine", 0)) > 0:
+			Kit.amount(box, Kit.texture("gem"), "%d fine: double price%s" % [int(row["fine"]), ". %d kept for a weapon" % mini(int(row["fine"]), int(row["fine_kept"])) if int(row["fine_kept"]) > 0 else ""], Kit.GOOD, 15, 22).name = "Fine"
 		var pays := Kit.flow(box, 10)
 		pays.name = "Offers"
 		for r in data["offers"]:

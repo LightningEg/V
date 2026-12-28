@@ -294,13 +294,17 @@ func buy(kind: String, buy_missing: bool = false) -> Dictionary:
 		return {"ok": false, "reason": "First: a Master of the %s." % str(r["master"]).capitalize()}
 	if items.size() >= MOST:
 		return {"ok": false, "reason": "No room for more items."}
+	var fine: bool = sim.fine.enough_for(kind) # looked at before the goods are gone
 	if not pay(r["cost"], 0, buy_missing):
 		return {"ok": false, "reason": not_enough(buy_missing)}
 	var id := add(kind)
+	if fine:
+		sim.fine.used_for(kind)
+		items[id]["mark"] = 2
 	var slot := slot_of(cfg, kind)
 	if int(worn[slot]) == 0:
 		worn[slot] = id
-	return {"ok": true, "reason": "%s made." % r["name"], "item": id}
+	return {"ok": true, "reason": "%s made." % name_of(id), "item": id}
 
 ## Repairing costs goods in step with the wear, at most half of a new one.
 func repair_cost(id: int) -> Dictionary:

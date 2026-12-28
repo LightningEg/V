@@ -22,6 +22,11 @@
     "sell": [0.65, 0.88, 1.1, 1.2],
     "buy": [1.4, 1.12, 0.9, 0.78]
   },
+  "fine": {
+    "goods": ["planks", "metal", "tools", "steel", "components", "cloth", "clothes", "bricks", "furniture", "bread", "medicine", "powder"],
+    "from": 3, "share": 0.02, "each_level": 0.005, "master": 0.015, "improved": 0.003, "way": 1.5, "most": 0.12,
+    "room": 20, "weapon": 3, "pays": 2.0
+  },
   "tired": {
     "half_days": 2.0,
     "at": 0.45,
