@@ -47,6 +47,20 @@ Names, amounts and what the three far villages give are open. To settle first: a
 | Real wagons (later) | | `sim_trader.gd` |
 | A village joins you (last) | | needs its own plan |
 
+### The best part of each game, and ours (proposal, first figures)
+| Game | Its best part | In ours |
+|---|---|---|
+| Civilization VI | Steps of gifts, one ally is the closest | Each village has one gift that grows with its level; the player names one Best friend, whose gift counts twice |
+| Against the Storm | Every trade raises standing | One bar for each village, filled by every sale. It replaces today's two (friendship by points, growth by coins) |
+| Anno 1800 | Be good at one thing | Famous good: +1% price in every village for each 100 sold, no end |
+| Bannerlord | Workshops in other towns (not its buying and selling between towns: dropped) | A workshop of yours in a village: it works with what your Traders sell there, they bring home what it made |
+| Northgard | Enough trade makes an ally for good | At the top level the village joins: its land, people and gift are yours |
+| Hades | The reward is shown before | Three deals with a picture of the prize, take one, no time limit |
+| Valheim | A power that stays | The gift stays for the whole run, also when trade stops |
+| Monster Hunter | Gear of what was won | Hard oak, blue steel, fine seed go into houses, guns, farms |
+
+Gifts: Timberhold builds 20% faster; Ashforge weapons 15% harder; Greenrow farms 30% faster; Stonewatch walls and towers 30% stronger; Highfort Guards cost half; Lastport Traders carry half as much again.
+
 ## 2. Nests
 **Today:** four strengths, cleared once, stronger gives more of the same (metal, steel, components), a bonus for speed, then the land.
 **Others:** Hades shows the reward on the door. In Valheim each boss gives a lasting power and opens the next stage. In Monster Hunter gear is made from what was beaten.
