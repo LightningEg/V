@@ -59,7 +59,7 @@ func _render() -> void:
 					side.position.x = i * 2.0
 					Models.create(side, "wall", 1, Rect2(-1, -1, 2, 2), Vector3(0, 0, 2), Vector2i(1, 1))
 			var line := MeshInstance3D.new()
-			line.mesh = Runs.build(row)
+			line.mesh = Runs.build(Runs.pieces(row))
 			line.material_override = preload("res://scripts/view/look/mesh_kit.gd").material()
 			subject.add_child(line)
 		var bounds := Models._bounds(subject)
