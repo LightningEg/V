@@ -882,7 +882,7 @@ func place_hero(point: Vector3) -> void:
 	player.place(point)
 
 const PLANNING_TABS := WorldScreens.PLANNING_TABS
-const PLANNING_STRATEGY := ["build_mode", "side_mode", "buy_blueprint", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan", "cancel_plans", "wall_side", "raise_side", "undo_side"]
+const PLANNING_STRATEGY := ["build_mode", "side_mode", "buy_blueprint", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan", "cancel_plans", "wall_side", "wall_all", "raise_side", "raise_all", "undo_side"]
 
 func _planning_available() -> bool:
 	return paused_game and boot_ok and not guide_open
@@ -2407,7 +2407,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 				_rebuild_sites()
 			"side_placed":
 				_rebuild_sites()
-				sides.placed(event["anchors"])
+				sides.placed(event["anchors"],str(event.get("side","")))
 				result["reason"]=""
 			"section_claimed":
 				_spawn_section(event["cell"])
@@ -3127,78 +3127,13 @@ func _spawn_building(item: Dictionary) -> Dictionary:
 		group.add_child(state_icon)
 	return {"group":group,"item":item,"model":model}
 
-## Ghost footprints for construction sites: a translucent box that rises with build progress.
+## Sites and plans on the ground: only what changed is made anew (world_sites.gd).
+var world_sites
 func _rebuild_sites() -> void:
-	for child in site_root.get_children():
-		site_root.remove_child(child)
-		child.queue_free()
-	_site_views.clear()
-	for item in settlement.sites:
-		var rect: Rect2=item["rect"]
-		var center:=rect.get_center()
-		var group:=Node3D.new()
-		group.name=item["id"]
-		site_root.add_child(group)
-		combat.hold_back(group,item["anchor"],center)
-		_box(group,"Footprint",Vector3(rect.size.x,0.08,rect.size.y),Vector3(center.x,0.05,center.y),Color(0.9,0.76,0.38,0.5))
-		if not item.get("upgrade",false):
-			# Construction-frame model (scaffold + partial structure) when the art pipeline provides one.
-			BuildingModel.create(group,str(item["kind"]),0,rect,_faces(item,rect),_building_cells(str(item["kind"])))
-		var frame:=_box(group,"Rising",Vector3(rect.size.x*0.9,1.0,rect.size.y*0.9),Vector3(center.x,0.0,center.y),Color(0.82,0.66,0.34,0.45))
-		var label:=Label3D.new()
-		label.position=Vector3(center.x,2.2,center.y)
-		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		label.no_depth_test=true
-		label.font_size=34
-		label.pixel_size=0.01
-		label.outline_size=8
-		label.modulate=Color("#f5e4b5")
-		group.add_child(label)
-		_site_views[item["id"]]={"rising":frame,"label":label}
-	_add_plan_views()
+	if world_sites==null:
+		world_sites=preload("res://scripts/world/world_sites.gd").new(self)
+	world_sites.sync()
 	_update_sites_view()
-
-func _add_plan_views() -> void:
-	for row in settlement.waiting(): # an upgrade in line: an hourglass over the building
-		if row.has("level_to"):
-			var b: Dictionary = settlement.buildings[settlement.building_at_anchor(row["anchor"])]
-			var over: Vector2 = (b["rect"] as Rect2).get_center()
-			_hourglass(site_root, Vector3(over.x, float(BUILDING_LOOK.get(row["kind"], BUILDING_LOOK["_default"])["height"]) + 0.9, over.y))
-	var plans := settlement.plans_snapshot()
-	if plans.is_empty():
-		return
-	var tint := StandardMaterial3D.new()
-	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	tint.albedo_color = Color("#a9b89580")
-	for item in plans:
-		if item["kind"] == "wall" and settlement.top_waits(item["anchor"]): # drawn with what comes on top
-			continue
-		var rect: Rect2 = item["rect"]
-		var center := rect.get_center()
-		var kind: String = item["kind"]
-		var group := Node3D.new()
-		group.name = "Plan_" + str(item["id"])
-		site_root.add_child(group)
-		combat.hold_back(group, item["anchor"], center)
-		var model := BuildingModel.create(group, kind, 1, rect, Vector3(center.x, 0, rect.end.y), _building_cells(kind), _wall_below(item["anchor"]))
-		var height: float = BUILDING_LOOK.get(kind, BUILDING_LOOK["_default"])["height"]
-		if model == null:
-			_box(group, "Footprint", Vector3(rect.size.x, height, rect.size.y), Vector3(center.x, height / 2, center.y), tint.albedo_color)
-			Art.building(group, kind, rect, height)
-		else:
-			height = maxf(height, model.height)
-		for mesh in group.find_children("*", "MeshInstance3D", true, false):
-			(mesh as MeshInstance3D).material_override = tint
-		_hourglass(group, Vector3(center.x, height + 0.5, center.y))
-
-func _hourglass(parent: Node3D, at: Vector3) -> void:
-	var icon := Sprite3D.new()
-	icon.texture = preload("res://assets/look/icons/hourglass.svg")
-	icon.position = at
-	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	icon.pixel_size = 0.025
-	icon.no_depth_test = true
-	parent.add_child(icon)
 
 ## The level of the wall a planned gate or tower goes on, 0 without one.
 func _wall_below(anchor: Vector2i) -> int:
@@ -3215,12 +3150,15 @@ func _update_sites_view() -> void:
 		var frame: Node3D=view["rising"]
 		frame.scale.y=fraction*1.8
 		frame.position.y=fraction*0.9
+		# Clean glass: a site's progress words float only while it is selected, in build mode or on the map.
+		var label: Label3D=view["label"]
+		label.visible=overview.active or (build_mode!=null and build_mode.active) or (str(selection.get("type",""))=="site" and selection.get("id")==id)
+		if not label.visible:
+			continue
 		var parts: PackedStringArray=[]
 		for good in site.needs:
 			parts.append("%s %d/%d" % [good,int(site.delivered[good]),int(site.needs[good])])
-		(view["label"] as Label3D).text="%s %d%%\n%s" % [str(site.kind).replace("_"," ").to_upper(),site.percent()," · ".join(parts)]
-		# Clean glass: a site's progress words float only while it is selected, in build mode or on the map.
-		(view["label"] as Label3D).visible=overview.active or (build_mode!=null and build_mode.active) or (str(selection.get("type",""))=="site" and selection.get("id")==id)
+		label.text="%s %d%%\n%s" % [str(site.kind).replace("_"," ").to_upper(),site.percent()," · ".join(parts)]
 
 ## Every building looks at the player; only walls, gates and towers turn to where people come from.
 func _faces(item: Dictionary,rect: Rect2) -> Vector3:
@@ -3401,7 +3339,13 @@ func fogged_sections() -> Array:
 ## The lands whose finding was told: one of two squares is told once.
 var _told_lands:={}
 
+## The posts round your land. Asked for after every order: drawing them took longer than everything else together, and
+## they only change with the land.
+var _perimeter_of: Array=[]
 func _refresh_perimeter() -> void:
+	if _perimeter_of==settlement.owned.keys():
+		return
+	_perimeter_of=settlement.owned.keys()
 	var old:=territory_extra.get_node_or_null("Perimeter")
 	if old!=null:
 		territory_extra.remove_child(old)

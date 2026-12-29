@@ -30,7 +30,7 @@
   "rim": {
     "share": 0.7,
     "names": ["Thorn nest", "Marrow nest", "Cinder nest", "Gall nest", "Drowned nest", "Wither nest", "Bone nest", "Murk nest", "Rust nest", "Grave nest", "Howling nest", "Tar nest", "Skull nest", "Sallow nest", "Fester nest", "Crow nest", "Worm nest", "Dusk nest", "Mire nest", "Splinter nest", "Shroud nest", "Gnaw nest", "Black nest", "Bitter nest", "Sunken nest", "Broken nest", "Carrion nest", "Fever nest", "Hush nest", "Iron nest", "Leech nest", "Maggot nest", "Needle nest", "Ochre nest", "Pale nest", "Quiet nest", "Raw nest", "Scab nest", "Tooth nest", "Vermin nest"],
-    "kinds": {"walker": 3.0, "runner": 2.0, "bearer": 1.6, "burster": 1.6, "howler": 1.0, "spitter": 1.0, "stomper": 1.0, "leaper": 1.2, "dragger": 0.8},
+    "kinds": {"walker": 3.0, "runner": 2.0, "bearer": 1.6, "burster": 1.6, "howler": 1.0, "spitter": 1.0, "stomper": 1.0, "leaper": 1.2, "dragger": 0.8, "stoneback": 1.0},
     "bosses": ["crusher", "spewer"],
     "wakes_near": 4.0,
     "stroll_seconds": 9,
@@ -49,7 +49,7 @@
   },
   "materials": {
     "sinew": {"name": "Sinew", "icon": "wind", "text": "You walk and strike faster", "step": 5, "gives": [0.04, 0.06], "words": ["Walking", "striking"], "from": {"runner": 1, "leaper": 1}},
-    "plate": {"name": "Thick plate", "icon": "shield-plus", "text": "You and your Guards take less harm", "step": 5, "gives": [0.08], "words": ["Tougher"], "from": {"bearer": 1, "stomper": 1, "crusher": 5}},
+    "plate": {"name": "Thick plate", "icon": "shield-plus", "text": "You and your Guards take less harm", "step": 5, "gives": [0.08], "words": ["Tougher"], "from": {"bearer": 1, "stomper": 1, "stoneback": 1, "crusher": 5}},
     "gland": {"name": "Burst gland", "icon": "flame", "text": "Grenades, mortars and mines hit harder", "step": 5, "gives": [0.12, 0.04], "words": ["Blasts", "wider"], "from": {"burster": 1, "spitter": 1, "spewer": 5}}
   },
   "powers": {

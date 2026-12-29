@@ -6,6 +6,7 @@ extends RefCounted
 ## Two skills of the Fight branch hang on it, and only one of them can be had: Hot blood (every kill makes the blows of the
 ## hero harder) and Volley (Guards shoot along). Figures: combat.json, "move" of each weapon.
 ## All of it lasts moments and is not saved.
+const Crust = preload("res://scripts/sim/sim_crust.gd")
 const HEAT_MOST := 5
 const HEAT_SECONDS := 8.0
 const BOOM := 2.2
@@ -88,6 +89,7 @@ func strike(weapon: Dictionary, amount: int, target) -> int:
 	var move := of(str(weapon["kind"]), sim.gear.mark_of(int(weapon.get("item", 0))))
 	var arm := weapon.duplicate()
 	arm["look"] = str(sim.gear.rule(str(weapon["kind"])).get("look", weapon["look"])) # the move of the plain weapon, whatever its form
+	arm["strong"] = true
 	arm.erase("cleave")
 	arm.erase("shots") # a form that shoots at several; the move has its own number
 	arm["reach"] = float(weapon["reach"]) * float(move.get("reach", 1.0))
@@ -124,6 +126,8 @@ func strike(weapon: Dictionary, amount: int, target) -> int:
 	var ends := float(move.get("ends", 0.0))
 	var fell := false
 	for e in struck:
+		if e.crust > 0 and Crust.fires(weapon): # it bounced off
+			continue
 		if e.is_alive() and float(e.hp) <= float(e.max_hp) * ends and not combat.is_boss(e):
 			combat.hit_enemy(e, e.hp, hero.position, 0.0, true, by, {"kind": weapon["kind"], "item": weapon.get("item", 0), "through": true})
 		if e.is_alive() and stun > 0.0:

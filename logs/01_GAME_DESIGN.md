@@ -392,3 +392,16 @@ Owner: "give more meaning to the items we have", then "i dont know how to use th
 | Command | **Quick march**: cleared nests also give metal and tools; **More squads**: cleared nests bring metal every day; **Bigger squads**: nobody in a squad dies any more; **Long look**: scouts also open what they find; **Old hands**: squads heal while they walk |
 | Engineer | **Good steel**: they never break any more; **Thick walls**: whoever strikes a wall gets hurt; **Shell breaker**: your strong move goes through every shell; **Quick repair**: they mend during an attack too; **Ever sharper**: every second shot of yours is free |
 | Powder | **Bigger blasts**: every blast leaves a fire behind; **Fine grain**: every batch gives one more powder; **Nest breaker**: every blast stuns whoever it hits; **Mine belt**: new mines are laid during attacks too; **Loud thunder**: every third blast goes off twice |
+
+## Walls in one go, and the Stoneback (2026-12-29)
+### Walls
+- **Build jumps on.** A tap on Build in the walls bar (or on "To level N") puts the side in line, and the next open side is chosen by itself. One line says what was placed, with Undo.
+- **Build all.** Under the row of sides a button builds every open side at once ("Build all 16 sides"), or raises all of them ("All to level 2"), with the whole price on it. Undo takes all of it back. What the store cannot pay yet stands in line and starts by itself.
+- **By itself:** a switch on the People page, "New land gets its walls" (off until you turn it on): land you claim gets its walls and a gate, in line behind what you ordered.
+### The Stoneback
+- **Shots bounce off its stone**, whoever fires. **Close blows** hurt it and wear the stone down: six of a fist or a gun's butt, three of a machete, spear or hammer; a strong move takes twice as much.
+- **Broken**, it stands open for 2.6 s, does nothing, and everything hits it half as hard again. The stone does not grow back. So: go in, break it, step back, let the guns have it.
+- **No button, no swap by itself:** with a gun in hand you shoot the others and leave the stone ones alone; beside one you strike with the butt, without rounds.
+- **Guards** shoot the others first. When only stone is left they go in and use the butt. **Towers** too aim at others first; towers, fire and blasts do a fifth of their harm to it and wear the stone down as they go.
+- **Seen:** slabs of rock all over it, a grey bar with a sword over its health (orange while it stands open). One line when the first one is near.
+- **Where:** attacks from danger level 4, in the place of others as strong, so attacks are not harder; also small groups, nests of the rim in new lands, raiders on roads. It leaves a Thick plate. It never has a thick hide.

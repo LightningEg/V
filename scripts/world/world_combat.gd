@@ -20,6 +20,7 @@ const Kit = preload("res://scripts/ui/kit.gd")
 const FoeFx = preload("res://scripts/view/foe_fx.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const FoeLook = preload("res://scripts/view/look/foe_look.gd")
+const Crust = preload("res://scripts/sim/sim_crust.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const LOST := Color("#ff9a86")
 const TAP_RADIUS := 3.0
@@ -47,8 +48,9 @@ var _none_near_at := -1
 var _to_make: Array = [] # [nest root, enemy]: each costs a few ms, so one per frame
 var _spare: Dictionary = {}
 var _towers: Dictionary = {} # anchor -> {node, figure, level, look, blow}
-var _runs: MeshInstance3D
-var _runs_key := "-"
+var _runs: Node3D # one mesh for each square of land with walls on it
+var _runs_of := {} # square -> its MeshInstance3D
+var _runs_key := {}
 var _runs_town: Array = []
 var _shakes: Dictionary = {} # building anchor -> seconds left
 var _hurt_seen: Dictionary = {} # building anchor -> seconds its bar still shows
@@ -74,9 +76,8 @@ func setup(owner_world) -> void:
 	blasts = WorldBlasts.new(world, self)
 	bars = Bars.new()
 	add_child(bars)
-	_runs = MeshInstance3D.new()
+	_runs = Node3D.new()
 	_runs.name = "WallRuns"
-	_runs.material_override = MeshKit.material()
 	add_child(_runs)
 
 func reset() -> void:
@@ -239,6 +240,21 @@ func card_model(id: int) -> Dictionary:
 			world.world_out.add_to(model, sim.nests.nests[id]["section"])
 	return model
 
+var _told := false
+## A health bar, with the crust of a Stoneback over it (sim_crust.gd).
+func _bar(view: FighterView, unit, color: Color, wide: float) -> Array:
+	var out := [view.global_position + Vector3(0, view.height + 0.35, 0), float(unit.hp) / float(unit.max_hp), color, wide]
+	if unit.crust > 0:
+		if unit.active and not _told and view.global_position.distance_to(world.player.global_position) < 9.0: # said once
+			_told = true
+			if not world.ui_progress.has("stone"):
+				world.ui_progress.revealed["stone"] = true
+				world.hud.toast.push_urgent("Shots bounce off a Stoneback. Close blows break its stone", "⚔", "stone")
+		out.append_array([float(unit.crust) / float(sim.combat.cfg["enemies"][unit.kind]["crust"]), false])
+	elif unit.open > 0.0:
+		out.append_array([unit.open / Crust.OPEN, true])
+	return out
+
 # --- every frame ----------------------------------------------------------------------------
 func frame(delta: float) -> void:
 	var tick: int = sim.ticks_of(sim.FIGHT_SLOT)
@@ -279,8 +295,8 @@ func frame(delta: float) -> void:
 			pass
 		elif not view.guard and view.fallen < 0.0 and _frame_foe(view, rule):
 			pass # a boss: its bar is at the top of the screen
-		elif view.fallen < 0.0 and (unit.hp < unit.max_hp or unit.state == "down"):
-			rows.append([view.global_position + Vector3(0, view.height + 0.35, 0), float(unit.hp) / float(unit.max_hp), Bars.FRIEND if view.guard else Bars.ENEMY, 46.0 if view.heavy else 34.0])
+		elif view.fallen < 0.0 and (unit.hp < unit.max_hp or unit.state == "down" or unit.crust > 0):
+			rows.append(_bar(view, unit, Bars.FRIEND if view.guard else Bars.ENEMY, 46.0 if view.heavy else 34.0))
 	for view in _nest_views:
 		if not is_instance_valid(view) or not view.is_visible_in_tree():
 			continue
@@ -294,8 +310,8 @@ func frame(delta: float) -> void:
 			_frame_foe(view, sim.combat.cfg["enemies"][unit.kind])
 		if view.gone():
 			view.hide()
-		elif view.fallen < 0.0 and unit.hp < unit.max_hp:
-			rows.append([view.global_position + Vector3(0, view.height + 0.35, 0), float(unit.hp) / float(unit.max_hp), Bars.ENEMY, 34.0])
+		elif view.fallen < 0.0 and (unit.hp < unit.max_hp or unit.crust > 0):
+			rows.append(_bar(view, unit, Bars.ENEMY, 34.0))
 	var hero = sim.hero
 	if hero.hp < hero.max_hp and hero.hp > 0:
 		rows.append([middle + Vector3(0, 1.35, 0), float(hero.hp) / float(hero.max_hp), Bars.FRIEND, 44.0])
@@ -547,12 +563,13 @@ func view_of_guard(id: int) -> FighterView:
 func _frame_towers(delta: float) -> void:
 	var town := [world.settlement.get_instance_id(), world.settlement.revision, world.settlement.buildings.size()]
 	var key := _runs_key
+	var pieces := {}
 	if town != _runs_town:
 		_runs_town = town
-		key = WallRuns.key_of(world.settlement.buildings)
+		pieces = WallRuns.pieces(world.settlement.buildings)
+		key = WallRuns.keys_of(pieces)
 	if key != _runs_key:
-		_runs_key = key
-		_runs.mesh = WallRuns.build(world.settlement.buildings)
+		_draw_runs(pieces, key)
 		var wanted := {}
 		for b in world.settlement.buildings:
 			if TOWERS.has(b["kind"]) and int(b.get("level", 1)) > 0:
@@ -586,6 +603,22 @@ func _frame_towers(delta: float) -> void:
 		var gun: Node3D = row["gun"]
 		gun.rotation.y = row["face"] - gun.get_parent().global_rotation.y
 		gun.position = row["at"] - gun.basis.z * row["kick"] * row["kick"] * 0.42
+
+## Only the squares of land where a piece came, went or changed.
+func _draw_runs(pieces: Dictionary, key: Dictionary) -> void:
+	for square in _runs_of.keys():
+		if not key.has(square):
+			_runs_of[square].queue_free()
+			_runs_of.erase(square)
+	for square in key:
+		if _runs_key.get(square) == key[square] and _runs_of.has(square):
+			continue
+		if not _runs_of.has(square):
+			_runs_of[square] = MeshInstance3D.new()
+			_runs_of[square].material_override = MeshKit.material()
+			_runs.add_child(_runs_of[square])
+		_runs_of[square].mesh = WallRuns.build(pieces, null, square)
+	_runs_key = key
 
 const TOWERS := ["guard_tower", "fire_tower", "cannon_tower", "mortar_tower"]
 var _look_round := 0
@@ -789,7 +822,7 @@ func take_ruin(item: Dictionary, group: Node3D) -> bool:
 	if WallRuns.KINDS.has(item["kind"]):
 		# Its stretches to the next pieces go down with it (the mesh of the whole line is made anew without them).
 		var runs := MeshInstance3D.new()
-		runs.mesh = WallRuns.build(world.settlement.buildings + [item], anchor)
+		runs.mesh = WallRuns.build(WallRuns.pieces(world.settlement.buildings + [item]), anchor)
 		runs.material_override = MeshKit.material()
 		group.add_child(runs)
 	if thin:
@@ -820,6 +853,10 @@ const CLOUD := Color(0.72, 0.67, 0.56, 0.5)
 
 func falling(anchor: Vector2i) -> bool:
 	return _moving.any(func(row): return row["down"] and row["anchor"] == anchor)
+
+## Something has just fallen here: what comes now rises out of the dust.
+func fresh(anchor: Vector2i) -> bool:
+	return _fresh.has(anchor)
 
 ## A plan or a building site where something is still falling waits until that is over, then it grows.
 func hold_back(group: Node3D, anchor: Vector2i, center: Vector2) -> void:
@@ -967,6 +1004,12 @@ func apply_event(event: Dictionary) -> bool:
 						fx.chips(Vector3(at.x + sin(i * 1.26) * 0.8, 0.9, at.z + cos(i * 1.26) * 0.8), SPLASH if i % 2 == 0 else DUST, 12, 0.18, 3.0, 0.9)
 					world.camera_kick(0.14)
 					world.sound.feedback("boom")
+		"crust_broken":
+			var there: Vector3 = event["position"]
+			for i in 3:
+				fx.chips(Vector3(there.x + sin(i * 2.1) * 0.4, 0.8 + 0.3 * i, there.z + cos(i * 2.1) * 0.4), FoeLook.ROCK.lightened(0.1 * i), 9, 0.15, 3.2, 0.8)
+			world.camera_kick(0.06)
+			world.sound.feedback("boom", there)
 		"danger_rose":
 			var PlanPage := preload("res://scripts/ui/plan_page.gd")
 			var now: Array = PlanPage.news_of(event["now"])

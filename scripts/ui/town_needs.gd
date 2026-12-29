@@ -210,21 +210,43 @@ static func _sites(sim, out: Array) -> void:
 			var builds := str(stuck["why"]) == "builder"
 			out.append({"key": ("site_build:" if builds else "site_carry:") + id, "text": ("Nobody is free to build the %s" if builds else "Nobody is free to bring goods to the %s") % name, "fix": "Everybody has another job (People)", "rank": 21 if builds else 22, "open": "faction", "point": site.point})
 
+## One row for all that waits of one kind for one reason: a line of walls is one thing to see to, not a hundred.
 static func _plans(sim, out: Array) -> void:
-	for plan in sim.settlement.waiting():
-		var status: String = sim.settlement.plan_status(plan)
-		if status == "Funded" or status.begins_with("After level"):
+	var town = sim.settlement
+	var stock = sim.inventory
+	var slots: bool = town.sites.size() >= town.MAX_SAVED_SITES
+	var rows := {} # [kind, is it an upgrade, good it lacks first, other reason] -> {count, sum: what all of them take, id}
+	var all: Array = town.waiting()
+	var prices: Array = town.waiting_prices(all)
+	for i in all.size():
+		var plan: Dictionary = all[i]
+		if plan.has("level_to") and town.raise_busy(plan):
 			continue
-		var needs: Dictionary = sim.settlement.waiting_price(plan)
-		var fix := "It starts by itself when this is ready"
+		var needs: Dictionary = prices[i]
 		var first := ""
 		for good in needs:
-			if int(needs[good]) > sim.inventory.available(good):
+			if first == "" and int(needs[good]) > stock.available(good):
 				first = str(good)
-				if int(sim.inventory.stock_snapshot().get(good, 0)) <= 0:
-					fix = _fix_for(sim, first)
-				break
-		out.append({"key": "plan:" + str(plan["id"]), "text": "%s %s: %s" % [_bname(sim, str(plan["kind"])), "upgrade" if plan.has("level_to") else "plan", status.left(1).to_lower() + status.substr(1)], "fix": fix, "rank": 30, "good": first, "open": "build"})
+		var why := "" if first != "" else ("Waiting for a free construction slot" if slots else str(town.plan_problems.get(plan["id"], "")))
+		if first == "" and why == "":
+			continue
+		var key := [plan["kind"], plan.has("level_to"), first, why]
+		if not rows.has(key):
+			rows[key] = {"count": 0, "sum": {}, "id": plan["id"]}
+		rows[key]["count"] += 1
+		for good in needs:
+			rows[key]["sum"][good] = int(rows[key]["sum"].get(good, 0)) + int(needs[good])
+	for key in rows:
+		var row: Dictionary = rows[key]
+		var good: String = key[2]
+		var many: int = row["count"]
+		var why: String = key[3]
+		if good != "":
+			var lacks: Array = row["sum"].keys().filter(func(g): return int(row["sum"][g]) > stock.available(g))
+			why = "Needs " + ", ".join(lacks.map(func(g): return "%d %s" % [int(row["sum"][g]) - stock.available(g), str(g).replace("_", " ")])) + (" · Storage full" if stock.free_storage() == 0 else "")
+		out.append({"key": "plan:" + str(row["id"]) if many == 1 else "plans:%s:%s:%s" % [key[0], good, key[3]],
+			"text": "%s%s %s%s: %s" % ["%d " % many if many > 1 else "", _bname(sim, str(key[0])), "upgrade" if key[1] else "plan", "s" if many > 1 else "", why.left(1).to_lower() + why.substr(1)],
+			"fix": _fix_for(sim, good) if good != "" and int(stock.stock_snapshot().get(good, 0)) <= 0 else "It starts by itself when this is ready", "rank": 30, "good": good, "open": "build"})
 
 ## Nobody waits for what this machine makes: its limit is reached, or some is in store and nothing uses it now.
 static func _enough(sim, st, counts: Dictionary, saving: Dictionary, known: Dictionary) -> bool:

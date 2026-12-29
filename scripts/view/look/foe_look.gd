@@ -92,6 +92,9 @@ static func dress(figure, kind: String) -> void:
 			figure.dress("coil", "chest", _mesh("coil", _coil), m)
 			figure.dress("claw", "lowerarm.r", _mesh("claw", _claw), m)
 			figure.dress("visor", "head", _mesh("visor", _visor), m)
+		"stoneback":
+			figure.dress("brow", "head", _mesh("brow", _brow), m)
+			stone(figure, true)
 		"warden":
 			figure.dress("core", "chest", _mesh("core", _core), m)
 			figure.dress("gate", "head", _mesh("gate", _gate), m)
@@ -107,6 +110,13 @@ static func thick(figure) -> void:
 ## The Warden's shell: on its back, chest and shoulders, or gone for a while.
 static func shell(figure, on: bool) -> void:
 	figure.dress("shell", "chest", _mesh("shell", _carapace) if on else null, material())
+	figure.dress("apron", "spine", _mesh("apron", _apron) if on else null, material())
+	for side in ["l", "r"]:
+		figure.dress("arm_" + side, "upperarm." + side, _mesh("rock_" + side, _boulder.bind(1.0 if side == "l" else -1.0)) if on else null, material())
+
+## The crust of a Stoneback (sim_crust.gd): slabs all over it, or bare once it is broken.
+static func stone(figure, on: bool) -> void:
+	figure.dress("coat", "chest", _mesh("coat", _coat) if on else null, material())
 	figure.dress("apron", "spine", _mesh("apron", _apron) if on else null, material())
 	for side in ["l", "r"]:
 		figure.dress("arm_" + side, "upperarm." + side, _mesh("rock_" + side, _boulder.bind(1.0 if side == "l" else -1.0)) if on else null, material())
@@ -386,6 +396,20 @@ static func _carapace(k: MeshKit) -> void:
 	k.box(Transform3D(Basis(Vector3.BACK, 0.75), Vector3(0, 0.03, 0.45)), Vector3(0.07, 0.86, 0.05), CHAIN)
 	k.box(Transform3D(Basis(Vector3.BACK, -0.75), Vector3(0, 0.03, 0.455)), Vector3(0.07, 0.86, 0.05), CHAIN.darkened(0.15))
 	k.block(Vector3(0, 0.03, 0.49), Vector3(0.2, 0.24, 0.07), STRIPE.darkened(0.15)) # the lock
+
+## Rough slabs, higher at the back, with a crack that glows a little: there it opens.
+static func _coat(k: MeshKit) -> void:
+	k.box(Transform3D(Basis(Vector3.RIGHT, -0.2), Vector3(0, 0.12, -0.3)), Vector3(0.86, 0.78, 0.3), ROCK)
+	k.box(Transform3D(Basis(Vector3.BACK, 0.45), Vector3(0.3, 0.46, -0.28)), Vector3(0.42, 0.34, 0.36), ROCK.lightened(0.14))
+	k.box(Transform3D(Basis(Vector3.BACK, -0.35), Vector3(-0.28, 0.5, -0.3)), Vector3(0.44, 0.4, 0.34), ROCK.darkened(0.1))
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0.02, 0.66, -0.34)), Vector3(0.36, 0.3, 0.3), ROCK.lightened(0.06))
+	k.box(Transform3D(Basis(Vector3.BACK, 0.16), Vector3(0.21, 0.04, 0.34)), Vector3(0.36, 0.56, 0.16), ROCK.lightened(0.08))
+	k.box(Transform3D(Basis(Vector3.BACK, -0.2), Vector3(-0.21, 0.02, 0.33)), Vector3(0.36, 0.52, 0.17), ROCK.darkened(0.05))
+	k.box(Transform3D(Basis(Vector3.BACK, 0.12), Vector3(0.0, 0.03, 0.36)), Vector3(0.06, 0.5, 0.1), Color(EMBER, 0.2))
+
+static func _brow(k: MeshKit) -> void:
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, 0.36, 0.06)), Vector3(0.44, 0.2, 0.44), ROCK.darkened(0.06))
+	k.box(Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.02, 0.48, -0.04)), Vector3(0.28, 0.16, 0.3), ROCK.lightened(0.1))
 
 static func _apron(k: MeshKit) -> void:
 	for row in [[0.0, 0.05, 0.36, 0.0], [0.27, 0.02, 0.27, 0.6], [-0.27, 0.02, 0.27, -0.6], [0.0, 0.05, -0.33, 0.0]]:

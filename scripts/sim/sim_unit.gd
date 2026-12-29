@@ -63,6 +63,10 @@ const DRAG_SPEED := 13.0
 var dragged := Vector3.INF
 ## Seconds a howl still drives it on.
 var fury := 0.0
+## Close blows its stone still takes, and the seconds it stands open once that is broken (sim_crust.gd).
+var crust := 0
+var open := 0.0
+var worn := 0.0 # towards the next one, by towers and blasts
 ## How often a brood mother has let some out.
 var broods := 0
 ## Whom a charge has run over already (each is hit once).
@@ -94,6 +98,7 @@ func configure(index: int, values: Dictionary, start: Vector3) -> void:
 	reach = float(values.get("reach", 1.25))
 	radius = float(values.get("radius", 0.35))
 	damage_out = int(values.get("damage", 9))
+	crust = int(values.get("crust", 0))
 
 func is_alive() -> bool:
 	return hp > 0
@@ -142,6 +147,7 @@ func tick(delta: float) -> bool:
 	anger = maxf(0.0, anger - delta)
 	bored = maxf(0.0, bored - delta)
 	steady = maxf(0.0, steady - delta)
+	open = maxf(0.0, open - delta)
 	walk_timer -= delta
 	if push.length_squared() > 0.0001:
 		position += push * minf(1.0, delta * 9.0)

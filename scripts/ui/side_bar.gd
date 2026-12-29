@@ -3,7 +3,7 @@ extends PanelContainer
 ## same as on the ground; below it the price of the picked one and one button. A single wall or gate is one tap away.
 const Art = preload("res://scripts/ui/art.gd")
 signal side_picked(id: String)
-## "close", "place", "undo", "wall" or "gate" (one piece by hand), "tower:<kind>" (what the side comes with, "" = none).
+## "close", "place", "all" (every open side), "undo", "wall" or "gate" (one piece by hand), "tower:<kind>" (what the side comes with, "" = none).
 signal command(action: String)
 const Kit = preload("res://scripts/ui/kit.gd")
 
@@ -70,7 +70,11 @@ var _towers: Array = []
 var count: Label
 var go: Button
 var undo: Button
+var all: Button
+var all_price: HFlowContainer
+var all_row: HBoxContainer
 var _shown: Array = []
+var _all_shown: Array = []
 
 func _init() -> void:
 	name = "SideBar"
@@ -106,6 +110,30 @@ func _init() -> void:
 	go.name = "Go"
 	for b in foot.get_children():
 		b.custom_minimum_size.y = 58
+	# Every side in one go: its price stands beside it.
+	all_row = Kit.row(column, 10)
+	all_row.name = "AllRow"
+	all = Kit.button(all_row, "", func(): command.emit("all"), false, null, 190)
+	all.name = "All"
+	all.custom_minimum_size.y = 54
+	all_price = Kit.flow(all_row, 10)
+	all_price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	all_price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	all_row.hide()
+
+## `v`: sim_walls.all, or {price, sides: how many pieces, raising, level}; {} hides it.
+func show_all(v: Dictionary, have: Dictionary) -> void:
+	all_row.visible = not v.is_empty()
+	var key := [v, have] if not v.is_empty() else []
+	if key == _all_shown or v.is_empty():
+		_all_shown = key
+		return
+	_all_shown = key.duplicate(true)
+	all.text = "All to level %d" % int(v["level"]) if v.get("raising", false) else "Build all %d sides" % int(v["sides"])
+	Kit.clear(all_price)
+	for good in v["price"]:
+		var there := int(have.get(good, 0))
+		Kit.good_amount(all_price, good, "%d/%d" % [there, int(v["price"][good])], Kit.TEXT if there >= int(v["price"][good]) else Kit.WARN)
 
 ## `v`: sim_walls.view of the picked side; `have`: good -> what can be spent.
 func show_side(id: String, v: Dictionary, sides: Array, states: Dictionary, land: Array, have: Dictionary, can_undo: bool, towers: Array = [], tower: String = "", note: String = "") -> void:

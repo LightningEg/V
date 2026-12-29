@@ -80,6 +80,8 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 			return "combat.enemies.%s: name, attack, blast, grabs, shots and front" % id
 		if not _num(e.get("lunge", 0), 0, 3) or not _num(e.get("lead", 0), 0, 1.5) or not _num(e.get("stays", 0), 0, 10) or (e.has("stays") and not _num(e.get("burn"), 1, 100)):
 			return "combat.enemies.%s: lunge, lead, stays and burn" % id
+		if not _num(e.get("crust", 0), 0, 20) or e.has("crust") and (bool(e.get("boss", false)) or data["hides"]["kinds"].has(id)):
+			return "combat.enemies.%s: crust, 0 to 20 close blows, not for a boss and not with a thick hide" % id
 		var turns: Variant = e.get("turns", [])
 		if not turns is Array or turns.size() > 3 or not turns.all(func(t): return _figures(t, {"blast": [0.3, 8], "reach": [0.5, 12], "windup": [0.3, 5], "recover": [0.05, 5]}) == "" and t.get("attack") in ["lob", "slam", "quake", "charge", "hook"] and _num(t.get("near", 1), 0.5, 12) and _num(t.get("shots", 1), 1, 3) and _num(t.get("lead", 0), 0, 1.5) and (t["attack"] != "quake" or (_num(t.get("hole"), 0.5, 7) and float(t["hole"]) < float(t["blast"]) - 0.5))):
 			return "combat.enemies.%s: turns" % id

@@ -7,6 +7,7 @@ const Valley = preload("res://scripts/core/valley.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const MapLayer = preload("res://scripts/ui/map_layer.gd")
+const Sheet = preload("res://scripts/ui/sign_sheet.gd")
 const SIDE := 120.0
 const SIDE_MAP_OPEN := 56.0
 ## Picture pixels per metre (the whole valley is 512 x 512) and screen pixels per metre.
@@ -347,8 +348,9 @@ func _draw_marks() -> void:
 	for i in _icons:
 		var c: Vector2 = (i[0] + ORIGIN) * VIEW
 		_draw_icon(marks, c, i[1], i[2])
+	for i in _icons:
 		if i[3] != null:
-			draw_on(marks, c + Vector2(7, -7), 6.0, i[3])
+			draw_on(marks, (i[0] + ORIGIN) * VIEW + Vector2(7, -7), 6.0, i[3])
 
 func _skull_art() -> Texture2D:
 	if not _art.has("skull"):
@@ -361,9 +363,9 @@ static func draw_on(canvas: Control, c: Vector2, side: float, color: Color) -> v
 func _draw_icon(canvas: Control, c: Vector2, art: String, tint: Color) -> void:
 	if not _art.has(art):
 		_art[art] = Kit.texture(art)
-	canvas.draw_circle(c, 11.0, tint.darkened(0.2), true, -1.0, true)
-	canvas.draw_circle(c, 9.5, PLATE, true, -1.0, true)
-	canvas.draw_texture_rect(_art[art], Rect2(c - Vector2(8, 8), Vector2(16, 16)), false, Kit.tint_of(_art[art], Kit.TITLE))
+	Sheet.disc(canvas, c, 11.0, tint.darkened(0.2))
+	Sheet.disc(canvas, c, 9.5, PLATE)
+	Sheet.draw(canvas, _art[art], Rect2(c - Vector2(8, 8), Vector2(16, 16)), Kit.tint_of(_art[art], Kit.TITLE))
 
 ## Things outside the window stand at its edge, in their direction.
 func _draw_edges() -> void:

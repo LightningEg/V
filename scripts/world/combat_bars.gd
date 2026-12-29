@@ -5,7 +5,10 @@ const ENEMY := Color("#e0584a")
 const FRIEND := Color("#8fd07a")
 const WALL := Color("#e2b85a")
 const BACK := Color(0.05, 0.07, 0.06, 0.8)
-var rows: Array = [] # [world point, 0..1, colour, width]
+const STONE := Color("#c3c0b4")
+const OPEN := Color("#ffb347")
+const SWORD := preload("res://assets/ui/icons/color/sword.svg")
+var rows: Array = [] # [world point, 0..1, colour, width, and for a crust: how much of it is left 0..1, is it broken]
 var _paper: Control
 var camera: Camera3D
 
@@ -120,3 +123,9 @@ func _draw_rows() -> void:
 		var box := Rect2(p.x - wide * 0.5, p.y - 4.0, wide, 7.0)
 		_paper.draw_rect(box.grow(1.5), BACK)
 		_paper.draw_rect(Rect2(box.position, Vector2(wide * clampf(row[1], 0.0, 1.0), 7.0)), row[2])
+		if row.size() > 4: # stone: what is left of it over the health; broken: how long it stands open
+			box.position.y -= 11.0
+			_paper.draw_rect(box.grow(1.5), BACK)
+			_paper.draw_rect(Rect2(box.position, Vector2(wide * clampf(row[4], 0.0, 1.0), 7.0)), OPEN if row[5] else STONE)
+			_paper.draw_circle(box.position + Vector2(-9.0, 7.0), 12.0, BACK)
+			_paper.draw_texture_rect(SWORD, Rect2(box.position + Vector2(-18.0, -2.0), Vector2(18.0, 18.0)), false)

@@ -14,7 +14,6 @@ var side := ""
 var tower := "guard_tower"
 ## What the last tap on Build started, for one Undo.
 var last: Array = []
-var last_side := ""
 var _root: Node3D
 var _view: Dictionary = {}
 var _list: Array = []
@@ -22,6 +21,11 @@ var _states: Dictionary = {}
 var _made_of: Array = []
 var _ghost_of: Array = []
 var _own_size := 0.0
+## What every open side together takes (sim_walls.all), or what raising all of them takes; looked at a moment after
+## the picked side, so that a tap is answered first.
+var _all: Dictionary = {}
+var _all_of: Array = []
+var _undo_at := [-1, false]
 
 func _init(owner) -> void:
 	world = owner
@@ -51,8 +55,11 @@ func begin() -> bool:
 	if world.overview.active and world._overview_size_before <= 0.0:
 		world._overview_size_before = world.overview.size
 	_made_of = []
-	_list = Walls.list(world.settlement)
-	_states = Walls.states(world.settlement)
+	_all_of = []
+	tower = world.sim.chores.tower
+	_known_of = []
+	side = ""
+	_look()
 	# The nearest one that is still open; without any, the nearest.
 	var near: Array = _list.filter(func(one): return _states[one["id"]] == "")
 	side = _nearest(near if not near.is_empty() else _list, world.sim.hero.position)
@@ -126,22 +133,52 @@ func command(action: String) -> void:
 			world.begin_build_mode(action)
 		"place":
 			var raising: bool = _view["missing"].is_empty()
-			world.strategy_command("raise_side" if raising else "wall_side", side, picked()["way"], false, tower)
+			var from := picked()
+			if world.strategy_command("raise_side" if raising else "wall_side", side, from["way"], false, tower):
+				if _go_on(from, raising): # straight to the next one: the button is under the finger already
+					return
+			refresh()
+		"all":
+			world.strategy_command("raise_all" if bool(_all.get("raising", false)) else "wall_all", "", Vector2i.ZERO, false, tower)
 			refresh()
 		"undo":
 			take_back()
 
+## The next side with something to do, going round the land: the one that begins nearest to where this one ends.
+func _go_on(from: Dictionary, raising: bool) -> bool:
+	_look()
+	var ends := _ends(from)
+	var away := func(one: Dictionary) -> float:
+		var e := _ends(one)
+		return minf(minf(e[0].distance_to(ends[0]), e[0].distance_to(ends[1])), minf(e[1].distance_to(ends[0]), e[1].distance_to(ends[1])))
+	var next: Array = _list.filter(func(one): return one["id"] != from["id"] and _states[one["id"]] == ("stands" if raising else ""))
+	next.sort_custom(func(a, b): return [away.call(a), a["id"]] < [away.call(b), b["id"]])
+	for one in next:
+		if raising and Walls.view(world.sim, one["way"], one["section"], tower, _known)["raise"]["anchors"].is_empty():
+			continue
+		pick(one["id"])
+		return true
+	return false
+
+const NAMES := {"every": "All sides", "new": "Walls on the new land"}
 ## Tells what was started, with one Undo for all of it.
-func placed(anchors: Array) -> void:
+func placed(anchors: Array, name: String = "") -> void:
 	last = anchors.duplicate()
-	last_side = side
+	_undo_at = [-1, false]
 	var mine := last
-	world.hud.toast.push_action("%s side ×%d" % [Kit.words(side.get_slice("_", 2)), anchors.size()], "Undo",
+	world.hud.toast.push_action("%s ×%d" % [NAMES.get(name, "%s side" % Kit.words(name)), anchors.size()], "Undo",
 		func(): if last == mine: take_back(),
 		func() -> bool: return last == mine and can_undo())
 
 func can_undo() -> bool:
 	return not last.is_empty() and not world.guide_open and Walls.can_undo(world.sim, last)
+
+## The same for the bar, asked in every frame: looked at once in a step.
+func _undo_shown() -> bool:
+	var now := [world.sim.clock.ticks, world.settlement.revision, last.size()]
+	if _undo_at[0] is int or _undo_at[0] != now:
+		_undo_at = [now, can_undo()]
+	return _undo_at[1]
 
 func take_back() -> void:
 	if not can_undo():
@@ -158,11 +195,19 @@ func _state() -> Array:
 	var have := {}
 	for good in ["planks", "scrap", "bricks", "metal", "steel"]:
 		have[good] = world.inventory.available(good)
-	return [town.revision, town.plans.size(), town.sites.size(), town.buildings.size(), have, side, last_side == side and can_undo(), tower]
+	return [town.revision, town.plans.size(), town.sites.size(), town.buildings.size(), have, side, _undo_shown(), tower]
 
+## What all the sides share is looked at once for each state of the town.
+var _known: Dictionary = {}
+var _known_of: Array = []
 func _look() -> void:
-	_list = Walls.list(world.settlement)
-	_states = Walls.states(world.settlement)
+	var town = world.settlement
+	var now := [town.get_instance_id(), town.revision, town.plans.size(), town.sites.size(), town.buildings.size()]
+	if now != _known_of:
+		_known_of = now
+		_known = Walls.book(town)
+		_list = Walls.list(town)
+		_states = Walls.states(town, _known)
 	if picked().is_empty():
 		side = _nearest(_list, world.sim.hero.position)
 
@@ -172,9 +217,9 @@ func refresh() -> void:
 		return
 	var now := _state()
 	if now == _made_of:
+		_look_at_all(now)
 		return
-	if _made_of.is_empty() or now.slice(0, 4) != _made_of.slice(0, 4):
-		_look()
+	_look()
 	var one := picked()
 	if one.is_empty(): # all the valley is yours
 		world.cancel_build_mode()
@@ -182,11 +227,24 @@ func refresh() -> void:
 	var towers := Walls.towers(world.sim)
 	if tower != "" and not towers.has(tower):
 		tower = ""
-	_view = Walls.view(world.sim, one["way"], one["section"], tower)
+	_view = Walls.view(world.sim, one["way"], one["section"], tower, _known)
 	now = _state()
 	_made_of = now
 	world.build_mode.side_bar.show_side(side, _view, _list, _states, world.settlement.owned.keys(), now[4], now[6], towers, tower, _note())
 	_ghosts(now[4])
+
+## The button for all sides at once: what is still open, or without any what can be raised a level.
+func _look_at_all(now: Array) -> void:
+	var made_of := now.slice(0, 4) + [tower]
+	if made_of != _all_of:
+		_all_of = made_of
+		var open: int = _states.values().count("")
+		if open > 0:
+			_all = Walls.all(world.sim, tower) if open > 1 else {}
+		else:
+			var rows := Walls.all_raise(world.settlement)
+			_all = {"price": rows["price"], "sides": rows["anchors"].size(), "raising": true, "level": rows["level"]} if rows["anchors"].size() > _view["raise"]["anchors"].size() else {}
+	world.build_mode.side_bar.show_all(_all, now[4])
 
 ## What the side comes with, in figures.
 func _note() -> String:

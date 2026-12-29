@@ -704,11 +704,19 @@ static func loose_cargo(sim, good: String) -> int:
 
 ## He stands with goods at something that waits for them in line: it opens, so he can put them down.
 static func _open_for_cargo(sim) -> void:
-	for row in sim.settlement.waiting():
-		var needs: Dictionary = sim.settlement.waiting_price(row)
-		if not needs.keys().any(func(good): return int(needs[good]) > 0 and loose_cargo(sim, good) > 0):
+	if sim.inventory.cargo_total() <= 0:
+		return
+	var rows: Array = sim.settlement.waiting()
+	var prices: Array = sim.settlement.waiting_prices(rows)
+	var loose := {}
+	for good in sim.inventory.cargo_snapshot():
+		loose[good] = loose_cargo(sim, good)
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		var needs: Dictionary = prices[i]
+		if not needs.keys().any(func(good): return int(needs[good]) > 0 and int(loose.get(good, 0)) > 0):
 			continue
-		var places: Array = sim.settlement.plans.filter(func(p): return p["id"] == row["id"])
+		var places: Array = [row]
 		if row.has("level_to"):
 			places = sim.settlement.buildings.filter(func(b): return b["kind"] == row["kind"] and (b["anchor"] == row["anchor"] or sim.settlement.level_together(b["kind"])))
 		if places.any(func(b): return Layout.footprint_distance(sim.hero.position, b["rect"], b.get("access", Vector3.INF), REACH) < INF) and not sim.start_short(row["id"]).is_empty():

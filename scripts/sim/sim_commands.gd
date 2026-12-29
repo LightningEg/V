@@ -281,10 +281,15 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			elif success:
 				_event(result, outcome)
 		"wall_side":
-			var pieces := Walls.build(sim, cell, Walls.square_of(id), str(c.get("tower", "")) if str(c.get("tower", "")) in Walls.towers(sim) else "") if cell in Walls.SIDES.values() else []
+			var pieces := Walls.build(sim, cell, Walls.square_of(id), _tower(sim, c)) if cell in Walls.SIDES.values() else []
 			success = not pieces.is_empty()
 			if success:
-				_event(result, "side_placed", {"anchors": pieces})
+				_event(result, "side_placed", {"anchors": pieces, "side": id.get_slice("_", 2)})
+		"wall_all": # every open side
+			var pieces := Walls.build_all(sim, _tower(sim, c))
+			success = not pieces.is_empty()
+			if success:
+				_event(result, "side_placed", {"anchors": pieces, "side": "every"})
 		"undo_side":
 			success = Walls.undo(sim, c.get("cells", []))
 			if success:
@@ -292,6 +297,12 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 		"raise_side":
 			var raised := Walls.raise(sim, cell, Walls.square_of(id)) if cell in Walls.SIDES.values() else 0
 			success = raised > 0
+			if success:
+				_event(result, "side_raised", {"count": raised})
+		"raise_all":
+			var raised := Walls.raise_all(sim)
+			success = raised > 0
+			settlement.last_result = "" if success else "Nothing to raise"
 			if success:
 				_event(result, "side_raised", {"count": raised})
 		"cancel_plans":
@@ -374,11 +385,25 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 					_event(result, "land_job", {"cell": cell, "job": job, "building": brought})
 				if not moves.is_empty():
 					_event(result, "walls_moved", {"cell": cell, "moves": moves})
+				if sim.chores.does("walls"): # the new land gets its walls by itself
+					var said: String = settlement.last_result
+					var pieces := Walls.build_all(sim, sim.chores.tower if sim.chores.tower in Walls.towers(sim) else "", [cell, second])
+					settlement.last_result = said
+					if not pieces.is_empty():
+						_event(result, "side_placed", {"anchors": pieces, "side": "new"})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "buy_blueprint", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan", "cancel_plans", "wall_side", "undo_side", "raise_side"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "buy_blueprint", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan", "cancel_plans", "wall_side", "wall_all", "undo_side", "raise_side", "raise_all"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
+
+## The tower a side of walls comes with: what was picked, when it can be built. Kept for land that gets its walls by itself.
+static func _tower(sim, c: Dictionary) -> String:
+	var kind := str(c.get("tower", ""))
+	if kind != "" and not kind in Walls.towers(sim):
+		kind = ""
+	sim.chores.tower = kind
+	return kind
 
 ## Village orders: {action: "accept", id, on} | "pick" | "swap" | "give" | {action: "route", id, trader}.
 static func _order(sim, c: Dictionary, result: Dictionary) -> void:

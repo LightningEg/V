@@ -112,3 +112,10 @@ Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10
 - **Nobody has played it, no phone.** To judge: whether the prizes change where you go first, which powers nobody picks, whether three powers in a run are too few or too many.
 - Nests make the hero stronger once more. All of one land's nests give two or three levels of each material and 3 to 11 powers (8 lands measured); no fight was made harder in return.
 - Not built: contracts, gifts and fame of villages; smaller numbers for new runs; nests that leave something on the land or go deeper.
+
+## Open after walls in one go and the Stoneback (2026-12-29)
+- **Not tried on a phone:** the speed figures are from a desktop without a screen; whether the lag after ordering many walls is gone has to be felt on the phone. Whether the Stoneback is clear without reading, and whether the butt of a gun is fast enough, only a player can say.
+- Longest single steps that are left: `tick_workers` 5 to 9 ms at times, saving 3 to 6 ms, the first site that starts or ends once 18 ms (cause not found), models read ahead in the first seconds 10 ms.
+- Undo of a Build all of more than 100 pieces was not timed; each piece works out the ways again.
+- Build > Plans joins only neighbours of one kind: many single Guard towers are many rows.
+- For the owner: which of A to F and L1 to L5 in [22](22_MECHANICS_AUDIT.md).

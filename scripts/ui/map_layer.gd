@@ -13,6 +13,7 @@ const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
+const Sheet = preload("res://scripts/ui/sign_sheet.gd")
 ## Stage 3 (M4-11/M4-12): claimable land outside every hub ring gets a soft amber edge.
 const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
 ## The signs and their words: [picture, words].
@@ -111,14 +112,22 @@ func _quad_or_empty(r: Rect2) -> PackedVector2Array:
 
 func _fill(quad: PackedVector2Array, color: Color) -> void:
 	if not quad.is_empty():
-		draw_colored_polygon(quad, color)
+		draw_primitive(quad, [color], [])
 
-## Light letters with a dark rim: they stand on every ground.
+## Light letters with a dark rim: they stand on every ground. All of them are written after everything else, the rims
+## before the letters: the phone draws them in one go then.
+var _texts: Array = []
 func _text(at: Vector2, value: String, size: int = 15, color: Color = TEXT) -> void:
+	_texts.append([at, value, size, color])
+
+func _write() -> void:
 	var font := get_theme_default_font()
-	var width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	draw_string_outline(font, at - Vector2(width * 0.5, -size * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 6, Color(0.05, 0.12, 0.1, 0.95))
-	draw_string(font, at - Vector2(width * 0.5, -size * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+	for t in _texts:
+		t[0] -= Vector2(font.get_string_size(t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, t[2]).x * 0.5, -t[2] * 0.35)
+		draw_string_outline(font, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, t[2], 6, Color(0.05, 0.12, 0.1, 0.95))
+	for t in _texts:
+		draw_string(font, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, t[2], t[3])
+	_texts.clear()
 
 func _picture(name: String) -> Texture2D:
 	if not _art.has(name):
@@ -128,11 +137,11 @@ func _picture(name: String) -> Texture2D:
 ## A sign on the map: a light round plate with a picture, big enough to be seen on a phone.
 func _sign(at: Vector2, name: String, strong: bool = true, radius: float = 14.0, colour = null) -> void:
 	var tint: Color = RING.get(name, TEXT) if colour == null else colour
-	draw_circle(at + Vector2(0, 2), radius + 2.5, Color(0.05, 0.1, 0.08, 0.35 if strong else 0.15), true, -1.0, true)
-	draw_circle(at, radius + (2.5 if colour == null else 5.0), Color(tint, 1.0 if strong or colour != null else 0.5), true, -1.0, true)
-	draw_circle(at, radius, Color(PLATE, 1.0 if strong else 0.6), true, -1.0, true)
+	Sheet.disc(self, at + Vector2(0, 2), radius + 2.5, Color(0.05, 0.1, 0.08, 0.35 if strong else 0.15))
+	Sheet.disc(self, at, radius + (2.5 if colour == null else 5.0), Color(tint, 1.0 if strong or colour != null else 0.5))
+	Sheet.disc(self, at, radius, Color(PLATE, 1.0 if strong else 0.6))
 	var half := radius * 0.78
-	draw_texture_rect(_picture(name), Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), false, Kit.tint_of(_picture(name), Color(tint, 1.0 if strong else 0.55)))
+	Sheet.draw(self, _picture(name), Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), Kit.tint_of(_picture(name), Color(tint, 1.0 if strong else 0.55)))
 
 ## What a nest hides, on the shoulder of its sign, and a bolt on the other for a power.
 func _prize(at: Vector2, sim, nest: Dictionary) -> void:
@@ -145,8 +154,8 @@ func _prize(at: Vector2, sim, nest: Dictionary) -> void:
 		_badge(at + Vector2(-19, -15), Kit.texture("zap"), RING["zap"])
 
 func _badge(at: Vector2, art: Texture2D, tint: Color = Kit.TITLE) -> void:
-	draw_circle(at, 12.0, PLATE, true, -1.0, true)
-	draw_texture_rect(art, Rect2(at - Vector2(9, 9), Vector2(18, 18)), false, Kit.tint_of(art, tint))
+	Sheet.disc(self, at, 12.0, PLATE)
+	Sheet.draw(self, art, Rect2(at - Vector2(9, 9), Vector2(18, 18)), Kit.tint_of(art, tint))
 
 ## What a section holds, as one small picture: the good it gives.
 static func holds_icon(town, section: Vector2i) -> String:
@@ -157,9 +166,9 @@ func _draw_place(town, p: Dictionary) -> void:
 	var rule: Dictionary = town.land.rule(p)
 	var at := _screen(town.land.spot(town, p))
 	var side := absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x)
-	draw_circle(at, 17.5, RING["star"], true, -1.0, true)
-	draw_circle(at, 15.0, PLATE, true, -1.0, true)
-	draw_texture_rect(_picture(rule["icon"]), Rect2(at - Vector2(11, 11), Vector2(22, 22)), false, Kit.tint_of(_picture(rule["icon"]), Kit.TITLE))
+	Sheet.disc(self, at, 17.5, RING["star"])
+	Sheet.disc(self, at, 15.0, PLATE)
+	Sheet.draw(self, _picture(rule["icon"]), Rect2(at - Vector2(11, 11), Vector2(22, 22)), Kit.tint_of(_picture(rule["icon"]), Kit.TITLE))
 	if side >= 76.0:
 		_text(at + Vector2(0, 27), str(rule["name"]), 15)
 
@@ -167,7 +176,7 @@ func _draw_place(town, p: Dictionary) -> void:
 static func draw_skulls(canvas: Control, art: Texture2D, at: Vector2, count: int, side: float, shown: float = 1.0) -> void:
 	for i in count:
 		var c := at + Vector2((i - (count - 1) * 0.5) * side * 1.05, 0)
-		canvas.draw_texture_rect(art, Rect2(c - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, Color(1, 1, 1, shown))
+		Sheet.draw(canvas, art, Rect2(c - Vector2.ONE * side * 0.5, Vector2.ONE * side), Color(1, 1, 1, shown))
 
 ## One to three small skulls in the upper right of a land that is not yours: how dangerous it is there. Also over the fog.
 func _danger(s: Vector2i, r: Rect2, shown: float = 1.0) -> void:
@@ -199,23 +208,31 @@ func _draw() -> void:
 	if ReleaseGate.open("frontier"):
 		_draw_frontier(sim)
 	var land = town.land
+	# The ground first, then what stands on it.
+	for s in Valley.all_sections():
+		var quad := _quad_or_empty(Valley.section_rect(s))
+		if not town.is_revealed(s):
+			_fill(quad, FOG)
+		elif town.owned.has(s):
+			_fill(quad, OWNED)
+	for s in Valley.all_sections():
+		if not town.is_revealed(s):
+			continue
+		var quad := _quad_or_empty(Valley.section_rect(s))
+		if town.owned.has(s):
+			_edge(quad, land, s, OWNED_EDGE)
+		elif land.squares(s).size() > 1:
+			_edge(quad, land, s, LAND_EDGE)
 	for s in Valley.all_sections():
 		var r: Rect2 = Valley.section_rect(s)
-		var quad := _quad_or_empty(r)
 		# A land of two squares is one land: one sign, one picture, one edge. With one half in the fog the other speaks for it.
 		var other: Vector2i = land.squares(s)[-1]
 		var leads: bool = _first(land, s) or not town.is_revealed(other)
 		if not town.is_revealed(s):
-			_fill(quad, FOG)
 			_danger(s, r, 0.45) # faint: what you know stands out
 			continue
-		if town.owned.has(s):
-			_fill(quad, OWNED)
-			_edge(quad, land, s, OWNED_EDGE)
-		elif leads:
+		if leads and not town.owned.has(s):
 			_danger(s, r)
-		if not town.owned.has(s) and not quad.is_empty() and land.squares(s).size() > 1:
-			_edge(quad, land, s, LAND_EDGE)
 		if leads and town.adjacent(s) and not town.owned.has(s):
 			var can_claim: bool = town.claim_problems(s, world.faction.first_assigned).is_empty()
 			_sign((_screen(Valley.section_center(s)) + _screen(Valley.section_center(other if town.is_revealed(other) else s))) * 0.5, "plus", can_claim)
@@ -228,7 +245,7 @@ func _draw() -> void:
 			continue
 		var icon := holds_icon(town, s)
 		if icon != "":
-			draw_texture_rect(_picture(icon), Rect2(_screen(Vector3(r.position.x + 2.0, 0, r.position.y + 2.0)) - Vector2(8, 8), Vector2(20, 20)), false, Color(1, 1, 1, 0.85))
+			Sheet.draw(self, _picture(icon), Rect2(_screen(Vector3(r.position.x + 2.0, 0, r.position.y + 2.0)) - Vector2(8, 8), Vector2(20, 20)), Color(1, 1, 1, 0.85))
 	for id in sim.roads.villages():
 		_draw_road(sim, id)
 	for p in town.land.places:
@@ -280,7 +297,7 @@ func _draw() -> void:
 		_sign(c, "house" if p == Layout.HQ_PAD else "package", true, 12.0)
 	for camp in sim.roads.known():
 		var there := _screen(camp["center"])
-		draw_circle(there, 18.0, Color("#7a2f24"))
+		Sheet.disc(self, there, 18.0, Color("#7a2f24"))
 		_sign(there, "swords")
 		_text(there + Vector2(0, 27), str(sim.roads.alive(camp["road"])), 16, Color("#ffc9b5"))
 	# Your guards, and attackers wherever they are.
@@ -288,13 +305,13 @@ func _draw() -> void:
 		_draw_squad(sim, q)
 	for g in sim.guards.units.filter(func(one): return one.hp > 0 and not one.away):
 		var c := _screen(g.position)
-		draw_circle(c, 6.0, Color("#101f1b"))
-		draw_circle(c, 4.5, Color("#8fd3ff"))
+		Sheet.disc(self, c, 6.0, Color("#101f1b"))
+		Sheet.disc(self, c, 4.5, Color("#8fd3ff"))
 	for u in sim.raids.units:
 		if u.is_alive():
 			var c := _screen(u.position)
-			draw_circle(c, 7.0, Color("#101f1b"))
-			draw_circle(c, 5.0, Color("#ff6b5e"))
+			Sheet.disc(self, c, 7.0, Color("#101f1b"))
+			Sheet.disc(self, c, 5.0, Color("#ff6b5e"))
 	# Where a wave walks in, as long as more of it are to come.
 	if sim.raids.here() and not sim.raids.queue.is_empty():
 		_skull(sim.raids.spawn_point())
@@ -305,8 +322,9 @@ func _draw() -> void:
 				break
 	# The hero.
 	var hero := _screen(sim.hero.position)
-	draw_circle(hero, 9.0, Color("#101f1b"))
-	draw_circle(hero, 6.5, Color("#fff2cb"))
+	Sheet.disc(self, hero, 9.0, Color("#101f1b"))
+	Sheet.disc(self, hero, 6.5, Color("#fff2cb"))
+	_write()
 
 ## The open pass with the name of the town beyond it, and the convoy between the two.
 func _draw_pass(sim) -> void:
@@ -344,9 +362,9 @@ func _draw_road(sim, id: String) -> void:
 		return
 	var at := _screen(out[out.size() / 2])
 	var shield: Color = [Color("#e65a47"), Color("#f2a93b"), Color("#43b377")][row["kept"]]
-	draw_circle(at, 19.5, shield, true, -1.0, true)
-	draw_circle(at, 17.0, PLATE, true, -1.0, true)
-	draw_texture_rect(_picture("shield"), Rect2(at - Vector2(17, 9), Vector2(18, 18)), false)
+	Sheet.disc(self, at, 19.5, shield)
+	Sheet.disc(self, at, 17.0, PLATE)
+	Sheet.draw(self, _picture("shield"), Rect2(at - Vector2(17, 9), Vector2(18, 18)))
 	_text(at + Vector2(8, 0), str(row["guards"]), 17)
 
 ## A squad that is out: a dotted line to where it goes, and a shield with a ring round it that shows its health. A tap
@@ -360,12 +378,12 @@ func _draw_squad(sim, q: Dictionary) -> void:
 	var b := _screen(there)
 	var dots := int(a.distance_to(b) / 13.0)
 	for i in range(2, dots):
-		draw_circle(a.lerp(b, float(i) / dots), 2.6, Color("#8fd3ff", 0.85), true, -1.0, true)
+		Sheet.disc(self, a.lerp(b, float(i) / dots), 2.6, Color("#8fd3ff", 0.85))
 	var health: float = sim.squads.health(q)
-	draw_circle(a, 20.0, Color("#101f1b", 0.85), true, -1.0, true)
-	draw_circle(a, 15.0, PLATE, true, -1.0, true)
+	Sheet.disc(self, a, 20.0, Color("#101f1b", 0.85))
+	Sheet.disc(self, a, 15.0, PLATE)
 	draw_arc(a, 17.5, -PI * 0.5, -PI * 0.5 + TAU * maxf(health, 0.02), 32, Color("#43b377") if health > 0.6 else (Color("#f2a93b") if health > 0.34 else Color("#e65a47")), 4.0, true)
-	draw_texture_rect(_picture("shield"), Rect2(a - Vector2(10, 10), Vector2(20, 20)), false, Kit.tint_of(_picture("shield"), RING["shield"]))
+	Sheet.draw(self, _picture("shield"), Rect2(a - Vector2(10, 10), Vector2(20, 20)), Kit.tint_of(_picture("shield"), RING["shield"]))
 	_text(a + Vector2(0, 30), str(q["members"].size()), 16)
 
 ## Always to be seen: outside the picture it stands at the edge toward them.
@@ -373,7 +391,7 @@ func _skull(at: Vector3) -> void:
 	var c := _screen(at)
 	var room := Rect2(Vector2(30, 150), get_viewport_rect().size - Vector2(60, 420))
 	c = c.clamp(room.position, room.end)
-	draw_circle(c, 21.0, Color("#7a2f24"))
+	Sheet.disc(self, c, 21.0, Color("#7a2f24"))
 	_sign(c, "skull", true)
 
 ## Frontier land (Explore's ring) once its release opens: Explore's colours, reachable land outlined.

@@ -8,14 +8,24 @@ const TOP := Color("#e9ddbd")
 const STONES := [Color("#8b877b"), Color("#757268"), Color("#9a9484")]
 const HALF := 8.0
 
+## Each side of a square is drawn once; new land only draws its own and puts all of them together again.
+static var _sides := {}
+
 static func build(parent: Node3D, owned: Dictionary) -> void:
-	var k := MeshKit.new()
+	var all := SurfaceTool.new()
+	all.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for section in owned:
-		var c: Vector3 = Valley.section_center(section)
 		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			if not owned.has(section + d):
-				_side(k, c + Vector3(d.x, 0, d.y) * HALF, Vector3(absi(d.y), 0, absi(d.x)))
-	var mi := k.instance("Boundary")
+				if not _sides.has([section, d]):
+					var k := MeshKit.new()
+					_side(k, Valley.section_center(section) + Vector3(d.x, 0, d.y) * HALF, Vector3(absi(d.y), 0, absi(d.x)))
+					_sides[[section, d]] = k.commit()
+				all.append_from(_sides[[section, d]], 0, Transform3D.IDENTITY)
+	var mi := MeshInstance3D.new()
+	mi.name = "Boundary"
+	mi.mesh = all.commit()
+	mi.material_override = MeshKit.material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 

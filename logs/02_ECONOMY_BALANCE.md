@@ -332,3 +332,6 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 ## Skills: fewer, bigger (2026-12-28)
 - `skills.json`: 74 skills with 239 levels worth 156412 coins in goods became 44 with 132 levels worth 189894 (without what goes on after level 3). A level 1 of the first row is worth about 70, level 3 of the last row 2600 to 4500. Every level makes the others 2% dearer (was 1%), 40% at most. Two levels of a skill are worth about four of the old ones. Not measured in a long run yet.
 - List: up to 30% of the store of a good is brought in for the first one (`LIST_MOST`).
+
+## The Stoneback (2026-12-29)
+`data/combat.json` "stoneback": 90 health, 15 harm, 3 points (as a Stomper with 88), `crust` 6. `sim_crust.gd`: a light blow takes 1, a weapon made for blows 2, a strong move twice that; `OPEN` 2.6 s, `SOFT` 1.5; the butt of a gun 7 harm every 0.71 s. Measured (headless, standing still): machete 1.5 s to break it, butt 4.3 s. Towers and blasts: `OTHERS` a fifth goes through, the crust loses one for every 12 % of its health that it swallowed. Eight tower shots of a fifth of its health each, where one without stone takes five; from the front a Shield bearer takes more. Nothing else in the economy changed.

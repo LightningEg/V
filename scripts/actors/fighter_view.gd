@@ -62,6 +62,7 @@ var _press := 0.0
 var _bow := 0.0
 var _swell := 1.0
 var _laden := false
+var _stone := false # it wears its crust (sim_crust.gd)
 var _mouths: Array = [] # where the spit in the air left the body
 ## Heavy ones roll as they walk, do not flinch and drop where they stand.
 var heavy := false
@@ -104,6 +105,7 @@ func _ready() -> void:
 	else:
 		figure.skin(unit.kind)
 		FoeLook.dress(figure, unit.kind)
+		_stone = unit.kind == "stoneback"
 		if thick:
 			FoeLook.thick(figure)
 	rotation.y = atan2(unit.facing.x, unit.facing.z)
@@ -501,6 +503,9 @@ func _step(tick: int, rule: Dictionary) -> void:
 		if not heavy:
 			figure.arms().flinch(push.rotated(Vector3.UP, -rotation.y), 1.0)
 	_hp = unit.hp
+	if _stone != (unit.crust > 0):
+		_stone = not _stone
+		FoeLook.stone(figure, _stone)
 	if _laden != (not unit.loot.is_empty()):
 		_laden = not unit.loot.is_empty()
 		FoeLook.sack(figure, _laden)
@@ -523,7 +528,8 @@ func _blow(rule: Dictionary) -> void:
 	if _special != "":
 		return
 	var arms = figure.arms()
-	var clip := "attack_ranged" if guard and _weapon in GUNS else "attack_melee"
+	var foe = unit.focus.get("unit") if guard else null
+	var clip := "attack_ranged" if guard and _weapon in GUNS and (foe == null or foe.crust <= 0) else "attack_melee"
 	var back := clip == "attack_melee" and _blows % 2 == 0 and not heavy
 	arms.lean = {"brute": 32.0, "walker": 16.0}.get(unit.kind, 0.0) if not guard else 0.0
 	arms.strike(clip, unit.remaining, float(rule.get("recover", 0.8)), back, 0.0 if clip == "attack_ranged" else (-0.7 if back else 0.7))

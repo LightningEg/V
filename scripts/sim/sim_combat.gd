@@ -9,6 +9,7 @@ extends RefCounted
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const Valley = preload("res://scripts/core/valley.gd")
+const Crust = preload("res://scripts/sim/sim_crust.gd")
 const HQ_RECT := Rect2(-2, -3.5, 4, 3)
 const BAND_FEAR := 0.2
 ## Guards: how much faster they run than they walk; the share of their health below which one at home comes back onto
@@ -114,6 +115,8 @@ func configure(world) -> void:
 func enemies() -> Array:
 	return _enemies
 
+## Is anybody here still in its crust (sim_crust.gd)?
+var _stone := false
 func _collect() -> void:
 	_enemies = []
 	for u in sim.raids.units:
@@ -233,6 +236,7 @@ func step(delta: float) -> void:
 	ways_found = 0
 	_tick = sim.clock.ticks # the same in a loaded game
 	_collect()
+	_stone = _enemies.any(func(e): return e.crust > 0)
 	hero_calm += delta
 	hero_rest += delta
 	sim.moves.step(delta)
@@ -276,23 +280,26 @@ func _step_hero(delta: float) -> void:
 		if hero.attack_timer > 0.0001:
 			return
 		if hero.attack_phase == "windup":
+			var used := Crust.hand(sim.gear.weapon(), _hero_target)
 			_hero_strike()
 			hero.attack_phase = "recovery"
-			hero.attack_timer = float(sim.gear.weapon()["recover"]) / ((1.0 + sim.skills.power("f_arm", 1)) * sim.spoils.quick())
+			hero.attack_timer = float(used["recover"]) / ((1.0 + sim.skills.power("f_arm", 1)) * sim.spoils.quick())
 			return
 		hero.attack_phase = "idle"
 		hero.attack_timer = 0.0
 	var weapon: Dictionary = sim.gear.weapon()
-	_hero_target = _keep_target(_hero_target, float(weapon["reach"]))
+	_hero_target = _keep_target(_hero_target, float(weapon["reach"]), Crust.near(weapon))
 	if _hero_target == null:
 		return
+	weapon = Crust.hand(weapon, _hero_target)
 	hero_rest = 0.0
 	hero.face(_hero_target.position - hero.position)
 	hero.attack_phase = "windup"
 	hero.attack_timer = float(weapon["windup"])
 	sim.emit_event({"type": "hero_swing", "look": weapon["look"], "kind": weapon["kind"], "reach": float(weapon["reach"]), "arc": float(weapon["arc"]), "windup": hero.attack_timer, "recover": float(weapon["recover"]) / ((1.0 + sim.skills.power("f_arm", 1)) * sim.spoils.quick()), "strong": sim.moves.ready(weapon)})
 
-func _nearest_enemy(from: Vector3, reach: float):
+## `stone`: how near one in its crust has to be to count (a gun does nothing to it from further off).
+func _nearest_enemy(from: Vector3, reach: float, stone: float = INF):
 	var best = null
 	var best_d := INF
 	for e in _enemies:
@@ -300,20 +307,29 @@ func _nearest_enemy(from: Vector3, reach: float):
 			continue
 		var at: Vector3 = e.position
 		var d: float = Vector2(at.x - from.x, at.z - from.z).length() - e.radius
+		if e.crust > 0 and stone < INF:
+			if d > stone:
+				continue
+			d -= Crust.MEANT
 		if d <= reach and d < best_d:
 			best = e
 			best_d = d
 	return best
 
 ## Whom the hero strikes next: the same one as before while it can be reached and nobody is clearly nearer.
-func _keep_target(last, reach: float):
-	var best = _nearest_enemy(sim.hero.position, reach)
-	if best == null or last == null or best == last or not last.is_alive() or not _enemies.has(last):
+func _keep_target(last, reach: float, stone: float = INF):
+	var best = _nearest_enemy(sim.hero.position, reach, stone)
+	if best == null or last == null or best == last or not last.is_alive() or not _enemies.has(last) or stone < INF and (best.crust > 0 or last.crust > 0):
 		return best
 	var far: float = _gap(last.position, sim.hero.position) - last.radius
 	return last if far <= reach and far - (_gap(best.position, sim.hero.position) - best.radius) < NEARER else best
 
 var _free_hand := false
+
+## For those who fire: whoever is still in its crust comes last, and only within arm's reach.
+func _aim_of(from: Vector3, gun: Dictionary):
+	var it = _nearest_enemy(from, float(gun["reach"]), -INF if _stone and Crust.fires(gun["weapon"]) else INF)
+	return it if it != null or not _stone else _nearest_enemy(from, float(Crust.BUTT["reach"]))
 
 ## Strong arm 3: a blow or shot of the hero also hits those right beside the one it was meant for, half as hard. Not in the
 ## same blow twice: a slash that reached them already is enough.
@@ -326,7 +342,7 @@ func beside(target, struck: Array, amount: int, weapon: Dictionary) -> void:
 			hit_enemy(e, maxi(1, roundi(float(amount) * 0.5)), sim.hero.position, float(weapon["push"]) * 0.5, weapon.get("through", false), {"type": "hero"}, weapon)
 
 func _hero_strike() -> void:
-	var weapon: Dictionary = sim.gear.weapon()
+	var weapon: Dictionary = Crust.hand(sim.gear.weapon(), _hero_target)
 	var amount := int(float(weapon["damage"]) * (1.0 + sim.skills.power("f_arm")) * sim.moves.fury())
 	var strong: bool = sim.moves.ready(weapon)
 	if int(weapon["ammo"]) > 0:
@@ -439,7 +455,7 @@ func volley(times: float) -> void:
 		if g.away or g.hp <= 0 or g.state == "down":
 			continue
 		var gun := _gun_now(g)
-		var target = _nearest_enemy(g.position, float(gun["reach"]))
+		var target = _nearest_enemy(g.position, float(gun["reach"]), -INF if Crust.fires(gun["weapon"]) else INF)
 		if target != null:
 			_fire(g, gun, target, maxi(1, roundi(float(gun["damage"]) * times)))
 
@@ -459,6 +475,21 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 	if hide < 1.0:
 		amount = maxi(1, roundi(float(amount) * hide))
 		stopped = stopped or not with.is_empty()
+	var breaks := false
+	if e.crust > 0:
+		if not e.is_alive():
+			return
+		amount = Crust.hit(e, amount, with)
+		breaks = e.crust == 0
+		stopped = true
+		push *= 0.3
+		if amount == 0: # it bounced off, but it was felt
+			if not by.is_empty():
+				_angered(e, by)
+			sim.emit_event({"type": "infected_hit", "enemy": e.id, "damage": 0, "position": e.position, "killed": false, "stopped": true, "by": str(by.get("type", ""))})
+			return
+	elif e.open > 0.0:
+		amount = roundi(float(amount) * Crust.SOFT)
 	if e == sim.warden.boss:
 		amount = roundi(float(amount) * sim.warden.weakness(by, with))
 	if e == sim.warden.boss and sim.warden.whole():
@@ -477,6 +508,10 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 		e.shove(e.position - from, float(cfg["hero"]["push"]) * push, float(cfg["hero"]["stagger"]), push >= 2.0)
 	if e.id >= sim.raids.ID_BASE and not e.band:
 		sim.raids.struck()
+	if breaks and e.is_alive():
+		e.open = Crust.OPEN
+		stun(e, Crust.OPEN)
+		sim.emit_event({"type": "crust_broken", "enemy": e.id, "position": e.position, "by": str(by.get("type", ""))})
 	sim.emit_event({"type": "infected_hit", "enemy": e.id, "damage": before - e.hp, "position": e.position, "killed": not e.is_alive(), "stopped": stopped})
 	_brood(e)
 	if not e.is_alive() and str(by.get("type", "")) == "hero":
@@ -1489,7 +1524,7 @@ func _step_guards(delta: float) -> void:
 		var at_home: bool = sim.guards.order == "home" and g.road == "" and g.squad == 0
 		if at_home and _falls_back(g) and _walk_guard(g, Settlement.HQ, delta, RUN):
 			continue
-		var target = _nearest_enemy(g.position, float(gun["reach"]))
+		var target = _aim_of(g.position, gun)
 		if target != null and (_straight(g.position, target.position) or str(gun["weapon"]["look"]) == "shot"):
 			g.focus = {"type": "enemy", "unit": target}
 			g.face(target.position - g.position)
@@ -1535,7 +1570,7 @@ func _to_danger(g, gun: Dictionary, delta: float) -> void:
 		# A rifle also shoots over a wall: no need to go round it.
 		var over := false
 		var edge := Vector3.ZERO
-		if str(gun["weapon"]["look"]) == "shot":
+		if str(gun["weapon"]["look"]) == "shot" and foe.crust <= 0:
 			edge = _edge_near(foe.position)
 			over = _gap(edge, foe.position) <= float(gun["reach"]) - 0.5 and not _straight(edge, foe.position)
 		if over:
@@ -1602,6 +1637,8 @@ func _look_out(g):
 			continue
 		if e.busy() or not e.loot.is_empty():
 			d -= 5.0
+		if e.crust > 0: # those a gun can hurt come first
+			d += SHARED
 		# Those who come from another side are somebody else's: the ones nobody goes for yet come first.
 		for p in taken:
 			if _gap(p, e.position) < SAME_BAND:
@@ -1676,7 +1713,7 @@ func _keep_off(g, delta: float) -> void:
 	if g.state != "recover" or bool(sim.guards.rule(g.kind).get("draws", false)):
 		return
 	var close = _nearest_enemy(g.position, 2.4)
-	if close == null:
+	if close == null or close.crust > 0:
 		return
 	var away: Vector3 = g.position + (g.position - close.position).normalized() * 1.2
 	# Only where people can walk: from too close to a wall there is no way on.
@@ -1686,8 +1723,10 @@ func _keep_off(g, delta: float) -> void:
 
 func _shoot(g) -> void:
 	var gun := gun_of(g)
-	var weapon: Dictionary = gun["weapon"]
 	var target = g.focus.get("unit")
+	if Crust.hand(gun["weapon"], target) == Crust.BUTT:
+		gun = {"weapon": Crust.BUTT, "reach": Crust.BUTT["reach"], "damage": Crust.BUTT["damage"]}
+	var weapon: Dictionary = gun["weapon"]
 	g.state = "recover"
 	g.remaining = float(weapon["recover"])
 	if target == null or not target.is_alive():
@@ -1701,7 +1740,7 @@ func _fire(g, gun: Dictionary, target, amount: int) -> void:
 	if int(weapon["ammo"]) > 0:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
 		weapon = _load_steel(weapon, g.position, target)
-	if g.gun > 0:
+	if g.gun > 0 and weapon["kind"] != "butt":
 		sim.gear.use(g.gun)
 	var struck := strike_all(g.position, g.facing, weapon, amount, float(gun["reach"]), target, 1.0, {"type": "guard", "id": g.id})
 	sim.emit_event({"type": "guard_shot", "id": g.id, "aims": struck.map(func(e): return e.position) if weapon.has("shots") else [], "look": weapon["look"], "from": g.position, "to": target.position})
@@ -1740,6 +1779,11 @@ func _tower_reach(b: Dictionary, level: Dictionary) -> float:
 ## Seconds the towers are roused because somebody struck a wall (Sharp towers with Thick walls).
 var _alarm := 0.0
 
+## Somebody it can hurt, sooner than one in its crust.
+func _tower_mark(from: Vector3, reach: float):
+	var it = _nearest_enemy(from, reach, -INF) if _stone else null
+	return it if it != null else _nearest_enemy(from, reach)
+
 func _step_towers(delta: float) -> void:
 	_alarm = maxf(0.0, _alarm - delta)
 	var two: bool = sim.skills.has("x_two")
@@ -1753,7 +1797,7 @@ func _step_towers(delta: float) -> void:
 		if float(_towers[key]) > 0.0:
 			continue
 		var from := Vector3(b["rect"].get_center().x, 0, b["rect"].get_center().y)
-		var target = _nearest_enemy(from, _tower_reach(b, level)) if not level.has("near") else _thickest(from, float(level["near"]), _tower_reach(b, level), float(level["splash"]))
+		var target = _tower_mark(from, _tower_reach(b, level)) if not level.has("near") else _thickest(from, float(level["near"]), _tower_reach(b, level), float(level["splash"]))
 		if target == null:
 			continue
 		_towers[key] = float(level["every"]) / sim.trips.tower_speed(key) * (0.5 if _alarm > 0.0 else 1.0)

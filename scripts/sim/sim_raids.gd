@@ -777,7 +777,7 @@ func view() -> Dictionary:
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
 	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "band_side": band_side, "claims": claims.duplicate(), "danger": danger, "stray_wait": stray_wait, "strays": strays, "raid": raid.duplicate(true), "queue": queue.duplicate(),
-		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left, "broods": u.broods, "small": u.small})}
+		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left, "broods": u.broods, "small": u.small, "crust": u.crust})}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
 	if not record is Dictionary or not record.get("enabled") is bool or not SIDES.has(record.get("side")) or not record.get("raid") is Dictionary or not record.get("queue") is Array or not record.get("units") is Array:
@@ -821,7 +821,7 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	for u in record["units"]:
 		if not u is Dictionary or not content["enemies"].has(u.get("kind")) or not u.get("id") is int or u["id"] < ID_BASE or u["id"] > ID_BASE + 300 or not u.get("hp") is int or not u.get("max") is int or not u.get("out") is int or u["hp"] < 1 or u["hp"] > u["max"] or not u.get("position") is Vector3 or not u["position"].is_finite() or not Valley.inside(u["position"], -2.0):
 			return false
-		if not u.get("band", false) is bool or not u.get("small", false) is bool or not u.get("left", 0.0) is float or not is_finite(u.get("left", 0.0)) or not u.get("broods", 0) is int or u.get("broods", 0) < 0 or u.get("broods", 0) > 5:
+		if not u.get("band", false) is bool or not u.get("small", false) is bool or not u.get("left", 0.0) is float or not is_finite(u.get("left", 0.0)) or not u.get("broods", 0) is int or u.get("broods", 0) < 0 or u.get("broods", 0) > 5 or not u.get("crust", 0) is int or u.get("crust", 0) < 0 or u.get("crust", 0) > 20:
 			return false
 		if not u.get("home", Vector3.ZERO) is Vector3 or not u.get("home", Vector3.ZERO).is_finite() or not u.get("loot", {}) is Dictionary or not u.get("loot", {}).keys().all(func(good): return Ledger.KINDS.has(good) and u["loot"][good] is int and u["loot"][good] > 0 and u["loot"][good] <= 1000):
 			return false
@@ -863,3 +863,4 @@ func restore(record: Dictionary) -> void:
 		if row.get("small", false):
 			_make_small(u)
 		u.broods = row.get("broods", 0)
+		u.crust = mini(u.crust, int(row.get("crust", u.crust)))

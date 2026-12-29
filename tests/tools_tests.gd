@@ -439,8 +439,8 @@ func _crowds() -> void:
 	while not raids.queue.is_empty() and raids.units.size() < 12:
 		raids._enter(str(raids.queue.pop_front()))
 		raids.raid["pushes"] = [raids.queue.size()] if raids.queue.size() > 0 else []
-	var walker = raids.units.filter(func(u): return u.kind == "walker")[0]
-	check(walker.small and faces["walker"]["hp"] == walker.max_hp and faces["walker"]["damage"] == walker.damage_out, "the page before the attack told their true health and blow")
+	var walker = raids.units.filter(func(u): return raids.rules()["crowd"]["of"].has(u.kind))[0]
+	check(walker.small and faces[walker.kind]["hp"] == walker.max_hp and faces[walker.kind]["damage"] == walker.damage_out, "the page before the attack told their true health and blow")
 	# Saved in the middle of it, and a save from before there were crowds.
 	var record: Dictionary = raids.snapshot()
 	var fight: Dictionary = sim.config["content"]["combat"]

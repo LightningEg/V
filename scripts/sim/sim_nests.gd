@@ -456,6 +456,9 @@ func snapshot() -> Dictionary:
 		var row := {"section": nest["section"], "cleared": nest["cleared"], "hp": hp}
 		if nest.has("fought") and not nest["cleared"]:
 			row["fought"] = nest["fought"]
+		var stone: Array = nest["enemies"].map(func(e): return e.crust) # what blows have left of it (sim_crust.gd)
+		if stone.any(func(left): return left > 0) or nest["enemies"].any(func(e): return e.kind == "stoneback"):
+			row["stone"] = stone
 		if int(nest["level"]) > 0:
 			row["level"] = nest["level"]
 			row["kinds"] = nest["enemies"].map(func(e): return e.kind)
@@ -488,6 +491,8 @@ static func valid_data(record: Variant, nest_data: Dictionary, max_hp: int, enem
 		elif level < maxi(2, Valley.depth(s)) or level > 3 or kinds.size() != row["hp"].size() or kinds.is_empty() or kinds.size() > 12 or not kinds.all(func(kind): return kind is String and enemies.has(kind) and str(enemies[kind].get("attack", "")) != "charge" and not enemies[kind].has("brood") and not enemies[kind].has("only")):
 			return false
 		var living := 0
+		if row.has("stone") and (not row["stone"] is Array or row["stone"].size() != row["hp"].size() or not row["stone"].all(func(left): return left is int and left >= 0 and left <= 20)):
+			return false
 		for k in row["hp"].size():
 			var hp: Variant = row["hp"][k]
 			var limit := max_hp
@@ -532,6 +537,7 @@ func restore(record: Dictionary) -> bool:
 	for i in range(known):
 		for k in range(nests[i]["enemies"].size()):
 			nests[i]["enemies"][k].restore_health(int(kept[i]["hp"][k]))
+			nests[i]["enemies"][k].crust = mini(nests[i]["enemies"][k].crust, int(kept[i]["stone"][k]) if kept[i].has("stone") else 99)
 		nests[i]["cleared"] = kept[i]["cleared"]
 		if kept[i].has("fought"):
 			nests[i]["fought"] = kept[i]["fought"]

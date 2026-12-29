@@ -37,6 +37,8 @@ static func model(world, id: int) -> Dictionary:
 		if e.is_alive() and not said.has(e.kind) and sim.hides.words(e.kind) != "":
 			said[e.kind] = true
 			out["lines"].append("%ss have a thick hide: %s" % [sim.config["content"]["combat"]["enemies"][e.kind]["name"], sim.hides.figures(sim.hides.of(e.kind))])
+	if nest["enemies"].any(func(e): return e.is_alive() and e.crust > 0):
+		out["lines"].append("Stonebacks: shots bounce off, close blows break their stone")
 	var reward: Dictionary = sim.nests.reward_of(nest)
 	for good in reward:
 		out["chips"].append({"good": good, "text": "+%d" % int(reward[good])})

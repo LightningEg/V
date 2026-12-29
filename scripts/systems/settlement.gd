@@ -329,11 +329,28 @@ func pending_need(assigned: bool, can_pay: Callable = Callable(), houses_stocked
 		var head:=price(str(plans[0]["kind"]),plans[0]["anchor"])
 		for kind in head:
 			need[kind]=int(need.get(kind,0))+int(head[kind])
+	var known:={}
 	for row in waiting():
+		if known.has(_alike(row)): # the most that one of them takes counts, so a second one of the same adds nothing
+			continue
+		known[_alike(row)]=true
 		var one:=waiting_price(row)
 		for kind in one:
 			need[kind]=maxi(int(need.get(kind,0)),int(one[kind]))
 	return need
+
+## Rows of waiting() with the same answer cost the same: a hundred walls in line are priced once.
+func _alike(row: Dictionary) -> Array:
+	return [row["kind"],int(row.get("level_to",1)),section_of(row["anchor"]),fallen.get(row["anchor"],"")==row["kind"]]
+
+## waiting_price for each of these rows, in their order.
+func waiting_prices(rows: Array) -> Array:
+	var known:={}
+	return rows.map(func(row):
+		var key:=_alike(row)
+		if not known.has(key):
+			known[key]=waiting_price(row)
+		return known[key])
 
 func footprint(kind: String, anchor: Vector2i, rotated: bool) -> Array[Vector2i]:
 	var result: Array[Vector2i]=[]
@@ -952,7 +969,8 @@ func route_length(from: Vector3,route: Array) -> float:
 ## `any`: the first side that works will do (only asked whether there is one).
 ## `off_edge`: a door never opens onto the ring where the walls go, or onto a plan: what comes there would shut it.
 ## `open`: what stays joined to HQ (_ways_kept), when that is known already.
-func _access(rect: Rect2,g: AStarGrid2D,any: bool=false,off_edge: bool=false,open: Dictionary={}) -> Vector3:
+## `inside`: the side that looks to HQ (a wall is built from there), without measuring the ways.
+func _access(rect: Rect2,g: AStarGrid2D,any: bool=false,off_edge: bool=false,open: Dictionary={},inside: bool=false) -> Vector3:
 	var center:=rect.get_center()
 	var candidates: Array[Vector3]=[]
 	# Sample the closest navigable point outside each face. The nearest 1m
@@ -981,7 +999,7 @@ func _access(rect: Rect2,g: AStarGrid2D,any: bool=false,off_edge: bool=false,ope
 		return best
 	var distance:=INF
 	for point in candidates:
-		var d:=route_length(HQ,path(HQ,point,g))
+		var d:=point.distance_to(HQ) if inside else route_length(HQ,path(HQ,point,g))
 		if d<distance:
 			best=point
 			distance=d
@@ -1448,6 +1466,63 @@ func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> b
 	last_result=kind.replace("_"," ").capitalize()+" site placed. Materials reserved; builders and transporters will build it."
 	return true
 
+## A whole line of walls, gates and towers at once: [{kind, anchor}]. One map of all ways is made with everything standing,
+## because such a map takes longer than all the rest: what goes together goes one by one too. The places that were started
+## or planned; [] when it does not go together like that, then each piece has to be looked at by itself.
+func place_line(pieces: Array,actors: Array) -> Array:
+	var rows: Array=[]
+	var rects: Array=[]
+	for p in pieces:
+		var check:=_footprint_preview(p["kind"],p["anchor"],false)
+		if check["ok"]:
+			rows.append([p,check])
+			if p["kind"]!="gate": # a gate closes nothing
+				rects.append(check["rect"])
+	if rows.is_empty():
+		return []
+	var in_the_way: Array=actors.filter(func(a): return rows.any(func(row): return row[1]["rect"].grow(0.8).has_point(Vector2(a.x,a.z))))
+	var others: Array=actors.filter(func(a): return not in_the_way.has(a))
+	var proposed:=_make_nav(rects,false,true,true)
+	if _leads_out(nav) and not _leads_out(proposed):
+		return []
+	if opportunity_points.any(func(point): return not joined(point,proposed) and joined(point,nav)):
+		return []
+	if (buildings+sites).any(func(b): return not joined(b["access"],proposed) and _meeting_point(b,proposed)==Vector3.INF):
+		return []
+	if others.any(func(actor): return not gets_home(actor,proposed)):
+		return []
+	var walks: AStarGrid2D=null
+	if not calm_nest_centers.is_empty():
+		walks=_make_nav(rects,true,true,true)
+		if others.any(func(actor): return not gets_home(actor,walks) and gets_home(actor)):
+			return []
+	var open:=line_sites()
+	var done: Array=[]
+	_nav_waits=true
+	for row in rows:
+		var kind: String=row[0]["kind"]
+		var anchor: Vector2i=row[0]["anchor"]
+		var check: Dictionary=row[1]
+		check["access"]=_access(check["rect"],proposed,false,false,{},true)
+		if check["access"]==Vector3.INF:
+			check["access"]=_beside(check["rect"],proposed)
+		if check["access"]==Vector3.INF:
+			continue
+		var someone:=in_the_way.any(func(a): return check["rect"].grow(0.8).has_point(Vector2(a.x,a.z)))
+		var below:=kind in ON_WALL and wall_coming(anchor) # it comes on top once that stands
+		if not someone and not below and open<LINE_SITES and sites.size()<MAX_SAVED_SITES and can_fund(kind,anchor):
+			if not _start_site(kind,anchor,false,check):
+				continue
+			open+=1
+		else:
+			_add_plan(kind,anchor,false,check)
+		done.append(anchor)
+	_nav_waits=false
+	_judged=proposed
+	_judged_calm=walks
+	_rebuild_nav()
+	return done
+
 ## The wall stands until the piece on top of it is done, so there is never a hole.
 func _start_on_wall(kind: String,anchor: Vector2i) -> bool:
 	if not _site_slot_free():
@@ -1572,13 +1647,25 @@ func start_next_plan(actors: Array,patient: bool=false) -> String:
 			_refused.erase(id)
 	var ahead:={} # goods for what stands before the walls in line
 	var line_full:=line_sites()>=LINE_SITES
+	var below:={} # cells with a wall that is not finished
+	for item in sites+plans:
+		if item["kind"]=="wall":
+			for c in item["cells"]:
+				below[c]=true
+	var too_much:={} # a hundred walls that wait: on the same land they cost the same, so one look is enough
 	for index in range(plans.size()):
 		var kind: String=plans[index]["kind"]
-		if kind in ON_WALL and wall_coming(plans[index]["anchor"]):
+		var line:=kind in LINE_KINDS
+		if line and line_full:
+			continue
+		if kind in ON_WALL and below.has(plans[index]["anchor"]):
+			continue
+		var alike:=_alike(plans[index])
+		if line and too_much.has(alike):
 			continue
 		var needs:=price(kind,plans[index]["anchor"])
-		var line:=kind in LINE_KINDS
-		if line and (line_full or needs.keys().any(func(good): return ledger.available(good)-int(ahead.get(good,0))<int(needs[good]))):
+		if line and needs.keys().any(func(good): return ledger.available(good)-int(ahead.get(good,0))<int(needs[good])):
+			too_much[alike]=true
 			continue
 		if patient and _refused.has(plans[index]["id"]):
 			continue
@@ -1654,8 +1741,11 @@ func waiting() -> Array[Dictionary]:
 	for row in raises:
 		var at:=building_at_anchor(row["anchor"])
 		if at>=0 and buildings[at]["kind"]==row["kind"]:
-			out.append({"id":row["id"],"kind":row["kind"],"anchor":row["anchor"],"level_to":level_ahead(at)+1})
+			out.append(_raise_row(row,at))
 	return out
+
+func _raise_row(row: Dictionary,at: int) -> Dictionary:
+	return {"id":row["id"],"kind":row["kind"],"anchor":row["anchor"],"level_to":level_ahead(at)+1}
 
 func waiting_price(row: Dictionary) -> Dictionary:
 	return price(row["kind"],row["anchor"],int(row.get("level_to",1)))
@@ -1679,9 +1769,11 @@ func raise_busy(row: Dictionary) -> bool:
 ## The upgrade in line for this building (for all of its kind where they rise together), {} without one.
 func raise_waiting(index: int) -> Dictionary:
 	var b: Dictionary=buildings[index]
-	for row in waiting():
-		if row.has("level_to") and row["kind"]==b["kind"] and (row["anchor"]==b["anchor"] or level_together(b["kind"])):
-			return row
+	for row in raises:
+		if row["kind"]==b["kind"] and (row["anchor"]==b["anchor"] or level_together(b["kind"])):
+			var at:=building_at_anchor(row["anchor"])
+			if at>=0 and buildings[at]["kind"]==row["kind"]:
+				return _raise_row(row,at)
 	return {}
 
 ## Upgrade: at once when the goods are there, else in line. "site_placed", "plan_changed" or "" (last_result says why).
@@ -2060,7 +2152,10 @@ static func _padding(blocks: Array,walls: Dictionary) -> Dictionary:
 		out[rect]=walls.has(rect)
 	return out
 
+var _nav_waits:=false # several things go up at once: the maps are made after the last
 func _rebuild_nav(fresh: bool=false) -> void:
+	if _nav_waits:
+		return
 	if hero_nav==null:
 		hero_nav=_make_nav([],true,false)
 	var blocks:=_nav_blocks(true)
@@ -2127,9 +2222,16 @@ func way_holds(from: Vector3,route: Array,to: Vector3,seen: int=-1) -> bool:
 func worker_path(from: Vector3,to: Vector3) -> Array[Vector3]:
 	return path(from,to,worker_nav)
 
+## Where each was found last (asked hundreds of times in a step): looked at first, so it never has to be thrown away.
+var _found_at: Dictionary={}
+var _found_anchor: Dictionary={}
 func building_at(cell: Vector2i) -> int:
+	var last: int=_found_at.get(cell,-1)
+	if last>=0 and last<buildings.size() and buildings[last]["cells"].has(cell):
+		return last
 	for i in range(buildings.size()):
 		if buildings[i]["cells"].has(cell):
+			_found_at[cell]=i
 			return i
 	return -1
 
@@ -2357,8 +2459,12 @@ func depot_capacity(anchor: Vector2i) -> int:
 	return holder_capacity_of({"kind":"depot","anchor":anchor,"level":level})
 
 func building_at_anchor(anchor: Vector2i) -> int:
+	var last: int=_found_anchor.get(anchor,-1)
+	if last>=0 and last<buildings.size() and buildings[last]["anchor"]==anchor:
+		return last
 	for i in range(buildings.size()):
 		if buildings[i]["anchor"]==anchor:
+			_found_anchor[anchor]=i
 			return i
 	return -1
 
@@ -2379,18 +2485,21 @@ var _factors_of: Array=[]
 var _factors_owned: Dictionary={}
 var _factors_land: Dictionary={}
 
-## The last layout that passed every check below in this session (same land and ground): its buildings, in
-## order. Autosave sets trust_repeat: a building that stands exactly as it was proven, after the same
-## buildings, is put back without searching all its routes again, so a save in a big town does not stop the
-## game. Anything new, moved or changed is checked in full, and loading a file always checks everything.
+## The last layout that passed every check below in this session (same land and ground): everything that stands or is
+## being built, as place -> where people meet it. All of it stood together with every way open, so any part of it does
+## too, in whatever order: only a gate that is gone can close a way. Autosave sets trust_repeat: what is exactly as it
+## was proven is put back without searching all its routes again, so a save in a big town does not stop the game
+## (a site that became a building is the same thing on the ground). Anything new, moved or changed is checked in full,
+## with all that comes after it, and loading a file always checks everything.
 static var _proven: Dictionary={}
 var trust_repeat:=false
 
 func _ground_key(sections: Array) -> Array:
 	return [sections,obstacles,calm_nest_centers,calm_nest_radius,nest_sections,land.regions,land.blocked_cells()]
 
-static func _same_place(a: Dictionary,b: Dictionary) -> bool:
-	return a["kind"]==b["kind"] and a["anchor"]==b["anchor"] and a["rotated"]==b["rotated"] and a["access"]==b["access"]
+## What it is on the ground: a tower on a wall closes no more than the wall did.
+static func _place_key(record: Dictionary) -> Array:
+	return ["wall" if record.get("kind") in ROW_KINDS else record.get("kind"),record.get("anchor"),record.get("rotated")]
 
 func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bool:
 	return Callable(self,"_restore_layout").call(sections,records,site_records)
@@ -2400,13 +2509,20 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 var breathe:=Callable()
 func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool:
 	restoring_layout=true
-	var known: Array=[]
+	var known: Dictionary={}
 	if trust_repeat and is_same(_proven.get("cfg"),cfg) and _proven["ground"]==_ground_key(sections):
-		known=_proven["records"]
-	var at_known:=0
+		known=_proven["places"]
+		var here:={}
+		for record in records+site_records:
+			if record is Dictionary:
+				here[_place_key(record)]=true
+		if known.keys().any(func(key): return key[0]=="gate" and not here.has(key)): # it held a way open
+			known={}
 	var repeat:=true
 	var stale_nav:=false
-	var places: Array=[]
+	var places: Dictionary={}
+	var moved: Array=[] # known, but people come to it at another side now: looked at when everything stands
+	var looked:=0
 	# Called only on a fresh staged settlement, never the live session.
 	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>Valley.all_sections().size() or records.size()>Valley.CELLS:
 		return false
@@ -2415,28 +2531,26 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 			return false
 		owned[sections[i]]=true
 	for record in records:
-		if breathe.is_valid() and places.size()%8==7:
+		looked+=1 if repeat else 8 # one that is checked in full takes as long as many that are only put back
+		if breathe.is_valid() and looked>=16:
+			looked=0
 			await breathe.call()
 		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:
 			return false
 		var kind: String=record["kind"]
 		var anchor: Vector2i=record["anchor"]
 		var rotated: bool=record["rotated"]
-		# A building that is gone since (fallen, taken down) only made more room and more ways, so what was
-		# checked about the ones after it still holds. A gate is the one exception: it holds a way open.
-		while repeat and at_known<known.size() and not _same_place(known[at_known],record):
-			repeat=known[at_known]["kind"]!="gate"
-			at_known+=1
-		repeat=repeat and at_known<known.size()
-		at_known+=1
+		var access: Vector3=record["access"]
+		repeat=repeat and _stood(known,record)
+		if repeat and known.get(_place_key(record))!=access and not is_defence(kind):
+			moved.append(access)
 		if not repeat and stale_nav:
 			_rebuild_nav()
 			stale_nav=false
 		var p:=_footprint_preview(kind,anchor,rotated) if repeat else preview(kind,anchor,rotated)
 		if not p["ok"]:
 			return false
-		var access: Vector3=record["access"]
-		places.append({"kind":kind,"anchor":anchor,"rotated":rotated,"access":access})
+		places[_place_key(record)]=access
 		var rect: Rect2=p["rect"]
 		if not _meets(access,rect):
 			return false
@@ -2467,7 +2581,6 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 			return false
 	if breathe.is_valid():
 		await breathe.call()
-	_proven={"cfg":cfg,"ground":_ground_key(sections).duplicate(true),"records":places}
 	if site_records.size()>MAX_SAVED_SITES:
 		return false
 	for record in site_records:
@@ -2496,22 +2609,37 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 				return false
 			stale_nav=true
 			continue
-		if stale_nav:
-			_rebuild_nav()
-			stale_nav=false
-		var site_preview:=preview(site_kind,record["anchor"],record["rotated"])
+		repeat=repeat and _stood(known,record)
+		if repeat and known.get(_place_key(record))!=record["access"]:
+			if not record["access"].is_equal_approx(nav_point(nav_id(record["access"]))):
+				return false
+			if not is_defence(site_kind):
+				moved.append(record["access"])
+		if not repeat:
+			if stale_nav:
+				_rebuild_nav()
+				stale_nav=false
+			if breathe.is_valid():
+				await breathe.call()
+		var site_preview:=_footprint_preview(site_kind,record["anchor"],record["rotated"]) if repeat else preview(site_kind,record["anchor"],record["rotated"])
 		if not site_preview["ok"]:
 			return false
 		var site_level: Variant=record.get("priority","normal")
-		if not site_level is String or not cfg["jobs"]["building_weights"].has(site_level) or not _site_door_ok(record["access"],site_preview,is_defence(site_kind)):
+		if not site_level is String or not cfg["jobs"]["building_weights"].has(site_level):
 			return false
+		if not (_meets(record["access"],site_preview["rect"]) if repeat else _site_door_ok(record["access"],site_preview,is_defence(site_kind))):
+			return false
+		places[_place_key(record)]=record["access"]
 		var site_item: Dictionary={"id":site_id(site_kind,record["anchor"]),"kind":site_kind,"anchor":record["anchor"],"rotated":record["rotated"],"cells":site_preview["cells"],"rect":site_preview["rect"],"access":record["access"],"priority":site_level}
 		if not _read_price(record,site_item):
 			return false
 		sites.append(site_item)
 		for cell in site_item["cells"]:
 			occupied[cell]="site"
-		_rebuild_nav()
+		if repeat:
+			stale_nav=true
+		else:
+			_rebuild_nav()
 	restoring_layout=false
 	if breathe.is_valid():
 		await breathe.call()
@@ -2522,8 +2650,15 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 		restoring_layout=false
 	elif not trust_repeat:
 		_meet_again()
+	if moved.any(func(at): return worker_path(HQ,at).is_empty()):
+		return false
+	_proven={"cfg":cfg,"ground":_ground_key(sections).duplicate(true),"places":places}
 	revision+=1
 	return true
+
+## Did exactly this stand on the ground when the layout was proven? A gate where a wall was only opens a way.
+static func _stood(known: Dictionary,record: Dictionary) -> bool:
+	return known.has(_place_key(record)) or record["kind"]=="gate" and known.has(["wall",record["anchor"],record["rotated"]])
 
 ## The price a saved site was begun for (2026-12-24, optional): goods in sensible amounts. They need not be the goods it
 ## costs today: prices change, what was begun is finished as it was begun.

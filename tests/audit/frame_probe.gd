@@ -34,6 +34,9 @@ class Mark extends Node:
 const TIMED := ["_physics_process", "_process", "_apply_sim_events", "_refresh_gather_view", "_update_hud", "_hud_step", "_hud_progress", "_hud_houses", "_hud_machines", "_hud_top", "_hud_sheets", "_hud_land", "_hud_goal", "_hud_goods", "_hud_strip", "_hud_offers", "_hud_places", "_hud_buttons", "_hud_maps", "_update_region_labels", "_animate_buildings",
 	"_show_worker_dropoffs", "_sync_buildings", "_save_step", "_warm_next", "_update_dropoff_arrow", "_update_camera", "_refresh_world_labels", "_update_daylight", "_refresh_lamp_pools",
 	"_refresh_house_icons", "_refresh_station_icons", "_update_ui_progress", "_apply_touch_sizes", "_refresh_selection", "_update_sites_view", "_update_goal_ribbon", "_offers"]
+## More of the world's and the simulation's functions to listen to; another probe fills these before _build.
+static var more: Array = []
+static var sim_parts: Array = ["advance"]
 static func timed(path: String, which: Array) -> GDScript:
 	var text := "extends \"%s\"\nconst Probe = preload(\"%s\")\n" % [path, PROBE]
 	var seen := {}
@@ -71,9 +74,10 @@ func _waited() -> int:
 func _build(people: int) -> void:
 	world = MAIN.instantiate()
 	if DisplayServer.get_name() == "headless":
-		world.set_script(timed(WORLD, TIMED))
-		world.sim = timed(SIM, ["advance"]).new()
+		world.set_script(timed(WORLD, TIMED + more))
+		world.sim = timed(SIM, sim_parts).new()
 	world.save_path = PATH
+	world.save_by_thread = true # as on a phone
 	root.size = Vector2i(540, 960)
 	root.add_child(world)
 	world.autosave_enabled = false

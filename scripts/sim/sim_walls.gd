@@ -42,17 +42,42 @@ static func square_of(id: String) -> Vector2i:
 	var parts := id.split("_")
 	return Vector2i(int(parts[0]), int(parts[1])) if parts.size() == 3 else ALL
 
+## What every look at one and the same town shares: its pieces, its gates and towers, and for each way it looks the
+## places along that side. Made once for all the sides that are looked at together.
+static func book(town) -> Dictionary:
+	return {"pieces": _pieces(town), "tops": _tops(town), "sides": {}}
+
+static func _side_in(town, known: Dictionary, way: Vector2i) -> Dictionary:
+	if not known["sides"].has(way):
+		var lanes := whole(town, way)
+		var squares := {}
+		for lane in lanes:
+			if not squares.has(lane["section"]):
+				squares[lane["section"]] = []
+			squares[lane["section"]].append(lane)
+		var depth := _depths(town, known["pieces"], _straight(lanes), way)
+		known["sides"][way] = {"lanes": lanes, "squares": squares, "depth": depth, "gate": _row(town, known["pieces"], lanes, depth, way)["gate"]}
+	return known["sides"][way]
+
+## From now on this piece counts as standing in line already.
+static func _note(known: Dictionary, piece: Dictionary) -> void:
+	var c: Vector2i = piece["anchor"]
+	known["pieces"][c] = {"item": {"kind": piece["kind"], "anchor": c, "cells": [c]}, "state": "waits"}
+	if piece["kind"] in Settlement.ON_WALL:
+		known["tops"][c] = piece["kind"]
+
 ## id -> "" (something is missing), "waits" or "stands". Cheap: no way is searched.
-static func states(town) -> Dictionary:
-	var pieces := _pieces(town)
-	var rows := {}
-	for name in SIDES:
-		rows[name] = whole(town, SIDES[name])
+static func states(town, known: Dictionary = {}) -> Dictionary:
+	if known.is_empty():
+		known = book(town)
+	var busy := {}
+	for item in town.sites + town.raises:
+		busy[item["anchor"]] = true
 	var out := {}
 	for one in list(town):
-		var lanes: Array = rows[one["name"]]
-		var row := _row(town, pieces, lanes.filter(func(lane): return lane["section"] == one["section"]), _depths(town, pieces, _straight(lanes), one["way"]), one["way"])
-		var rising: bool = row["stands"].any(func(b): return _rises(town, b["anchor"]))
+		var line := _side_in(town, known, one["way"])
+		var row := _row(town, known["pieces"], line["squares"].get(one["section"], []), line["depth"], one["way"])
+		var rising: bool = row["stands"].any(func(b): return busy.has(b["anchor"]))
 		out[one["id"]] = "" if not row["free"].is_empty() else ("waits" if not row["waits"].is_empty() or rising else "stands")
 	return out
 
@@ -95,19 +120,22 @@ static func _dot(a: Vector2i, b: Vector2i) -> int:
 
 ## What that side needs and what stands there. Read only.
 ## missing: [{kind, anchor}] the gate first, then outward from it; stands: finished pieces; waits: sites and plans.
-static func view(sim, way: Vector2i, section: Vector2i = ALL, tower: String = "") -> Dictionary:
+static func view(sim, way: Vector2i, section: Vector2i = ALL, tower: String = "", known: Dictionary = {}) -> Dictionary:
 	var town = sim.settlement
-	var pieces := _pieces(town)
-	var lanes := whole(town, way)
-	var depth := _depths(town, pieces, _straight(lanes), way)
-	var row := _row(town, pieces, lanes if section == ALL else lanes.filter(func(lane): return lane["section"] == section), depth, way)
+	if known.is_empty():
+		known = book(town)
+	var pieces: Dictionary = known["pieces"]
+	var side := _side_in(town, known, way)
+	var lanes: Array = side["lanes"]
+	var depth: Dictionary = side["depth"]
+	var row := _row(town, pieces, lanes if section == ALL else side["squares"].get(section, []), depth, way)
 	var free: Array = row["free"]
 	var stands: Array = row["stands"]
 	var waits: Array = row["waits"]
 	var line: Array = row["line"]
 	# One gate is enough for all squares that look the same way; more are the player's choice.
-	var tops := _tops(town)
-	var gate: bool = row["gate"] or section != ALL and _row(town, pieces, lanes, depth, way)["gate"] or _straight(lanes).any(func(lane): return tops.get(lane["cell"] - way * int(depth[lane["run"]]), "") == "gate")
+	var tops: Dictionary = known["tops"].duplicate()
+	var gate: bool = row["gate"] or side["gate"] or _straight(lanes).any(func(lane): return tops.get(lane["cell"] - way * int(depth[lane["run"]]), "") == "gate")
 	var extra := {}
 	if tower != "":
 		for s in _unique(lanes.map(func(lane): return lane["section"])):
@@ -324,16 +352,52 @@ static func _raise(town, stands: Array) -> Dictionary:
 		_add(price, town.price(item["kind"], item["anchor"], lowest + 1))
 	return {"level": lowest + 1, "anchors": rows.map(func(b): return b["anchor"]), "price": price}
 
+## The same for every open side at once (owner, 2026-12-29: "give me a button that says build all"), or only for those of
+## these squares: {missing, price, sides}. Each side knows what the ones before it bring, so a corner gets one tower.
+static func all(sim, tower: String = "", squares: Array = []) -> Dictionary:
+	var town = sim.settlement
+	var known := book(town)
+	var open := states(town, known)
+	var missing: Array = []
+	var price := {}
+	var sides := 0
+	for one in list(town):
+		if open[one["id"]] != "" or not squares.is_empty() and not squares.has(one["section"]):
+			continue
+		var v := view(sim, one["way"], one["section"], tower, known)
+		if v["missing"].is_empty():
+			continue
+		sides += 1
+		for piece in v["missing"]:
+			_note(known, piece)
+			missing.append(piece)
+		_add(price, v["price"])
+	return {"missing": missing.filter(func(p): return p["kind"] == "gate") + missing.filter(func(p): return p["kind"] != "gate"), "price": price, "sides": sides}
+
+static func build_all(sim, tower: String = "", squares: Array = []) -> Array:
+	return _put(sim, all(sim, tower, squares)["missing"])
+
 ## Builds what is missing. Every piece is paid for by itself (its goods are set aside, never the protected reserve);
 ## the rest are plans. Returns the places it started or planned.
 static func build(sim, way: Vector2i, section: Vector2i = ALL, tower: String = "") -> Array:
+	return _put(sim, view(sim, way, section, tower)["missing"])
+
+static func _put(sim, missing: Array) -> Array:
 	var town = sim.settlement
-	var missing: Array = view(sim, way, section, tower)["missing"]
 	var cells: Array = missing.map(func(p): return p["anchor"])
 	for c in cells:
 		if town.node_cells.has(c):
 			sim.fields.step_aside(c, cells)
 	var actors: Array = sim.actor_points()
+	var done: Array = town.place_line(missing, actors)
+	if done.is_empty():
+		done = _one_by_one(town, missing, actors)
+	sim.sync_sites()
+	town.last_result = "" if not done.is_empty() else "No room here"
+	return done
+
+## Something would close a way: each piece is looked at by itself, and the ones that do are left out.
+static func _one_by_one(town, missing: Array, actors: Array) -> Array:
 	var open: int = town.line_sites()
 	var done: Array = []
 	for p in missing:
@@ -351,8 +415,6 @@ static func build(sim, way: Vector2i, section: Vector2i = ALL, tower: String = "
 		else:
 			town._add_plan(p["kind"], p["anchor"], false, check)
 		done.append(p["anchor"])
-	sim.sync_sites()
-	town.last_result = "" if not done.is_empty() else "No room here"
 	return done
 
 ## As long as nothing was brought to any of these places, all of them can be taken back at once.
@@ -390,9 +452,25 @@ static func undo(sim, anchors: Array) -> bool:
 ## One level more for the lowest pieces: at once what goods and free building places allow, the rest stands in line.
 ## Returns how many.
 static func raise(sim, way: Vector2i, section: Vector2i = ALL) -> int:
+	return _raise_these(sim, view(sim, way, section)["raise"]["anchors"])
+
+## The lowest pieces of all sides together: {level, anchors, price}.
+static func all_raise(town) -> Dictionary:
+	var known := book(town)
+	var stands := {}
+	for one in list(town):
+		var line := _side_in(town, known, one["way"])
+		for item in _row(town, known["pieces"], line["squares"].get(one["section"], []), line["depth"], one["way"])["stands"]:
+			stands[item["anchor"]] = item
+	return _raise(town, stands.values())
+
+static func raise_all(sim) -> int:
+	return _raise_these(sim, all_raise(sim.settlement)["anchors"])
+
+static func _raise_these(sim, anchors: Array) -> int:
 	var town = sim.settlement
 	var started := 0
-	for anchor in view(sim, way, section)["raise"]["anchors"]:
+	for anchor in anchors:
 		if town.sites.size() < Settlement.MAX_SAVED_SITES - KEEP_FREE and town.place_upgrade_site(anchor) or town.wait_raise(anchor):
 			started += 1
 	if started > 0:
