@@ -38,7 +38,7 @@ func _blows() -> void:
 	sim.hero.face(Vector3(1, 0, 0))
 	sim.combat._hero_target = near
 	sim.combat._hero_strike()
-	check(9999 - near.hp == 11 and 9999 - next.hp == 7, "a blow hits the one it is meant for, the others by a good half (%d, %d)" % [9999 - near.hp, 9999 - next.hp])
+	check(9999 - near.hp == 11 and 9999 - next.hp == 4, "a blow hits the one it is meant for, the others by a third (%d, %d)" % [9999 - near.hp, 9999 - next.hp])
 	check(ceili(40.0 / 11.0) == 4, "a Walker takes four blows of the machete")
 
 func _bearer() -> void:

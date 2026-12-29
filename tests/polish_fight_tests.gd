@@ -355,7 +355,7 @@ func _falls(sim) -> void:
 ## Walls stand at the edge of the land only.
 func _edge_row(sim) -> int:
 	for y in range(0, 24):
-		if sim.settlement.owned.has(Vector2i(1, y / 8)) and sim.settlement.is_edge(Vector2i(11, y)):
+		if sim.settlement.owned.has(sim.settlement.section_of(Vector2i(11, y))) and sim.settlement.is_edge(Vector2i(11, y)):
 			return y
 	return 0
 

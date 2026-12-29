@@ -84,7 +84,7 @@ func _each_weapon() -> void:
 	front = dummy(sim, Vector3(16, 0, 14))
 	var ammo: int = sim.strategy.ammo_total()
 	strong(sim, front)
-	check(front.push.length() > 1.5 and sim.strategy.ammo_total() == ammo - 1, "both barrels throw back, for one round")
+	check(front.push.length() > 0.5 and front.push.length() < 1.5 and sim.strategy.ammo_total() == ammo - 1, "both barrels push back, no longer across the yard (%.2f), for one round" % front.push.length())
 	sim = armed("rifle")
 	line = [17.0, 18.0, 19.0, 20.0].map(func(x): return dummy(sim, Vector3(x, 0, 14)))
 	strong(sim, line[1])
@@ -97,6 +97,7 @@ func _each_weapon() -> void:
 	front = foe(sim, Vector3(20, 0, 14))
 	front.max_hp = 1000
 	front.hp = 420
+	sim.combat.habits.still = 2.0 # stood still, as one does with it
 	strong(sim, front)
 	check(not front.is_alive(), "a dead eye of mark II ends one that is nearly down")
 	sim = armed("launcher")

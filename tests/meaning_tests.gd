@@ -45,8 +45,9 @@ func own_land(sim, kinds: Array = []) -> Vector2i:
 	for s in sim.settlement.owned:
 		if s != sim.settlement.land.HQ and (kinds.is_empty() or kinds.has(sim.settlement.land.type_of(s))):
 			return s
-	# None yet: the nearest one becomes yours.
-	for s in Valley2.all_sections():
+	# None yet: the nearest one becomes yours, one beside your land first (a save holds no other).
+	var all: Array = Valley2.all_sections().filter(func(q): return sim.settlement.adjacent(q)) + Valley2.all_sections()
+	for s in all:
 		if s == sim.settlement.land.HQ or sim.settlement.owned.has(s) or not Valley2.is_home(s) or (not kinds.is_empty() and not kinds.has(sim.settlement.land.type_of(s))):
 			continue
 		sim.settlement.owned[s] = true

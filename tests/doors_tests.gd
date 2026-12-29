@@ -93,7 +93,7 @@ func _machine() -> void:
 	await fresh(5, [Vector2i(1, 2), Vector2i(2, 1), Vector2i(2, 2)])
 	var town = world.settlement
 	var sim = world.sim
-	check(put("sawmill", Vector3(14, 0, 14)), "a Sawmill stands (%s)" % town.last_result)
+	check(put("sawmill", Vector3(14, 0, 18)), "a Sawmill stands (%s)" % town.last_result)
 	var mill := building("sawmill")
 	var at: Vector2i = mill["anchor"]
 	var station = sim.stations[sim.station_id("sawmill", at)]

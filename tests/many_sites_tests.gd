@@ -54,7 +54,7 @@ func _wall_line() -> void:
 	var saved := 0
 	var told := ""
 	var line: Array = []
-	for y in range(16, 24):
+	for y in range(16, 26):
 		var cells: Array = range(6, 18).filter(func(x): return sim.settlement.preview("wall", Vector2i(x, y), false, [])["ok"])
 		if cells.size() > line.size():
 			line = cells.map(func(x): return Vector2i(x, y))

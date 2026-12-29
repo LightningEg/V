@@ -202,7 +202,7 @@ func _run() -> void:
 	world.faction_command("assign", 0, "wood", 1)
 	var person_card: Dictionary = world._card_model()
 	check(str(person_card["title"]) != "" and str(person_card["lines"][0]).contains("Gatherer"), "the person card shows the name and the job (M2-08; the cargo and route lines are gone)")
-	check(world.select_at_point(world.sim.fields.nodes[world.sim.fields.order.filter(func(id): return world.settlement.revealed.has(world.settlement.section_of(world.settlement.cell_at(world.sim.fields.nodes[id]["point"]))))[0]]["point"]).get("type") == "node", "tapping a resource node selects it")
+	check(world.select_at_point(world.sim.fields.nodes[world.sim.fields.order.filter(func(id): return world.settlement.is_revealed(world.settlement.section_of(world.settlement.cell_at(world.sim.fields.nodes[id]["point"]))))[0]]["point"]).get("type") == "node", "tapping a resource node selects it")
 	world.inventory.receive_worker("wood", 20)
 	world.inventory.receive_worker("scrap", 20)
 	world.settlement.place("depot", Vector2i(8, 10), false, [])

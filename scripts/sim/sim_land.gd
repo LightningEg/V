@@ -500,7 +500,15 @@ func steps_reached(many: int = -1) -> int:
 	return data["steps"]["at"].filter(func(n): return int(n) <= have).size() if number != 0 else 0
 
 func steps_work(steps: int = -1) -> float:
-	return float(data["steps"]["work"]) * (steps_reached() if steps < 0 else steps)
+	if steps >= 0:
+		return float(data["steps"]["work"]) * steps
+	var now := owned.size() + 1000 * number
+	if now != _worked_for: # everybody asks in every step
+		_worked_for = now
+		_work = float(data["steps"]["work"]) * steps_reached()
+	return _work
+var _worked_for := -1
+var _work := 0.0
 
 ## How many lands the next step takes (0 = that was the last).
 func next_step() -> int:

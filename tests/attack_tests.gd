@@ -401,7 +401,7 @@ func _wall_row() -> void:
 	rich(sim)
 	var row := Vector2i(-1, -1)
 	sim.settlement.owned[Vector2i(1, 2)] = true
-	for y in range(18, 24):
+	for y in range(18, 26):
 		for x in range(8, 16):
 			if row.x < 0 and sim.settlement.preview("wall", Vector2i(x, y), false, [])["ok"] and sim.settlement.preview("gate", Vector2i(x + 1, y), false, [])["ok"] and sim.settlement.preview("wall", Vector2i(x + 2, y), false, [])["ok"]:
 				row = Vector2i(x, y)

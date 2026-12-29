@@ -59,18 +59,18 @@ func _taking() -> void:
 	var gear = sim.gear
 	var id: int = gear.worn["weapon"]
 	var take := func(form, coins := false): return sim.apply({"cmd": "gear", "action": "form", "id": id, "form": form, "coins": coins})
-	sim.spoils.have = {"plate": 7, "sinew": 2}
+	sim.spoils.have = {"gland": 7}
 	check(not take.call("big")["ok"], "not before mark III")
 	gear.items[id]["mark"] = 3
-	var level: int = sim.spoils.level("plate")
-	check(take.call("big")["ok"] and gear.weapon()["look"] == "pierce" and gear.name_of(id) == "Heavy rifle III" and sim.spoils.unspent("plate") == 1, "a Heavy rifle for 6 plate (%s)" % gear.name_of(id))
-	check(sim.spoils.level("plate") == level, "what the plates do by themselves does not fall")
+	var level: int = sim.spoils.level("gland")
+	check(take.call("big")["ok"] and gear.weapon()["look"] == "pierce" and gear.name_of(id) == "Heavy rifle III" and sim.spoils.unspent("gland") == 1, "a Heavy rifle for 6 gland (%s)" % gear.name_of(id))
+	check(sim.spoils.level("gland") == level, "what the glands do by themselves does not fall")
 	check(not take.call("big")["ok"] and not take.call("other")["ok"], "not twice, and only one there is")
 	check(not take.call("crowd")["ok"], "the other form costs again")
-	sim.neighbors.coins = 199
-	check(not take.call("crowd", true)["ok"] and gear.form_of(id) == "big", "4 missing are 200 coins")
-	sim.neighbors.coins = 230
-	check(take.call("crowd", true)["ok"] and gear.form_of(id) == "crowd" and sim.neighbors.coins == 30 and sim.spoils.unspent("sinew") == 0, "changed for what is there and coins")
+	sim.neighbors.coins = 249
+	check(not take.call("crowd", true)["ok"] and gear.form_of(id) == "big", "5 missing are 250 coins")
+	sim.neighbors.coins = 280
+	check(take.call("crowd", true)["ok"] and gear.form_of(id) == "crowd" and sim.neighbors.coins == 30 and sim.spoils.unspent("gland") == 0, "changed for what is there and coins")
 	check(gear.items[id].get("mark") == 3, "the mark stays")
 	var axe: int = gear.items.keys()[0]
 	check(not sim.apply({"cmd": "gear", "action": "form", "id": 999, "form": "big"})["ok"] and not sim.apply({"cmd": "gear", "action": "form", "id": axe})["ok"], "nothing that is not there")

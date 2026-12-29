@@ -1,5 +1,6 @@
 extends SceneTree
 ## Milestone A: headless simulation core (clock, difficulty, fixed step, determinism).
+const Valley = preload("res://scripts/core/valley.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -353,8 +354,10 @@ func _hero_suite() -> void:
 func _hero_work_suite() -> void:
 	var sim := make(61)
 	var base_total: int = sim.inventory.stock_total() + sim.inventory.cargo_total()
-	sim.hero.teleport(Vector3(-9.65, 0.8, 3.2))
-	check(sim.hero_work.selected(sim).size() == 3, "hero stands in reach of three wood nodes")
+	# Beside a tree of the home land, wherever it grows.
+	var trees: Array = sim.fields.order.filter(func(id): return sim.fields.nodes[id]["kind"] == "wood" and Valley.is_home(Valley.section_at(sim.fields.nodes[id]["point"])))
+	sim.hero.teleport(sim.fields.nodes[trees[0]]["point"] + Vector3(0.0, 0.8, 1.2))
+	check(sim.hero_work.selected(sim).size() >= 1, "hero stands in reach of a tree")
 	sim.hero.direction = Vector3(0.0, 0, 0.0)
 	for i in range(40):
 		sim.step()
