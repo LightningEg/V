@@ -43,7 +43,7 @@ func _done(rule: Dictionary) -> bool:
 ## Does this weapon break his shell?
 func breaks(kind: String) -> bool:
 	var weapon: Dictionary = sim.config["content"]["combat"]["weapons"].get(kind, {})
-	return not weapon.is_empty() and (sim.warden.cfg["guns"].has(kind) or float(weapon["push"]) >= 2.0 or str(weapon["look"]) == "blast")
+	return not weapon.is_empty() and (sim.warden.cfg["guns"].has(kind) or float(weapon["push"]) >= 2.0 or weapon.get("cracks", false) or str(weapon["look"]) == "blast")
 
 ## How far the step is: "2/6", "" when there is nothing to count.
 func count(rule: Dictionary) -> String:

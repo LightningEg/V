@@ -167,7 +167,7 @@ func look() -> Dictionary:
 
 ## A look in pieces: the machines are gone through a few at a time (tick), so that no step pays for all of them.
 func _begin() -> Dictionary:
-	var load: float = float(sim.config["workers"]["cargo"]) + sim.skills.power("w_haul")
+	var load: float = float(sim.config["workers"]["cargo"]) + sim.skills.power("w_haul") + (float(sim.config["workers"]["hauler"]["carry"]) if sim.settlement.land.number != 0 else 0.0)
 	return {"ids": sim.machine_ids(), "next": 0, "made": sim.job_board._made(), "given": {}, "per_unit": {}, "load": load,
 		"carried": load * HALF_LOAD * float(sim.config["clock"]["day_seconds"]) / _way(),
 		"out": {"raw": {}, "carry": 0, "hands": 0, "gather": 0.0, "haul": [], "make": []}}

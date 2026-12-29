@@ -2,23 +2,31 @@ extends RefCounted
 ## Phase A (owner approved 2026-12-08): the valley. Today's 3 x 3 town keeps its coordinates
 ## (sections 0..2, world -24..24) and the valley grew around it to 6 x 6 sections of 16 m.
 ## "Bigger and more dangerous" (owner, 2026-12-23): now 8 x 8 (128 m), one ring more all round: sections -2..5.
-## Settlement cells are 2 m (index -16..47), navigation points 1 m (index -32..95); both keep their old origin, so
+## Settlement cells are 2 m, navigation points 1 m; both keep their old origin, so
 ## every save, anchor and test position from before stays valid. Cells below 0 are ordinary land.
 const MIN_SECTION := -2
 const MAX_SECTION := 5
-const SECTION_SIZE := 16.0
-const WORLD_MIN := -56.0
-const WORLD_MAX := 72.0
-const CELL_MIN := -16
-const CELL_MAX := 47
+## "I just want the normal land to have 10% more tiles" (owner, 2026-12-29): a land is 8 x 9 cells (16 x 18 m, 72 tiles;
+## 64 before), and none is two squares any more. The ninth row was put in so that HQ and every cell of the first town
+## stay where they were: a square's rows begin one cell further north. Work with the helpers below, never with a number.
+const SECTION_CELLS := Vector2i(8, 9)
+const FIRST_CELL := Vector2i(0, -1) # of section (0, 0)
+const SECTION_SIZE := Vector2(16, 18)
+const FIRST_POINT := Vector2(-24, -26)
+## The whole valley: metres, 2 m cells and 1 m navigation points (the last ones belong to it).
+const LOW := Vector2(-56, -62)
+const HIGH := Vector2(72, 82)
+const CELL_LOW := Vector2i(-16, -19)
+const CELL_HIGH := Vector2i(47, 52)
+const NAV_LOW := Vector2i(-32, -38)
+const NAV_HIGH := Vector2i(95, 105)
+const NAV_SIZE := Vector2i(128, 144)
 ## The 6 x 6 lands the valley had before. What is drawn by lot for them still uses the same numbers in the same
 ## order, so an older game finds its own lands as they were; the 28 around them are drawn apart from that.
 const OLD_MIN := -1
 const OLD_MAX := 4
 ## How many cells the whole valley has: the most a saved list with one entry for each cell can hold.
-const CELLS := (CELL_MAX - CELL_MIN + 1) * (CELL_MAX - CELL_MIN + 1)
-const NAV_MIN := -32
-const NAV_MAX := 95
+const CELLS := (CELL_HIGH.x - CELL_LOW.x + 1) * (CELL_HIGH.y - CELL_LOW.y + 1)
 ## The way out of the valley: nobody owns it, nobody lives there, and the Warden stands in it (sim_warden.gd).
 const PASS := Vector2i(1, 5)
 ## The nine sections of the starting town are always revealed.
@@ -122,19 +130,38 @@ static func new_sections() -> Array:
 
 ## The section a world point lies in (may be outside the valley; check valid_section).
 static func section_at(p: Vector3) -> Vector2i:
-	return Vector2i(floori((p.x + 24.0) / SECTION_SIZE), floori((p.z + 24.0) / SECTION_SIZE))
+	return Vector2i(floori((p.x - FIRST_POINT.x) / SECTION_SIZE.x), floori((p.z - FIRST_POINT.y) / SECTION_SIZE.y))
 
 static func section_rect(s: Vector2i) -> Rect2:
-	return Rect2(Vector2(s) * SECTION_SIZE - Vector2(24, 24), Vector2(SECTION_SIZE, SECTION_SIZE))
+	return Rect2(Vector2(s) * SECTION_SIZE + FIRST_POINT, SECTION_SIZE)
 
 static func section_center(s: Vector2i) -> Vector3:
-	return Vector3((s.x - 1) * SECTION_SIZE, 0, (s.y - 1) * SECTION_SIZE)
+	var middle := section_rect(s).get_center()
+	return Vector3(middle.x, 0, middle.y)
+
+## The cells of a section: the first one (north-west), the one in the middle, all of them; and the section of a cell.
+static func first_cell(s: Vector2i) -> Vector2i:
+	return s * SECTION_CELLS + FIRST_CELL
+
+static func middle_cell(s: Vector2i) -> Vector2i:
+	return first_cell(s) + SECTION_CELLS / 2
+
+static func cells_of(s: Vector2i) -> Array:
+	var out: Array = []
+	var first := first_cell(s)
+	for x in SECTION_CELLS.x:
+		for y in SECTION_CELLS.y:
+			out.append(first + Vector2i(x, y))
+	return out
+
+static func section_of_cell(c: Vector2i) -> Vector2i:
+	return Vector2i(floori(float(c.x - FIRST_CELL.x) / SECTION_CELLS.x), floori(float(c.y - FIRST_CELL.y) / SECTION_CELLS.y))
 
 static func inside(p: Vector3, margin: float = 0.5) -> bool:
-	return p.x > WORLD_MIN + margin and p.z > WORLD_MIN + margin and p.x < WORLD_MAX - margin and p.z < WORLD_MAX - margin
+	return p.x > LOW.x + margin and p.z > LOW.y + margin and p.x < HIGH.x - margin and p.z < HIGH.y - margin
 
 static func center() -> Vector3:
-	return Vector3((WORLD_MIN + WORLD_MAX) * 0.5, 0, (WORLD_MIN + WORLD_MAX) * 0.5)
+	return Vector3((LOW.x + HIGH.x) * 0.5, 0, (LOW.y + HIGH.y) * 0.5)
 
-static func size() -> float:
-	return WORLD_MAX - WORLD_MIN
+static func size() -> Vector2:
+	return HIGH - LOW

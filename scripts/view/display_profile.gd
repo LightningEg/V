@@ -39,7 +39,7 @@ func apply(world) -> void:
 		sun.shadow_enabled=mode=="detail"
 		LookPass.sun_gain=1.0 if sun.shadow_enabled else LookPass.SUN_WITHOUT_SHADOWS
 		sun.directional_shadow_max_distance=46.0
-		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		if world.has_method("_update_daylight"):
 			world._update_daylight()
 	ActorModel.crowd_shadows=mode=="detail"
@@ -54,12 +54,16 @@ func apply(world) -> void:
 			figure.shade(figure)
 		for building in world.get_tree().get_nodes_in_group(BuildingModel.GROUP):
 			building.refine()
+		for thing in world.get_tree().get_nodes_in_group(BuildingModel.LAND_GROUP):
+			thing.lod_bias=BuildingModel.fine
 	if DisplayServer.get_name()!="headless":
 		Engine.max_fps=30 if mode=="battery" else 60
 	var pacer: Node=world.get_node_or_null("FramePacer")
 	if pacer!=null:
 		pacer.when_plain=func(on): plainer(world,on)
 		pacer.start(mode=="balanced")
+		if mode=="battery" and window!=null and DisplayServer.get_name()!="headless":
+			window.scaling_3d_scale=0.7 # fewer points to colour, less heat; the letters stay sharp
 	for root_name in ["TerrainDetails/GroundFlecks","TerrainDetails/RegionGroundPatches"]:
 		var batch:=world.get_node_or_null(root_name) as MultiMeshInstance3D
 		if batch!=null:

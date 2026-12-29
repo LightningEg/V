@@ -417,7 +417,7 @@ func row(id: String) -> Dictionary:
 	var free := free_guards().size()
 	var many := on_road(id).size()
 	return {"id": id, "name": sim.neighbors.stop_name(id), "danger": sim.neighbors.danger(id), "pay": snappedf(sim.neighbors.pay(id), 0.1), "guards": many, "kept": kept(id), "more": free > 0 and many < int(cfg["guards_most"]),
-		"closed": closed(id), "raiders": alive(id) if closed(id) else 0, "loot": camps[id]["loot"].duplicate() if closed(id) else {}, "active": active(id)}
+		"closed": closed(id), "raiders": alive(id) if closed(id) else 0, "loot": camps[id]["loot"].duplicate() if closed(id) else {}, "active": active(id), "camp": camps[id]["enemies"] if closed(id) else []}
 
 # --- data and save (optional field) -----------------------------------------------------------------------
 static func problem(content: Dictionary, goods: Dictionary) -> String:

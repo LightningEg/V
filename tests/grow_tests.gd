@@ -103,7 +103,7 @@ func _far_away() -> void:
 	for land in sim.settlement.owned:
 		for x in 8:
 			for y in 8:
-				var cell: Vector2i = land * 8 + Vector2i(x, y)
+				var cell: Vector2i = preload("res://scripts/core/valley.gd").first_cell(land) + Vector2i(x, y)
 				if sim.grow._fits(cell) and sim.settlement.preview("house", cell, false)["ok"]:
 					best = maxf(best, sim.grow._from_hq(cell))
 	var done := false

@@ -78,14 +78,20 @@ static func plot(cells: Vector2i) -> Vector2:
 const ON_BASTION := {"guard_tower": [0.8, Vector2i(1, 1)], "fire_tower": [0.86, Vector2i(1, 1)], "cannon_tower": [0.48, Vector2i(2, 2)], "mortar_tower": [0.48, Vector2i(2, 2)]}
 
 static func made(kind: String, level: int, cells: Vector2i, base: int = 0) -> Dictionary:
+	level = mini(level, DRAWN)
 	base = clampi(base, 1, 3) if ON_BASTION.has(kind) else 0
 	var key := key_of(kind, level, cells, base)
 	if not _made.has(key):
 		_made[key] = Baked.set_of(key, _draw.bind(kind, level, cells, base))
 	return _made[key]
 
+## A level above the last with a look of its own stands in that one's model (its pennants are building_model.gd's).
+## (2026-12-29: level 4 and up asked for a file nobody makes, so the game drew them itself: 9-16 ms of standstill for
+## each, and without the lighter versions a big town needs.)
+const DRAWN := 3
+
 static func key_of(kind: String, level: int, cells: Vector2i, base: int) -> String:
-	return "%s_%d_%dx%d_%d" % [kind, level, cells.x, cells.y, clampi(base, 1, 3) if ON_BASTION.has(kind) else 0]
+	return "%s_%d_%dx%d_%d" % [kind, mini(level, DRAWN), cells.x, cells.y, clampi(base, 1, 3) if ON_BASTION.has(kind) else 0]
 
 static func _draw(kind: String, level: int, cells: Vector2i, base: int) -> Dictionary:
 	var k := MeshKit.new()

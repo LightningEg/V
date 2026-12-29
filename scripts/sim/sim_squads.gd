@@ -82,14 +82,24 @@ func most() -> int:
 	return mini(int(cfg["most"]) + int(sim.skills.power("c_size")), sim.roads.free_guards().size())
 
 ## [damage a second, health] of some Guards.
-func _power(crew: Array) -> Array:
+func _power(crew: Array, nest: Dictionary = {}) -> Array:
 	var damage := 0.0
 	var health := 0.0
 	for g in crew:
 		var gun: Dictionary = sim.combat.gun_of(g)
-		damage += float(gun["damage"]) / (float(gun["weapon"]["windup"]) + float(gun["weapon"]["recover"]))
+		damage += float(gun["damage"]) / (float(gun["weapon"]["windup"]) + float(gun["weapon"]["recover"])) * _suits(gun, nest)
 		health += float(g.hp) * (1.0 + sim.skills.power("f_more"))
 	return [damage, health]
+
+## How well a gun does against those of a nest, by their health (sim_fits.gd).
+func _suits(gun: Dictionary, nest: Dictionary) -> float:
+	var all := 0.0
+	var done := 0.0
+	for e in nest.get("enemies", []):
+		if e.is_alive() and sim.fits.counts(e):
+			all += float(e.hp)
+			done += float(e.hp) * sim.fits.through(e, gun["weapon"])
+	return done / all if all > 0.0 else 1.0
 
 func _nest_power(nest: Dictionary) -> Array:
 	var all: Dictionary = sim.combat.cfg["enemies"]
@@ -108,7 +118,7 @@ func _nest_power(nest: Dictionary) -> Array:
 func guess(s: Vector2i, crew: Array) -> String:
 	if task_for(s) != "clear":
 		return ""
-	var ours := _power(crew)
+	var ours := _power(crew, sim.nests.nest_at(s))
 	var theirs := _nest_power(sim.nests.nest_at(s))
 	var even: float = sqrt(ours[0] * ours[1] / maxf(1.0, theirs[0] * theirs[1]))
 	return "safe" if even >= float(cfg["guess"]["safe"]) else ("risky" if even >= float(cfg["guess"]["risky"]) else "strong")
@@ -415,7 +425,7 @@ static func problem_in(content: Dictionary) -> String:
 	for key in ["slots", "most", "bread", "food", "patience", "waits", "scout_sees", "stripe_gain", "turn_back"]:
 		if not (data.get(key) is float or data.get(key) is int) or float(data[key]) <= 0.0:
 			return "squads.%s: must be above 0" % key
-	if int(data["most"]) > int(content["combat"]["guard_cap"]) or float(data["turn_back"]) >= 1.0 or float(data["scout_sees"]) > Valley.SECTION_SIZE:
+	if int(data["most"]) > int(content["combat"]["guard_cap"]) or float(data["turn_back"]) >= 1.0 or float(data["scout_sees"]) > Valley.SECTION_SIZE.x:
 		return "squads: most, turn_back or scout_sees too big"
 	var guess_rule: Variant = data.get("guess")
 	if not guess_rule is Dictionary or not ["safe", "risky", "foe_hits", "boss_hits"].all(func(key): return guess_rule.get(key) is float and guess_rule[key] > 0.0) or guess_rule["risky"] >= guess_rule["safe"]:

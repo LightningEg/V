@@ -17,7 +17,7 @@ const SLOTS := {"weapon": "sword", "armour": "shield", "shoes": "footprints"}
 const NAMES := {"weapon": "Weapon", "armour": "Armour", "shoes": "Shoes"}
 const EMPTY := {"weapon": "Fists", "armour": "No armour", "shoes": "Barefoot"}
 ## What a blow or shot does besides its damage: picture and two words, by the "look" of the weapon.
-const HITS := {"slash": ["hit-arc", "Wide"], "thrust": ["hit-line", "In a line"], "smash": ["hit-around", "All around"],
+const HITS := {"slash": ["hit-arc", "In front"], "thrust": ["hit-line", "In a line"], "smash": ["hit-around", "All around"],
 	"spread": ["hit-fan", "Fan"], "shot": ["crosshair", "One"], "pierce": ["hit-through", "Goes through"], "blast": ["hit-around", "Blast"]}
 const DOLL := Vector2i(300, 460)
 var tabs: Dictionary = {}
@@ -392,6 +392,14 @@ func _kind(sim, kind: String) -> void:
 		Kit.amount(head, Kit.texture("shield"), "%d%%" % roundi(float(rule["block"]) * 100.0)).tooltip_text = "Damage you do not take"
 	elif rule.has("speed"):
 		Kit.amount(head, Kit.texture("footprints"), "+%d%%" % roundi((float(rule["speed"]) - 1.0) * 100.0)).tooltip_text = "Walking speed"
+	if rule.has("habit"):
+		Kit.label(c, str(rule["habit"]["text"]), 16, Kit.TEXT, true).name = "Habit"
+	if rule.has("damage") and sim.settlement.land.number != 0 and not sim.fits.prey(kind).is_empty():
+		var prey := Kit.flow(c, 6)
+		prey.name = "Prey"
+		Kit.label(prey, "In nests +%d%% on" % roundi((float(sim.fits.cfg["right"]) - 1.0) * 100.0), 15, Kit.GOOD)
+		for foe in sim.fits.prey(kind):
+			Kit.picture(prey, Kit.enemy_texture(foe), 28).tooltip_text = str(gear.cfg["enemies"][foe]["name"])
 	if rule.has("move"):
 		var best := 1
 		for id in own:

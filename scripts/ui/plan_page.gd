@@ -121,14 +121,27 @@ static func _villages(sim) -> Dictionary:
 
 static func _land(sim) -> Dictionary:
 	var town = sim.settlement
+	var land = town.land
 	var many := {}
 	for type in ["forest", "scrap", "farm", "open"]:
 		many[type] = town.land.lands_of([type], town.owned)
 	var out := {"id": "land", "icon": "town", "title": "Land", "next": "Yours: %d forest, %d scrap, %d farm, %d open" % [many["forest"], many["scrap"], many["farm"], many["open"]], "rules": []}
-	out["rules"].append("Every forest, scrapyard or farm speeds up gathering there by %d%%" % roundi(town.land.LAND_STEP * 100.0))
-	out["rules"].append("The price goes up with every %d lands" % int(sim.config["expansion"]["step_sections"]))
+	out["rules"].append("Every forest, scrapyard or farm speeds up gathering its good by %d%%" % roundi(town.land.LAND_STEP * 100.0))
+	out["rules"].append("The price goes up with every %d lands, %d times at most" % [int(sim.config["expansion"]["step_sections"]), int(sim.config["expansion"]["most_steps"])])
 	if town.land.has_jobs():
-		out["rules"].append("A land gets a job: work, homes, stores or guard. It brings one building")
+		out["rules"].append("Some lands have a bonus: work, homes, stores or guard. It is on the Map, and it brings one building")
+		out["rules"].append("What your lands give counts for the whole town and adds up")
+		out["rules"].append("At %s lands everybody works %d%% faster each time. Now +%d%%" % [", ".join(PackedStringArray(land.data["steps"]["at"].map(func(n): return str(int(n))))), roundi(float(land.data["steps"]["work"]) * 100.0), roundi(land.steps_work() * 100.0)])
+		var now: PackedStringArray = []
+		for row in [["Machines", land.total("faster", "-")], ["Stores", land.store_share() - 1.0], ["Towers reach", land.total("reach")], ["Towers hit", land.total("hit")]]:
+			if row[1] > 0.0:
+				now.append("%s +%d%%" % [row[0], roundi(row[1] * 100.0)])
+		if land.more_beds() > 0:
+			now.append("%d bed%s more in every house" % [land.more_beds(), "" if land.more_beds() == 1 else "s"])
+		if land.total("cheaper", "-") > 0.0:
+			now.append("Building -%d%%" % roundi(land.total("cheaper", "-") * 100.0))
+		if not now.is_empty():
+			out["rules"].append("Yours now: " + " · ".join(now))
 	if sim.raids.enabled:
 		out["rules"].append("More land makes attacks stronger. The card of a land says how much")
 	return out

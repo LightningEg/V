@@ -67,4 +67,6 @@ A, B and C belong together: the last-moment step feeds the streak, the full stre
 | **L4** | **A monster leaves what its weapon needs** | Stonebacks leave plates, plates make the hammer; Leapers leave sinew, sinew makes the spear | `materials` and `forms` in `data/` | small, only figures |
 | **L5** | **Roads and walls, seen** | The road's card says how many Guards home can spare with the walls and towers it has | `sim_guards.gd`, the road card | small |
 
+**Built on 2026-12-29: L1, L2, L3 and L4 (rules in [01](01_GAME_DESIGN.md), last chapter). L5 is not.**
+
 L1 with L2 answers "I can fight anyone" without making a single attack harder. L3 then gives the early game its weight. The moments A, B and C above make each of these fights better to play; they do not depend on this chain.

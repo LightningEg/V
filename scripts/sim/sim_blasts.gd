@@ -4,6 +4,7 @@ extends RefCounted
 ## them; a belt of mines lies before the land and one goes off under whoever of an attack comes over it.
 ## What only lasts moments (shells, fire) is not saved; how many mines lie there is. Figures: combat.json "powder".
 const Rules = preload("res://scripts/core/slice_rules.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 var _world_ref: WeakRef
 var sim:
 	get:
@@ -155,8 +156,8 @@ func spots() -> Array:
 			for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
 				if town.owned.has(s + d):
 					continue
-				var middle: Vector3 = town.cell_center(s * town.SECTION + Vector2i(town.SECTION / 2, town.SECTION / 2)) - Vector3(1, 0, 1)
-				var half: float = float(town.SECTION) * town.STEP * 0.5 + float(cfg["mine"]["out"]) * 0.6
+				var middle := Valley.section_center(s)
+				var half: float = (Valley.SECTION_SIZE.x if d.x != 0 else Valley.SECTION_SIZE.y) * 0.5 + float(cfg["mine"]["out"]) * 0.6
 				for side in [-5.0, 0.0, 5.0]:
 					_belt.append(middle + Vector3(d.x, 0, d.y) * half + Vector3(-d.y, 0, d.x) * side)
 	var out: Array = []

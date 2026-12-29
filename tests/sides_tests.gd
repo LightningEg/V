@@ -66,7 +66,7 @@ func _layout() -> void:
 			var gates := of(rows, "gate")
 			var towers := of(rows, tower)
 			var along: Array = Walls.edge(sim.settlement, way).map(func(l): return l["cell"])
-			var fine: bool = gates.size() == 1 and towers.size() == 2 and rows.size() == 8 and rows[0]["kind"] == "gate"
+			var fine: bool = gates.size() == 1 and towers.size() == 2 and rows.size() == (8 if way.x == 0 else 9) and rows[0]["kind"] == "gate"
 			if fine:
 				var g := along.find(gates[0])
 				var spots := towers.map(func(c): return along.find(c))
@@ -150,7 +150,7 @@ func open_cells(town) -> Array:
 	for s in town.owned:
 		for x in 8:
 			for y in 8:
-				var c: Vector2i = s * 8 + Vector2i(x, y)
+				var c: Vector2i = preload("res://scripts/core/valley.gd").first_cell(s) + Vector2i(x, y)
 				if town.occupied.get(c, "") in ["wall", "gate", "guard_tower"]:
 					continue
 				for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:

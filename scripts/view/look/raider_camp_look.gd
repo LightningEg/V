@@ -11,6 +11,7 @@ static func build(root: Node3D, c: Vector3, turn: float) -> void:
 	made.name = "Camp"
 	made.mesh = Baked.mesh("raider_camp", draw)
 	made.material_override = MeshKit.material()
+	load("res://scripts/view/building_model.gd").of_land(made)
 	made.position = c
 	made.rotation.y = turn
 	root.add_child(made)

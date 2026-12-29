@@ -93,6 +93,13 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	bad = load("res://scripts/sim/sim_hides.gd").problem(data.get("hides"), data)
 	if bad != "":
 		return bad
+	bad = load("res://scripts/sim/sim_fits.gd").problem(data.get("fits"), data)
+	if bad != "":
+		return bad
+	for id in data["weapons"]:
+		bad = load("res://scripts/sim/sim_habits.gd").problem(data["weapons"][id])
+		if bad != "":
+			return "combat.weapons.%s.%s" % [id, bad]
 	var villages: Array = content["neighbors"]["neighbors"].map(func(n): return n["id"])
 	for id in data["guards"]:
 		var g: Dictionary = data["guards"][id]

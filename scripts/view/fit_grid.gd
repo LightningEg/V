@@ -3,6 +3,7 @@ extends RefCounted
 ## building would stand on. Two looks, both nearest to the ghost first and a little each frame: the quick rules (own
 ## land, nothing in the way) paint a cell, and where the building would cut off a way (that needs a route map) it is
 ## taken back.
+const Valley = preload("res://scripts/core/valley.gd")
 const BUDGET_US := 1500
 ## The first look, in the frame the ghost comes out.
 const OPENING_US := 5000
@@ -40,11 +41,9 @@ func start(world_sim, mesh: MultiMesh, building: String, rotated: bool, near: Ve
 	_look.clear()
 	var rows: Array = []
 	for section in town.owned:
-		for x in 8:
-			for y in 8:
-				var c := Vector2i(section.x * 8 + x, section.y * 8 + y)
-				_slot[c] = _slot.size()
-				rows.append([-(c - near).length_squared(), c])
+		for c in Valley.cells_of(section):
+			_slot[c] = _slot.size()
+			rows.append([-(c - near).length_squared(), c])
 	rows.sort()
 	for row in rows:
 		_look.append(row[1])

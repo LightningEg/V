@@ -62,7 +62,7 @@ func frame(delta: float) -> void:
 func _deep() -> float:
 	var middle := Valley.section_center(world.settlement.land.pass_at())
 	var at: Vector3 = world.sim.hero.position
-	if absf(at.x - middle.x) > Valley.SECTION_SIZE * 0.5:
+	if absf(at.x - middle.x) > Valley.SECTION_SIZE.x * 0.5:
 		return -INF
 	return (at.z - middle.z) * _out(middle)
 

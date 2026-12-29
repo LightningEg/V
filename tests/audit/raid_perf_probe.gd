@@ -29,7 +29,7 @@ func _defences(sim, walls: int) -> void:
 	for section in town.owned:
 		for x in 8:
 			for y in 8:
-				var cell: Vector2i = section * 8 + Vector2i(x, y)
+				var cell: Vector2i = preload("res://scripts/core/valley.gd").first_cell(section) + Vector2i(x, y)
 				if [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return not town.owned.has(town.section_of(cell + d))):
 					edge.append(cell)
 	edge.sort()

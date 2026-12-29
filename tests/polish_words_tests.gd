@@ -218,7 +218,7 @@ func _no_room() -> void:
 	for section in town.owned:
 		for x in 8:
 			for y in 8:
-				town.occupied[section * 8 + Vector2i(x, y)] = true
+				town.occupied[preload("res://scripts/core/valley.gd").first_cell(section) + Vector2i(x, y)] = true
 	check(not world.begin_build_mode("trading_post") and not world.build_mode.active, "no ghost where nothing fits")
 	check(str(world.selection.get("type", "")) == "no_room" and world.selection_card.visible, "a card says so instead")
 	var model: Dictionary = world._card_model()
@@ -535,7 +535,7 @@ func _big_town() -> void:
 	var board := Counting.new()
 	board.configure(sim, world.config)
 	sim.job_board = board
-	world._made_enough_at = -1
+	world._made_enough.clear()
 	world._refresh_station_icons()
 	var most: int = board.uses.values().max() if not board.uses.is_empty() else 0
 	check(sim.stations.size() >= 16 and most == 1, "the icons of %d machines work out the use of a good once (%d times)" % [sim.stations.size(), most])

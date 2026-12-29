@@ -119,3 +119,10 @@ Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10
 - Undo of a Build all of more than 100 pieces was not timed; each piece works out the ways again.
 - Build > Plans joins only neighbours of one kind: many single Guard towers are many rows.
 - For the owner: which of A to F and L1 to L5 in [22](22_MECHANICS_AUDIT.md).
+
+## Open after linking lands, monsters and weapons (2026-12-29)
+- **Not tried on a phone.** Triangles and coloured points were counted on a desktop with software drawing; what it does for the frame rate has to be seen on the phone.
+- To judge by playing: whether the three first weapons feel different enough, whether a wrong weapon is too weak (0.65), whether bonuses for the whole town make a big town too rich (the ends are in `sim_land.MOST`).
+- The overview map still takes many draw calls (about 850 in a late town): grass, small things and the insides of nests could be left out there.
+- Runs begun before this change do not load; a new one begins.
+- For the owner: L5 and the ideas A to F in [22](22_MECHANICS_AUDIT.md).

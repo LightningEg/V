@@ -6,6 +6,7 @@ extends RefCounted
 const MeshKit = preload("res://scripts/view/look/mesh_kit.gd")
 const Round = preload("res://scripts/view/look/round_kit.gd")
 const Valley = preload("res://scripts/core/valley.gd")
+const Baked = preload("res://scripts/view/baked.gd")
 const THINGS := {"forest": ["log", "toadstool"], "scrap": ["tyre", "plate"], "farm": ["hay", "fence"], "open": ["slab", "cairn"]}
 const EACH := 5
 const EDGE := 2.4
@@ -54,6 +55,7 @@ func build(world) -> void:
 		view.multimesh = many
 		view.material_override = MeshKit.material()
 		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		load("res://scripts/view/building_model.gd").of_land(view)
 		root.add_child(view)
 	refresh(world)
 
@@ -77,37 +79,40 @@ func refresh(world) -> void:
 
 static func _mesh(thing: String) -> Mesh:
 	if not _meshes.has(thing):
-		var k := MeshKit.new()
-		match thing:
-			"log":
-				k.log_x(Vector3(0, 0.14, 0), 0.15, 1.25, BARK, 0.2)
-				k.log_x(Vector3(0.66, 0.14, -0.13), 0.12, 0.04, Color("#c9a878"), 0.2)
-				k.log_x(Vector3(-0.1, 0.22, 0.12), 0.05, 0.4, BARK.lightened(0.05), 1.1)
-				for x in [-0.35, 0.05, 0.35]:
-					k.block(Vector3(x, 0.28, -x * 0.2), Vector3(0.22, 0.04, 0.16), Color("#6f9a4b"), x)
-			"toadstool":
-				for row in [[Vector3(0, 0, 0), 1.0], [Vector3(0.2, 0, 0.12), 0.7], [Vector3(-0.14, 0, 0.18), 0.55]]:
-					k.post(row[0], 0.045 * row[1], 0.18 * row[1], Color("#eadfc6"), 5)
-					k.cylinder(Transform3D(Basis(), row[0] + Vector3(0, 0.23 * row[1], 0)), 0.15 * row[1], 0.04 * row[1], 0.11 * row[1], Color("#c8543f"), 7)
-			"tyre":
-				Round.tyre(k, Transform3D(Basis(), Vector3(0, 0.12, 0)), 0.4, 0.24, Round.paint("#474747"), Color(0, 0, 0, 0))
-			"plate":
-				k.box(Transform3D(Basis.from_euler(Vector3(0.06, 0.3, 0.04)), Vector3(0, 0.05, 0)), Vector3(0.9, 0.04, 0.6), RUST)
-				k.box(Transform3D(Basis.from_euler(Vector3(-0.1, 1.2, 0.12)), Vector3(0.35, 0.1, 0.2)), Vector3(0.55, 0.04, 0.34), Color("#5f6466"))
-				k.log_x(Vector3(-0.35, 0.08, 0.35), 0.05, 0.8, Color("#6f5648"), 0.6)
-			"hay":
-				k.log_x(Vector3(0, 0.3, 0), 0.32, 0.62, HAY, 0.3)
-				k.block(Vector3(0.05, 0.03, 0.42), Vector3(0.9, 0.05, 0.4), HAY.darkened(0.12), 0.2)
-			"fence":
-				for x in [-0.8, 0.0, 0.8]:
-					k.post(Vector3(x, 0, 0), 0.055, 0.62 - 0.1 * absf(x), Color("#8c6b48"), 5)
-				k.box(Transform3D(Basis.from_euler(Vector3(0, 0, 0.05)), Vector3(-0.1, 0.42, 0)), Vector3(1.6, 0.09, 0.05), Color("#9a7850"))
-				k.box(Transform3D(Basis.from_euler(Vector3(0, 0, -0.16)), Vector3(0.35, 0.2, 0)), Vector3(1.0, 0.09, 0.05), Color("#9a7850"))
-			"slab":
-				for row in [[Vector3(0, 0.03, 0), 0.5, 0.0], [Vector3(0.55, 0.025, 0.25), 0.32, 0.7], [Vector3(-0.35, 0.025, 0.5), 0.26, 1.6]]:
-					k.cylinder(Transform3D(Basis(Vector3.UP, row[2]), row[0]), row[1], row[1] * 0.86, 0.08, STONE.lightened(0.05 * row[2]), 6)
-			"cairn":
-				for row in [[0.09, 0.27, 0.18], [0.24, 0.2, 0.14], [0.36, 0.13, 0.11]]:
-					k.cylinder(Transform3D(Basis(Vector3.UP, row[0] * 9.0), Vector3(0, row[0], 0)), row[1], row[1] * 0.75, row[2], STONE.darkened(0.08).lightened(row[0] * 0.4), 6)
-		_meshes[thing] = k.commit()
+		_meshes[thing] = Baked.mesh("dress_" + thing, _draw.bind(thing))
 	return _meshes[thing]
+
+static func _draw(thing: String) -> Mesh:
+	var k := MeshKit.new()
+	match thing:
+		"log":
+			k.log_x(Vector3(0, 0.14, 0), 0.15, 1.25, BARK, 0.2)
+			k.log_x(Vector3(0.66, 0.14, -0.13), 0.12, 0.04, Color("#c9a878"), 0.2)
+			k.log_x(Vector3(-0.1, 0.22, 0.12), 0.05, 0.4, BARK.lightened(0.05), 1.1)
+			for x in [-0.35, 0.05, 0.35]:
+				k.block(Vector3(x, 0.28, -x * 0.2), Vector3(0.22, 0.04, 0.16), Color("#6f9a4b"), x)
+		"toadstool":
+			for row in [[Vector3(0, 0, 0), 1.0], [Vector3(0.2, 0, 0.12), 0.7], [Vector3(-0.14, 0, 0.18), 0.55]]:
+				k.post(row[0], 0.045 * row[1], 0.18 * row[1], Color("#eadfc6"), 5)
+				k.cylinder(Transform3D(Basis(), row[0] + Vector3(0, 0.23 * row[1], 0)), 0.15 * row[1], 0.04 * row[1], 0.11 * row[1], Color("#c8543f"), 7)
+		"tyre":
+			Round.tyre(k, Transform3D(Basis(), Vector3(0, 0.12, 0)), 0.4, 0.24, Round.paint("#474747"), Color(0, 0, 0, 0))
+		"plate":
+			k.box(Transform3D(Basis.from_euler(Vector3(0.06, 0.3, 0.04)), Vector3(0, 0.05, 0)), Vector3(0.9, 0.04, 0.6), RUST)
+			k.box(Transform3D(Basis.from_euler(Vector3(-0.1, 1.2, 0.12)), Vector3(0.35, 0.1, 0.2)), Vector3(0.55, 0.04, 0.34), Color("#5f6466"))
+			k.log_x(Vector3(-0.35, 0.08, 0.35), 0.05, 0.8, Color("#6f5648"), 0.6)
+		"hay":
+			k.log_x(Vector3(0, 0.3, 0), 0.32, 0.62, HAY, 0.3)
+			k.block(Vector3(0.05, 0.03, 0.42), Vector3(0.9, 0.05, 0.4), HAY.darkened(0.12), 0.2)
+		"fence":
+			for x in [-0.8, 0.0, 0.8]:
+				k.post(Vector3(x, 0, 0), 0.055, 0.62 - 0.1 * absf(x), Color("#8c6b48"), 5)
+			k.box(Transform3D(Basis.from_euler(Vector3(0, 0, 0.05)), Vector3(-0.1, 0.42, 0)), Vector3(1.6, 0.09, 0.05), Color("#9a7850"))
+			k.box(Transform3D(Basis.from_euler(Vector3(0, 0, -0.16)), Vector3(0.35, 0.2, 0)), Vector3(1.0, 0.09, 0.05), Color("#9a7850"))
+		"slab":
+			for row in [[Vector3(0, 0.03, 0), 0.5, 0.0], [Vector3(0.55, 0.025, 0.25), 0.32, 0.7], [Vector3(-0.35, 0.025, 0.5), 0.26, 1.6]]:
+				k.cylinder(Transform3D(Basis(Vector3.UP, row[2]), row[0]), row[1], row[1] * 0.86, 0.08, STONE.lightened(0.05 * row[2]), 6)
+		"cairn":
+			for row in [[0.09, 0.27, 0.18], [0.24, 0.2, 0.14], [0.36, 0.13, 0.11]]:
+				k.cylinder(Transform3D(Basis(Vector3.UP, row[0] * 9.0), Vector3(0, row[0], 0)), row[1], row[1] * 0.75, row[2], STONE.darkened(0.08).lightened(row[0] * 0.4), 6)
+	return k.commit()

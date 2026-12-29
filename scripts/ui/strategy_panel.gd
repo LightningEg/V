@@ -161,7 +161,7 @@ func _ready() -> void:
 	section_picker.select(all_sections.find(Vector2i(1,1)))
 	section_picker.item_selected.connect(func(i: int):
 		selected=all_sections[i]
-		anchor=selected*8
+		anchor=Valley.first_cell(selected)
 		last_key=""
 		_refresh_grid())
 	more_box.add_child(section_picker)
@@ -182,14 +182,14 @@ func _ready() -> void:
 	grid.add_theme_constant_override("h_separation",2)
 	grid.add_theme_constant_override("v_separation",2)
 	more_box.add_child(grid)
-	for y in range(8):
-		for x in range(8):
+	for y in Valley.SECTION_CELLS.y:
+		for x in Valley.SECTION_CELLS.x:
 			var c:=Vector2i(x,y)
 			var b:=Button.new()
 			b.custom_minimum_size=Vector2(40,42)
 			b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			b.focus_mode=Control.FOCUS_NONE
-			b.pressed.connect(func(): anchor=selected*8+c; last_key=""; _refresh_grid())
+			b.pressed.connect(func(): anchor=Valley.first_cell(selected)+c; last_key=""; _refresh_grid())
 			grid.add_child(b)
 			tiles[c]=b
 	build_info=_label(more_box,"",15)
@@ -633,7 +633,7 @@ func _refresh_grid() -> void:
 		valid_preview=preview["ok"]
 		var cells:=settlement.footprint(kind,anchor,turn)
 		for local in tiles:
-			var cell: Vector2i=selected*8+local
+			var cell: Vector2i=Valley.first_cell(selected)+local
 			var b: Button=tiles[local]
 			b.text=""
 			b.modulate=Color("#d5edc9") if settlement.owned.has(selected) else Color("#cfcabb")

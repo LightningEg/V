@@ -9,7 +9,7 @@ const KINDS := ["wall", "gate", "guard_tower", "fire_tower", "cannon_tower", "mo
 ## How far a stretch stays from the middle of the cell it leaves: the thing standing there is that wide.
 const EDGE := {"wall": 0.32, "guard_tower": 0.8, "fire_tower": 0.8, "cannon_tower": 0.8, "mortar_tower": 0.8}
 const CELL := 2.0
-const SQUARE := 8 # cells of a square of land along one side (settlement.SECTION)
+const Valley := preload("res://scripts/core/valley.gd")
 
 ## Every piece by its cell.
 static func pieces(buildings: Array) -> Dictionary:
@@ -20,7 +20,7 @@ static func pieces(buildings: Array) -> Dictionary:
 	return at
 
 static func square_of(cell: Vector2i) -> Vector2i:
-	return Vector2i(floori(float(cell.x) / SQUARE), floori(float(cell.y) / SQUARE))
+	return Valley.section_of_cell(cell)
 
 ## What the picture of each square depends on: its own pieces and the ones right beside it. square -> key.
 static func keys_of(at: Dictionary) -> Dictionary:

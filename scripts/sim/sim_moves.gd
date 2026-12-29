@@ -86,6 +86,8 @@ func strike(weapon: Dictionary, amount: int, target) -> int:
 	var combat = sim.combat
 	var hero = sim.hero
 	var by := {"type": "hero"}
+	if weapon["look"] == "blast":
+		by["arm"] = weapon["kind"]
 	var move := of(str(weapon["kind"]), sim.gear.mark_of(int(weapon.get("item", 0))))
 	var arm := weapon.duplicate()
 	arm["look"] = str(sim.gear.rule(str(weapon["kind"])).get("look", weapon["look"])) # the move of the plain weapon, whatever its form

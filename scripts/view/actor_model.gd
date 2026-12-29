@@ -75,6 +75,7 @@ static func create(parent: Node3D, kind: String, height: float, base_y: float) -
 	if not kind.begins_with("hero"):
 		view.add_to_group(CROWD)
 		view.shade(view)
+		view.rest_bones()
 	return view
 
 var _layer: AttackLayer
@@ -88,6 +89,7 @@ func arms() -> AttackLayer:
 		_layer.name = "Arms"
 		skeleton.add_child(_layer)
 		_layer.setup(player)
+		rest_bones()
 	return _layer
 
 var _foe: FoePose
@@ -98,6 +100,7 @@ func foe_pose() -> FoePose:
 		_foe.name = "FoePose"
 		_foe.active = false
 		skeleton_of().add_child(_foe)
+		rest_bones()
 	return _foe
 
 ## The holder of something worn (see dress), null without it.
@@ -135,6 +138,7 @@ func set_awake(on: bool) -> void:
 		return
 	awake = on
 	player.active = on
+	rest_bones()
 	_owed = 0.0
 	var runtime := get_node_or_null("LookRuntime")
 	if runtime != null:
@@ -142,6 +146,14 @@ func set_awake(on: bool) -> void:
 	if on and not clip in LOOPING and player.is_playing():
 		player.seek(player.current_animation_length, true) # it fell while nobody looked: it lies there already
 	place_spot()
+
+## A Skeleton3D asks for its modifiers in every frame (its own hidden physics helper counts as one): all bones are saved
+## and gone through, whether the figure moves, sleeps or is hidden. Only one in sight with a layer of its own needs that;
+## a clip that moves the bones has them drawn without it.
+func rest_bones() -> void:
+	var skeleton := skeleton_of()
+	if skeleton != null:
+		skeleton.set_process_internal(awake and (_layer != null or _foe != null))
 
 ## The limbs move in every frame (1) or in every second one (2), where nobody can tell: crowd_view.gd decides and
 ## then calls `limbs` itself. A blow, a fall or a flinch always gets every frame.
@@ -448,7 +460,9 @@ func pose_body(lean: float, roll: float, ahead: float = 0.0, squash: float = 0.0
 	size.y *= 1.0 - squash
 	size.x *= 1.0 + squash * 0.5
 	size.z *= 1.0 + squash * 0.5
-	_body.transform = Transform3D(Basis.from_euler(Vector3(lean, 0.0, roll)) * Basis.from_scale(size), Vector3(0.0, up, ahead))
+	var stands := Transform3D(Basis.from_euler(Vector3(lean, 0.0, roll)) * Basis.from_scale(size), Vector3(0.0, up, ahead))
+	if not _body.transform.is_equal_approx(stands):
+		_body.transform = stands
 
 ## Reads a figure or a thing people carry ahead of time: the first of a kind made a frame wait for its file.
 ## False when that cost nothing.

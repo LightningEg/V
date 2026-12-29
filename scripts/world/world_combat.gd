@@ -45,6 +45,7 @@ var _views: Dictionary = {}
 var _nest_views: Array = []
 ## How many lands were seen when no figure was left to make near them.
 var _none_near_at := -1
+var _near_nests: Array = [] # those of them near the hero, looked for once a step
 var _to_make: Array = [] # [nest root, enemy]: each costs a few ms, so one per frame
 var _spare: Dictionary = {}
 var _towers: Dictionary = {} # anchor -> {node, figure, level, look, blow}
@@ -202,7 +203,7 @@ func _figure(unit, guard: bool) -> FighterView:
 	if not guard and unit.small:
 		tall *= sim.raids.SMALL
 	view.bind(unit, guard, tall)
-	view.thick = not guard and not sim.hides.of(unit.kind).is_empty()
+	view.thick = not guard and not sim.fits.counts(unit) and not sim.hides.of(unit.kind).is_empty()
 	view.lies_for = float(sim.combat.cfg["people"]["down_seconds"])
 	view.name = ("Guard%d" if guard else "Infected%d") % unit.id
 	return view
@@ -297,12 +298,17 @@ func frame(delta: float) -> void:
 			pass # a boss: its bar is at the top of the screen
 		elif view.fallen < 0.0 and (unit.hp < unit.max_hp or unit.state == "down" or unit.crust > 0):
 			rows.append(_bar(view, unit, Bars.FRIEND if view.guard else Bars.ENEMY, 46.0 if view.heavy else 34.0))
-	for view in _nest_views:
-		if not is_instance_valid(view) or not view.is_visible_in_tree():
-			continue
-		var far: bool = view.global_position.distance_to(middle) > NEAR
-		view.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
-		if far:
+	if step or _near_nests.any(func(v): return not is_instance_valid(v)):
+		_near_nests = []
+		for view in _nest_views:
+			if not is_instance_valid(view) or not view.is_visible_in_tree():
+				continue
+			var far: bool = view.global_position.distance_to(middle) > NEAR
+			view.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
+			if not far:
+				_near_nests.append(view)
+	for view in _near_nests:
+		if not view.is_visible_in_tree():
 			continue
 		var unit = view.unit
 		view.frame(tick, part, delta, sim.combat.cfg["enemies"][unit.kind])
@@ -591,6 +597,8 @@ func _frame_towers(delta: float) -> void:
 			continue
 		if turn % 20 == _look_round and not sim.combat.enemies().is_empty():
 			_watch(row)
+		if row["kind"] == "guard_tower" and absf(angle_difference(row["face"], row["look"])) < 0.001 and absf(angle_difference(row["node"].rotation.y, row["look"])) < 0.001:
+			continue
 		row["face"] = lerp_angle(row["face"], row["look"], 1.0 - exp(-delta * 7.0))
 		if row["kind"] == "guard_tower":
 			row["node"].rotation.y = row["face"]
@@ -994,8 +1002,11 @@ func apply_event(event: Dictionary) -> bool:
 			var at: Vector3 = event["position"]
 			if event.get("stopped", false): # sparks off the shield
 				fx.chips(_chest(at), Color("#ffe9a8"), 5, 0.05, 3.2, 0.3)
+			elif float(event.get("fit", 1.0)) < 1.0: # not made for this one: it hardly bites
+				fx.chips(_chest(at), DUST, 3, 0.05, 1.8, 0.3)
 			else:
-				fx.chips(_chest(at), SPLASH, 9 if event["killed"] else 5, 0.08, 2.2)
+				var right: bool = float(event.get("fit", 1.0)) > 1.0
+				fx.chips(_chest(at), SPLASH, 9 if event["killed"] or right else 5, 0.12 if right else 0.08, 2.8 if right else 2.2)
 			world.sound.feedback("hit", at)
 			if event["killed"]:
 				fx.chips(Vector3(at.x, 0.2, at.z), DUST, 8, 0.09, 1.4, 0.6)
@@ -1021,7 +1032,7 @@ func apply_event(event: Dictionary) -> bool:
 			world._save_soon()
 		"hide_grown": # said once, in time to get the weapon; those already standing about get their rock too
 			for seen in _views.values() + _nest_views:
-				if is_instance_valid(seen):
+				if is_instance_valid(seen) and seen.unit != null and not sim.fits.counts(seen.unit):
 					seen.grow_hide(str(event["kind"]))
 			world.hud.toast.push_urgent(event["text"], "✦", "hide")
 		"burst":
@@ -1186,6 +1197,10 @@ func apply_event(event: Dictionary) -> bool:
 		"skill_learned":
 			world.player.move_speed = world.strategy.movement_speed()
 			world.hud.toast.push("%s %d learned" % [event["name"], int(event["level"])], "★")
+			world.sound.feedback("complete")
+			world._save_soon()
+		"first_weapon":
+			world.hud.toast.push("%s in hand" % event["name"], "★")
 			world.sound.feedback("complete")
 			world._save_soon()
 		"power_picked":

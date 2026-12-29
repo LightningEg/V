@@ -316,7 +316,7 @@ func _hero_suite() -> void:
 		sim.hero.hp = 100 # whatever sleeps on the way bites
 		sim.step()
 	# Phase A: the bounds are the valley's walls (96 m), not the old 48 m town.
-	check(sim.hero.position.x <= sim.hero.hi + 0.0001 and sim.hero.position.z <= sim.hero.hi + 0.0001 and sim.hero.position.x > 40.0, "hero walks out into the valley but cannot leave its bounds (%s)" % str(sim.hero.position))
+	check(sim.hero.position.x <= sim.hero.hi.x + 0.0001 and sim.hero.position.z <= sim.hero.hi.y + 0.0001 and sim.hero.position.x > 40.0, "hero walks out into the valley but cannot leave its bounds (%s)" % str(sim.hero.position))
 	# Heroes can cross placed buildings while workers still use the entrance.
 	var built := make(52)
 	built.inventory.receive_worker("wood", 20)

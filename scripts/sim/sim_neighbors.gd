@@ -380,9 +380,7 @@ func post(id: String) -> Vector3:
 ## The point just inside the valley edge on the straight line from HQ toward a frontier section.
 static func gate(s: Vector2i) -> Vector3:
 	var c := Valley.section_center(s)
-	var lo := Valley.WORLD_MIN + 3.0
-	var hi := Valley.WORLD_MAX - 3.0
-	return Vector3(clampf(c.x, lo, hi), 0, clampf(c.z, lo, hi))
+	return Vector3(clampf(c.x, Valley.LOW.x + 3.0, Valley.HIGH.x - 3.0), 0, clampf(c.z, Valley.LOW.y + 3.0, Valley.HIGH.y - 3.0))
 
 ## Distance from the town in sections (frontier travel time and route risk).
 func distance(id: String) -> float:

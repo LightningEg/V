@@ -162,8 +162,11 @@ var band_side := ""
 ## How many ordinary lands one counts for, and how many fresh ones in its first minutes.
 func _weight(section: Vector2i) -> float:
 	var deep := Valley.depth(section)
-	# A claim takes two squares now (settlement.with_it): one square counts less.
-	return (float(rules()["rim_land"][deep - 2]) if deep >= 2 else 1.0) * (float(sim.settlement.land.data["with_it"]["danger"]) if grows() else 1.0)
+	return (float(rules()["rim_land"][deep - 2]) if deep >= 2 else 1.0) * _of_a_land()
+
+## Lands are small since none is two squares: each counts for that much less, so a tile draws what it always drew.
+func _of_a_land() -> float:
+	return float(sim.settlement.land.data["one_land"]["danger"]) if grows() else 1.0
 
 func _fresh(section: Vector2i) -> int:
 	var deep := Valley.depth(section)
@@ -178,10 +181,10 @@ func drawn_at(seconds: float, more: Array = []) -> float:
 	var fresh := 0.0
 	for s in more:
 		lands += _weight(s)
-		fresh += _fresh(s) if s == more[0] or not grows() else 0
+		fresh += _fresh(s)
 	for at in claims:
 		fresh += clampf(1.0 - (seconds - float(at)) / float(rules()["fresh_seconds"]), 0.0, 1.0)
-	return (float(rules()["base"]) + float(rules()["per_minute"]) * m + float(rules()["per_land"]) * lands + float(rules()["per_land_2"]) * lands * lands + float(rules()["fresh_land"]) * fresh) * (1.0 + float(rules()["danger"]["more"]) * float(level_in(seconds - clock) - 1))
+	return (float(rules()["base"]) + float(rules()["per_minute"]) * m + float(rules()["per_land"]) * lands + float(rules()["per_land_2"]) * lands * lands + float(rules()["fresh_land"]) * _of_a_land() * fresh) * (1.0 + float(rules()["danger"]["more"]) * float(level_in(seconds - clock) - 1))
 
 ## The same number taken apart, for Town -> Plan: {time, land, fresh} in attackers, and danger as a factor.
 func parts_of_strength() -> Dictionary:
@@ -189,18 +192,14 @@ func parts_of_strength() -> Dictionary:
 	var fresh := 0.0
 	for at in claims:
 		fresh += clampf(1.0 - (clock - float(at)) / float(rules()["fresh_seconds"]), 0.0, 1.0)
-	fresh *= float(rules()["fresh_land"])
+	fresh *= float(rules()["fresh_land"]) * _of_a_land()
 	var time := float(rules()["base"]) + float(rules()["per_minute"]) * maxf(0.0, clock - float(rules()["first"])) / 60.0
 	var land := drawn_at(clock) / up - time - fresh
 	return {"time": time + minf(0.0, land), "fresh": fresh, "land": maxf(0.0, land), "danger": up}
 
 ## So much stronger they get for one land more, in ordinary attackers.
 func price_of_land(section: Vector2i) -> int:
-	var more := [section]
-	var second: Vector2i = sim.settlement.with_it(section)
-	if second != sim.settlement.NO_SQUARE:
-		more.append(second)
-	return maxi(1, roundi(drawn_at(clock, more) - drawn_at(clock)))
+	return maxi(1, roundi(drawn_at(clock, [section]) - drawn_at(clock)))
 
 ## Strength of an attack that comes when the clock stands at `seconds`.
 func points_at(seconds: float) -> int:

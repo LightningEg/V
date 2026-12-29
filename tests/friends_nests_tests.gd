@@ -277,7 +277,7 @@ func _saved() -> void:
 		var kind: String = bound[0].unit.kind
 		world.sim.emit_event({"type": "hide_grown", "kind": kind, "name": "Brute", "text": "Brutes grow a thick hide"})
 		world._apply_sim_events()
-		check(not before and bound[0].thick, "the news reaches the ones already standing there: they grow their rock too")
+		check(not before and not bound[0].thick, "in a nest the right weapon counts, not a hide: nobody there grows rock")
 	var nest: Dictionary = world.sim.nests.nests[0]
 	var card: Dictionary = NestCard.model(world, 0)
 	check(str(card["badge"]).begins_with(str(world.sim.nests.grade(nest)["name"])) and card["facts"][0]["tint"] == world.sim.nests.color_of(nest), "the card says how strong it is, in its colour (%s)" % str(card["badge"]))

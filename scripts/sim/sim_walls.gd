@@ -94,8 +94,8 @@ static func edge(town, way: Vector2i) -> Array:
 		if s != last + along:
 			run += 1
 		last = s
-		var corner: Vector2i = s * Settlement.SECTION + Vector2i(Settlement.SECTION - 1 if way.x > 0 else 0, Settlement.SECTION - 1 if way.y > 0 else 0)
-		for i in Settlement.SECTION:
+		var corner: Vector2i = Valley.first_cell(s) + Vector2i(Settlement.SECTION.x - 1 if way.x > 0 else 0, Settlement.SECTION.y - 1 if way.y > 0 else 0)
+		for i in Settlement.SECTION.y if way.x != 0 else Settlement.SECTION.x:
 			out.append({"cell": corner + along * i, "run": run, "section": s})
 	return out
 
@@ -210,7 +210,7 @@ static func towers(sim) -> Array:
 static func apart(sim, tower: String) -> int:
 	var reach: float = float(sim.settlement.level_spec(tower, 1)["range"]) * (1.0 + sim.skills.power("e_range"))
 	var along := sqrt(maxf(0.0, reach * reach - AT_THE_WALL * AT_THE_WALL))
-	return clampi(floori(along * Settlement.SECTION / Valley.SECTION_SIZE), TOWERS_CLOSE, TOWERS_APART)
+	return clampi(floori(along / Settlement.STEP), TOWERS_CLOSE, TOWERS_APART)
 
 ## The gate and the two towers of one side of one square. The gate goes in the middle, or stays where one is; a tower to
 ## each side of it, as far apart as they can be and still cover each other. What stands or is to come is kept, a tower
@@ -310,7 +310,7 @@ static func _gate_place(town, free: Array, pieces: Dictionary, way: Vector2i) ->
 		return NONE
 	# On uneven land the part that lies furthest out: that is where people go.
 	var front: int = free.reduce(func(far, c): return maxi(far, _dot(town.section_of(c), way)), -99)
-	var extra := func(c: Vector2i) -> float: return 100.0 * float(beside.call(c)) + 2.0 * Valley.SECTION_SIZE * float(front - _dot(town.section_of(c), way))
+	var extra := func(c: Vector2i) -> float: return 100.0 * float(beside.call(c)) + 2.0 * Valley.SECTION_SIZE.y * float(front - _dot(town.section_of(c), way))
 	var near := free.duplicate()
 	var away := func(c: Vector2i) -> float: return (town.cell_center(c) - town.HQ).length() + extra.call(c)
 	near.sort_custom(func(a, b): return away.call(a) < away.call(b))

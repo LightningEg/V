@@ -405,3 +405,24 @@ Owner: "give more meaning to the items we have", then "i dont know how to use th
 - **Guards** shoot the others first. When only stone is left they go in and use the butt. **Towers** too aim at others first; towers, fire and blasts do a fifth of their harm to it and wear the stone down as they go.
 - **Seen:** slabs of rock all over it, a grey bar with a sword over its health (orange while it stands open). One line when the first one is near.
 - **Where:** attacks from danger level 4, in the place of others as strong, so attacks are not harder; also small groups, nests of the rim in new lands, raiders on roads. It leaves a Thick plate. It never has a thick hide.
+
+## Lands, monsters and weapons belong together (2026-12-29, replaces older rules where they differ)
+### Lands
+- **One land is one land.** 8 x 9 tiles (72, before 64), never two squares any more. A land costs 0.7 of the plain price and counts 0.55 for attacks, so a tile costs and draws about what it did.
+- **Everything a land gives counts for the whole town and adds up** with every land you own. It does not matter where you build. Each forest: wood 15 % faster, Lumber yard +25 %, Sawmill and Kiln +15 %; the same way for scrap, farms and open land. Its own thing (old trees, stone, ridge ...) works the same way. There is an end to each: machines +150 %, stores +100 %, towers reach +60 % and hit +100 %, 3 beds a house, half price for building.
+- **Steps with an end.** At 2, 4, 7, 11, 16 and 22 lands bought everybody works 4 % faster, 24 % at most. The card of a land says which one it would be and what the next step brings. The price of land rises with every four lands, six times at most.
+- **Stone and sulphur** that are yours serve all your land: a Quarry then fits anywhere on it.
+- **What grows is slow until it is yours.** On land that is not yours everything comes back at the plain pace and holds the plain amount. The moment you claim it, it comes back twice as fast; "young trees" add half of that again for each such land, "old trees", "heaps" and "orchards" fill up at once.
+- **A bonus by luck.** About four lands in ten carry one: Work (all machines 10 % faster), Homes (1 bed more in every house, houses 10 % cheaper), Stores (all hold 10 % more), Guard (all towers reach 5 % further, hit 5 % harder, cost 10 % less). It is drawn when the run begins and leans to the ground: woods and scrap mostly Work, fields mostly Homes, open land Stores, Homes or Guard, a ridge always Guard. Nobody picks it. The Map shows its small sign before the claim. Only a land with a bonus brings a building, and only such a land can be raised by an Engineer.
+### Haulers in a big town
+- A **Hauler** carries twice as much as others (16, before skills), walks 30 % faster with a load to fetch or bring, and serves up to six places on one walk.
+- A **further product** of a machine (steel at the Smelter, furniture at the Sawmill) leaves 40 of a good for the rest of the town, or as much as the dearest building takes; no longer half of what the stores want to hold.
+### Who lives where, and what is made for them
+- **Woods:** Runners and Leapers. **Rocks and open land:** Stompers and Stonebacks. **Scrapyards:** Shield bearers and Draggers. **Fields:** Spitters and Bursters. Walkers, Howlers and Looters live everywhere. The Map shows the face on each nest.
+- **The right weapon** does half as much again and no shield stops it; any other a third less: spear and shotgun for Runners and Leapers, hammer and spear for Stompers and Stonebacks, hammer and long rifle for Shield bearers and Draggers, machete, rifle and grenades for Spitters and Bursters. The card of a nest names them. In raiders' camps on roads the right one gains and no other loses.
+- **Never in attacks on the town,** small groups or at the pass: nothing there got harder.
+### Each weapon wants something else from you
+- **Machete:** stay on one, every cut goes deeper, up to double. **Spear:** keep them at the tip, half as hard again; weak up close. **War hammer:** all around and knocks them down, but you hardly walk. **Shotgun:** nearly double right in front, a third at the end of its reach, and it no longer throws anybody across the yard. **Rifle:** one after the other, fast, at full speed on the run. **Long rifle:** stand still for it. **Grenades:** a blast where they stand a moment later.
+- Guards and towers fight as before.
+### The first weapon
+- A new run asks once: machete, spear or war hammer. The card shows on which land each does well and against whom.

@@ -24,7 +24,7 @@ func _edge() -> void:
 	var edge := 0
 	var inside := 0
 	for x in range(8, 16):
-		for y in range(8, 16):
+		for y in range(8, 17): # nine rows (owner, 2026-12-29)
 			var c := Vector2i(x, y)
 			if town.is_edge(c):
 				edge += 1
@@ -32,12 +32,12 @@ func _edge() -> void:
 			else:
 				inside += 1
 				check(town.preview("wall", c, false)["reason"] in [town.EDGE_ONLY], "no wall inside") if x == 12 and y == 9 else null
-	check(edge == 28 and inside == 36, "the outer ring is kept (%d, %d)" % [edge, inside])
+	check(edge == 30 and inside == 42, "the outer ring is kept (%d, %d)" % [edge, inside])
 	var spots := {}
 	for kind in ["shelter", "sawmill", "depot", "house", "well"]:
 		spots[kind] = 0
 		for x in range(8, 16):
-			for y in range(8, 16):
+			for y in range(8, 17): # nine rows (owner, 2026-12-29)
 				spots[kind] += 1 if town.preview(kind, Vector2i(x, y), false)["ok"] or town.preview(kind, Vector2i(x, y), true)["ok"] else 0
 	print("  places on the first land: ", spots)
 	var stood: Array = []
@@ -176,7 +176,7 @@ func _on_planned_walls() -> void:
 	# "gates and other items can stand alone or merge with the wall if a wall exist or would exist".
 	var sim := rich()
 	var town = sim.settlement
-	for row in [["gate", Vector2i(9, 8)], ["guard_tower", Vector2i(8, 11)], ["fire_tower", Vector2i(12, 15)], ["cannon_tower", Vector2i(15, 10)]]:
+	for row in [["gate", Vector2i(9, 8)], ["guard_tower", Vector2i(8, 11)], ["fire_tower", Vector2i(12, 16)], ["cannon_tower", Vector2i(15, 10)]]:
 		check(sim.apply({"cmd": "strategy", "action": "place", "id": row[0], "cell": row[1], "rotated": false})["ok"], "%s stands alone at the edge" % row[0])
 	finish_all(sim)
 	check(town.buildings.size() == 4, "all four are built (%s)" % str(town.buildings.map(func(b): return b["kind"])))
@@ -219,6 +219,6 @@ func _on_planned_walls() -> void:
 	town.owned[Vector2i(1, 0)] = true
 	town.revision += 1
 	Borders.push(sim, Vector2i(1, 0))
-	var there: Array = (town.plans + town.sites).filter(func(p): return p["anchor"] == planned + Vector2i.UP * 8).map(func(p): return p["kind"])
+	var there: Array = (town.plans + town.sites).filter(func(p): return p["anchor"] == planned + Vector2i.UP * 9).map(func(p): return p["kind"])
 	there.sort()
 	check(there == ["guard_tower", "wall"], "both moved out with the land (%s)" % str(there))

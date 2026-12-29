@@ -60,28 +60,19 @@ static func _small(words: String) -> String:
 	words = words.trim_suffix(".")
 	return words.trim_prefix("First: ") if words.begins_with("First: ") else words.left(1).to_lower() + words.substr(1)
 
-## What a land with this job does at that level, in a few words.
+## What the bonus of a land adds for the whole town at that level, in a few words.
 static func gain_words(land, job: String, level: int) -> String:
 	var row: Dictionary = land.data["jobs"][job]
-	var more: Dictionary = row["more"]
+	var figure := func(what: String) -> float: return float(row[what]) + float(row["more"].get(what, 0.0)) * level
 	match job:
 		"work":
-			return "machines +%d%%" % roundi((float(row["faster"]) + float(more["faster"]) * level - 1.0) * 100.0)
+			return "all machines +%d%%" % roundi(figure.call("faster") * 100.0)
 		"homes":
-			var beds := int(float(row["beds"]) + float(more["beds"]) * level)
-			return "%d bed%s more in each house" % [beds, "" if beds == 1 else "s"]
+			var beds := int(figure.call("beds"))
+			return "%d bed%s more in every house" % [beds, "" if beds == 1 else "s"]
 		"stores":
-			return "room +%d%%" % roundi((float(row["store"]) + float(more["store"]) * level) * 100.0)
-	return "towers reach +%d%%, hit +%d%%" % [roundi((minf(land.MOST_REACH, float(row["reach"]) + float(more["reach"]) * level) - 1.0) * 100.0), roundi(float(more["hit"]) * level * 100.0)]
-
-## The same for the small tile of a job.
-static func short_words(land, job: String, level: int) -> String:
-	match job:
-		"homes":
-			return "%d beds more" % int(float(land.data["jobs"][job]["beds"]) + float(land.data["jobs"][job]["more"]["beds"]) * level)
-		"guard":
-			return "hit +%d%%" % roundi(float(land.data["jobs"][job]["more"]["hit"]) * level * 100.0)
-	return gain_words(land, job, level)
+			return "all stores +%d%%" % roundi(figure.call("store") * 100.0)
+	return "all towers reach +%d%%, hit +%d%%" % [roundi(figure.call("reach") * 100.0), roundi(figure.call("hit") * 100.0)]
 
 func _ahead(model: Dictionary, v: Dictionary) -> void:
 	if v["been"]:

@@ -275,6 +275,8 @@ var world_cities
 var world_land
 ## Which land a new run gets: -1 = the real game draws one, tests and tools have land 0 (see sim_land.gd).
 var start_land := -1
+## The land was drawn by lot, as for a player: then the run begins with the choice of a weapon (world_hq.gd).
+var asks_first := false
 ## The Gear sheet (gear_panel.gd) and its glue (world_gear.gd).
 var gear_panel
 var world_gear
@@ -308,6 +310,7 @@ func _ready() -> void:
 	var headless_seed:=20261207 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi()
 	if start_land<0:
 		start_land=0 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else RunCard.seed_wanted(get_tree())
+		asks_first=start_land>0
 	# One number is the whole run: land, villages, nests, prices. The same number gives the same luck again.
 	if start_land>0:
 		headless_seed=start_land
@@ -339,11 +342,11 @@ func _ready() -> void:
 	# Phase A: ground and walls span the whole valley (Valley.size()); the town keeps its old place.
 	var vsize:=Valley.size()
 	var vc:=Valley.center()
-	_box(self, "Ground", Vector3(vsize, 0.2, vsize), Vector3(vc.x, -0.1, vc.z), Pal.color("olive_dk"), true)
-	_box(self, "NorthWall", Vector3(vsize, 1.0, 0.4), Vector3(vc.x, 0.5, Valley.WORLD_MIN), Pal.color("wood_dark"), true)
-	_box(self, "SouthWall", Vector3(vsize, 1.0, 0.4), Vector3(vc.x, 0.5, Valley.WORLD_MAX), Pal.color("wood_dark"), true)
-	_box(self, "WestWall", Vector3(0.4, 1.0, vsize), Vector3(Valley.WORLD_MIN, 0.5, vc.z), Pal.color("wood_dark"), true)
-	_box(self, "EastWall", Vector3(0.4, 1.0, vsize), Vector3(Valley.WORLD_MAX, 0.5, vc.z), Pal.color("wood_dark"), true)
+	_box(self, "Ground", Vector3(vsize.x, 0.2, vsize.y), Vector3(vc.x, -0.1, vc.z), Pal.color("olive_dk"), true)
+	_box(self, "NorthWall", Vector3(vsize.x, 1.0, 0.4), Vector3(vc.x, 0.5, Valley.LOW.y), Pal.color("wood_dark"), true)
+	_box(self, "SouthWall", Vector3(vsize.x, 1.0, 0.4), Vector3(vc.x, 0.5, Valley.HIGH.y), Pal.color("wood_dark"), true)
+	_box(self, "WestWall", Vector3(0.4, 1.0, vsize.y), Vector3(Valley.LOW.x, 0.5, vc.z), Pal.color("wood_dark"), true)
+	_box(self, "EastWall", Vector3(0.4, 1.0, vsize.y), Vector3(Valley.HIGH.x, 0.5, vc.z), Pal.color("wood_dark"), true)
 	_build_fog()
 
 	var territory := Node3D.new()
@@ -948,8 +951,8 @@ func _apply_sim_events() -> void:
 				var info: Array=settlement.region_info(event["section"])
 				var nest_here: Dictionary=sim.nests.nest_at(event["section"])
 				var found_nest: bool=not nest_here.is_empty() and not nest_here["cleared"]
-				if not _told_lands.has(settlement.land.squares(event["section"]).max()): # the other half of a land is no news
-					_told_lands[settlement.land.squares(event["section"]).max()]=true
+				if not _told_lands.has(event["section"]):
+					_told_lands[event["section"]]=true
 					news.tell("Discovered %s%s" % [info[0], " · %s" % nest_here["name"] if found_nest else ""], "⚑", "land")
 				_refresh_fog()
 				combat.refresh_nest_views()
@@ -1274,16 +1277,14 @@ func _refresh_house_icons() -> void:
 const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator","stock_reached":"stock_reached"}
 # Which stopped machines made enough: asked again once a second, it reads every person.
 var _made_enough: Dictionary={}
-var _made_enough_at:=-1
 ## `turn` of `turns`: only these machines (0 of 1: all).
 func _refresh_station_icons(turn: int=0,turns: int=1) -> void:
 	if building_root==null:
 		return
 	if turn==0:
 		world_land.dress.refresh(self)
-	if sim.clock.ticks/10!=_made_enough_at:
-		_made_enough_at=sim.clock.ticks/10
-		_made_enough.clear()
+	# Reading every person for one machine takes long: one machine a turn is asked again, the one asked longest ago.
+	var ask: int=2 if turns>1 else 1000
 	# What the town uses a day is the same for every icon: worked out once for all of them.
 	sim.job_board.begin_step()
 	var counts: Dictionary={}
@@ -1303,11 +1304,14 @@ func _refresh_station_icons(turn: int=0,turns: int=1) -> void:
 		var key: String=STATION_STATE_ICONS.get(state,"")
 		# Nobody works here because enough is made: no warning sign for that.
 		if key in ["no_operator","waiting_for_input"]:
-			if not _made_enough.has(sid):
+			var known: Array=_made_enough.get(sid,[])
+			if known.is_empty() or (ask>0 and sim.clock.ticks-int(known[1])>=10) or sim.clock.ticks<int(known[1]):
+				ask-=1
 				if counts.is_empty():
 					counts=sim.job_board.town_counts()
-				_made_enough[sid]=sim.job_board.limit_reached(station,counts)
-			if _made_enough[sid]:
+				known=[sim.job_board.limit_reached(station,counts),sim.clock.ticks]
+				_made_enough[sid]=known
+			if known[0]:
 				key="stock_reached"
 		icon.visible=key!=""
 		if icon.visible and icon.get_meta("state","")!=key:
@@ -1378,7 +1382,14 @@ func _refresh_path_tiles() -> void:
 			add_child(layer)
 			_path_layers.append(layer)
 	var cells: Dictionary=sim.paths.tier_cells()
-	for tier in range(3):
+	var ground:=LookPass.ground_picture(self)
+	if ground!=null: # the trails lie in the ground itself
+		var trodden:={}
+		for cell in cells:
+			if int(cells[cell])<3 and not settlement.occupied.has(cell):
+				trodden[settlement.cell_center(cell)]=int(cells[cell])-1
+		ground.tread(trodden)
+	for tier in range(2 if ground!=null else 0,3):
 		var picked: Array=[]
 		for cell in cells:
 			if int(cells[cell])==tier+1 and not settlement.occupied.has(cell):
@@ -2411,6 +2422,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 				result["reason"]=""
 			"section_claimed":
 				_spawn_section(event["cell"])
+				world_land.paint()
 				_spawn_region_resources(event["cell"])
 			"walls_moved":
 				_rebuild_sites()
@@ -2576,11 +2588,11 @@ func begin_build_mode(kind: String) -> bool:
 		var span:=int(xs.max())-int(xs.min())+1
 		if not again: # another kind: the camera stays where the player put it
 			_overview_size_before=overview.size
-			overview.size=clampf(minf(float(span)*16.0+4.0,BUILD_WIDTH),float(config["camera"]["overview_min_size"]),float(config["camera"]["overview_max_size"]))
+			overview.size=clampf(minf(float(span)*Valley.SECTION_SIZE.x+4.0,BUILD_WIDTH),float(config["camera"]["overview_min_size"]),float(config["camera"]["overview_max_size"]))
 		_look_there(build_ghost.position,not again)
 		if not again: # the whole width of the land when it fits, else no more bare ground beside it than needed
-			var west: float=settlement.cell_rect(Vector2i(int(xs.min()),0)*settlement.SECTION).position.x-2.0
-			var east:=west+float(span)*16.0+4.0
+			var west: float=Valley.section_rect(Vector2i(int(xs.min()),0)).position.x-2.0
+			var east:=west+float(span)*Valley.SECTION_SIZE.x+4.0
 			var half:=overview.size*0.5
 			overview.focus.x=clampf(overview.focus.x,west+half,east-half) if east-west>overview.size else (west+east)*0.5
 	_update_camera()
@@ -2639,8 +2651,7 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 ## "Turns wood into planks... · About 12 planks a minute for each Maker".
 func _purpose_line(kind: String) -> String:
 	var content: Dictionary=config["content"]
-	# On its own kind of land it says so at once: the number is that of the ground under the picture.
-	var rate:=BuildingInfo.rate_line(content,kind,sim.land.work_factor(kind,build_mode.anchor))
+	var rate:=BuildingInfo.rate_line(content,kind,sim.land.work_factor(kind))
 	var gives:=rate if rate!="" else BuildingInfo.gives_line(content,kind)
 	return gives if gives!="" else BuildingInfo.about(content,kind)
 
@@ -3033,7 +3044,18 @@ func _building_cells(kind: String) -> Vector2i:
 
 ## Spin station parts while they work; re-spawn a building view when its level changed (upgrade finished).
 func _animate_buildings(delta: float) -> void:
-	for model in _moving_models:
+	# Only those in the picture turn, looked for ten times a second.
+	_turn_left-=1
+	if _turn_left<=0:
+		_turn_left=6
+		_turning=[]
+		var planes:=camera.get_frustum()
+		for model in _moving_models:
+			if CrowdView._in_sight(planes,model.global_position,6.0):
+				_turning.append(model)
+	for model in _turning:
+		if not is_instance_valid(model):
+			continue
 		var station=sim.stations.get(model.get_meta("station"))
 		if station!=null and station.state=="working":
 			model.animate(delta*station.speed(),true)
@@ -3046,6 +3068,8 @@ func _animate_buildings(delta: float) -> void:
 		_sync_buildings()
 
 var _level_check:=0
+var _turning: Array=[]
+var _turn_left:=0
 
 ## Roof/accent colour by building role, per ASSET_BRIEF §2.2 (production rust, storage blue-grey, housing red,
 ## military olive, infrastructure cream).
@@ -3286,14 +3310,15 @@ func _refresh_see_through() -> void:
 				see_through.add(sim.neighbors.footprint(sim.neighbors.data,sim.neighbors.places[id]["section"]),3.3,[village])
 
 func _spawn_section(section: Vector2i) -> void:
-	var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
-	var land:=_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Pal.color("sage_dk"))
+	var center:=Valley.section_center(section)
+	var wide:=Valley.SECTION_SIZE
+	var land:=_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(wide.x,0.025,wide.y),center+Vector3(0,0.0125,0),Pal.color("sage_dk"))
 	LookPass.own_land(self,land)
-	for i in range(9):
-		var p: float=-8.0+i*2
-		# Unique names: Backdrop.set_grid_visible finds the build-mode lines by their "Grid" prefix.
-		_box(territory_extra,"GridX_%d_%d_%d" % [section.x,section.y,i],Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
-		_box(territory_extra,"GridZ_%d_%d_%d" % [section.x,section.y,i],Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
+	# Unique names: Backdrop.set_grid_visible finds the build-mode lines by their "Grid" prefix.
+	for i in Valley.SECTION_CELLS.x+1:
+		_box(territory_extra,"GridX_%d_%d_%d" % [section.x,section.y,i],Vector3(0.035,0.015,wide.y),center+Vector3(i*2-wide.x*0.5,0.034,0),Pal.color("olive_dk"))
+	for i in Valley.SECTION_CELLS.y+1:
+		_box(territory_extra,"GridZ_%d_%d_%d" % [section.x,section.y,i],Vector3(wide.x,0.015,0.035),center+Vector3(0,0.034,i*2-wide.y*0.5),Pal.color("olive_dk"))
 	Backdrop.set_grid_visible(self,build_mode!=null and build_mode.active)
 
 ## Phase A fog: a soft mist cushion over each section the hero has not seen yet (view only; the
@@ -3305,13 +3330,11 @@ func _build_fog() -> void:
 	fog_root=Node3D.new()
 	fog_root.name="Fog"
 	add_child(fog_root)
-	var mat:=Backdrop.fog_material()
 	for section in Valley.all_sections():
 		if Valley.is_home(section):
 			continue
 		var cover:=MeshInstance3D.new()
 		cover.name="Fog_%d_%d" % [section.x,section.y]
-		cover.material_override=mat
 		cover.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cover.position=Valley.section_center(section)
 		cover.set_meta("section",section)
@@ -3336,7 +3359,7 @@ func fogged_sections() -> Array:
 			out.append(section)
 	return out
 
-## The lands whose finding was told: one of two squares is told once.
+## The lands whose finding was told.
 var _told_lands:={}
 
 ## The posts round your land. Asked for after every order: drawing them took longer than everything else together, and

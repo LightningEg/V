@@ -20,7 +20,7 @@ const EDGE_ONLY := "Walls and towers stand on the edge of your land."
 const EDGE_KEPT := "Kept for walls"
 const SOMEBODY := "Somebody is in the way"
 const GRID := 24
-const SECTION := 8
+const SECTION := Valley.SECTION_CELLS
 const LIMIT := 24.0
 const STEP := 2.0
 const HQ := Vector3(0,0,4)
@@ -91,6 +91,7 @@ func _init(stock: Ledger, settings: Dictionary, ground: Land=null) -> void:
 	if land==null:
 		land=Land.new()
 		land.configure(cfg["content"])
+	land.owned=owned
 	if land.number==0:
 		extra_goals=EXTRA_GOALS
 	# Actual static collider bounds; padded navigation and reserved construction cells.
@@ -113,8 +114,8 @@ func reserve_places() -> void:
 		reserved[c]=true
 
 func _reserve_rect(rect: Rect2) -> void:
-	var low:=Vector2i(maxi(Valley.CELL_MIN,floori((rect.position.x+LIMIT)/STEP)-1),maxi(Valley.CELL_MIN,floori((rect.position.y+LIMIT)/STEP)-1))
-	var high:=Vector2i(mini(Valley.CELL_MAX,ceili((rect.end.x+LIMIT)/STEP)+1),mini(Valley.CELL_MAX,ceili((rect.end.y+LIMIT)/STEP)+1))
+	var low:=Vector2i(maxi(Valley.CELL_LOW.x,floori((rect.position.x+LIMIT)/STEP)-1),maxi(Valley.CELL_LOW.y,floori((rect.position.y+LIMIT)/STEP)-1))
+	var high:=Vector2i(mini(Valley.CELL_HIGH.x,ceili((rect.end.x+LIMIT)/STEP)+1),mini(Valley.CELL_HIGH.y,ceili((rect.end.y+LIMIT)/STEP)+1))
 	for x in range(low.x,high.x+1):
 		for y in range(low.y,high.y+1):
 			var c := Vector2i(x,y)
@@ -164,11 +165,11 @@ func cell_center(c: Vector2i) -> Vector3:
 	return Vector3(p.x,0,p.y)
 
 func section_of(c: Vector2i) -> Vector2i:
-	return Vector2i(floori(float(c.x)/SECTION),floori(float(c.y)/SECTION))
+	return Valley.section_of_cell(c)
 
-## Any 2 m cell of the valley (Valley.CELL_MIN..CELL_MAX, below 0 too; the home town is 0..23).
+## Any 2 m cell of the valley (Valley.CELL_LOW..CELL_HIGH, below 0 too).
 func valid_cell(c: Vector2i) -> bool:
-	return c.x>=Valley.CELL_MIN and c.y>=Valley.CELL_MIN and c.x<=Valley.CELL_MAX and c.y<=Valley.CELL_MAX
+	return c.x>=Valley.CELL_LOW.x and c.y>=Valley.CELL_LOW.y and c.x<=Valley.CELL_HIGH.x and c.y<=Valley.CELL_HIGH.y
 
 func is_revealed(section: Vector2i) -> bool:
 	return Valley.is_home(section) or revealed.has(section)
@@ -214,7 +215,7 @@ func _claim_gate_problems(section: Vector2i,_assigned: bool) -> Array:
 		out.append("Clear the %s first (fight the infected there)." % nest_in(section))
 	if section==land.pass_at():
 		out.append("The road stays free.")
-	elif not land.squares(section).any(touches):
+	elif not touches(section):
 		out.append("It must touch land you own.")
 	return out
 
@@ -449,7 +450,10 @@ func grant_blueprint(kind: String) -> bool:
 
 ## Which map sections a region tag (farmland, shore) covers.
 func region_sections(tag: String) -> Array:
-	return land.tagged(tag)
+	var out: Array=land.tagged(tag)
+	if land.number!=0 and out.any(func(s): return owned.has(s)): # stone or sulphur that is yours serves all your land
+		out+=owned.keys().filter(func(s): return not out.has(s))
+	return out
 
 func building_rect(cells: Array) -> Rect2:
 	var first: Vector2i=cells[0]
@@ -480,7 +484,7 @@ func site_price(item: Dictionary) -> Dictionary:
 	return _shared(base_cost(item["kind"],level),item["kind"],item["anchor"],level)
 
 func _shared(full: Dictionary,kind: String,anchor: Vector2i,level: int) -> Dictionary:
-	var share:=0.5 if level==1 and fallen.get(anchor,"")==kind else land.building_share(section_of(anchor),str(spec(kind).get("role","")))
+	var share:=0.5 if level==1 and fallen.get(anchor,"")==kind else land.building_share(str(spec(kind).get("role","")))
 	if level>1:
 		share*=raise_share
 	if share==1.0:
@@ -567,11 +571,11 @@ func base_cost(kind: String,level: int=1) -> Dictionary:
 
 ## M4-11: the claim cost grows gently with the land you own: the base (balance.json expansion) plus
 ## expansion.step for every expansion.step_sections sections owned (owning 12, the 13th claim costs
-## 45 wood, 29 scrap, 6 food). Derived from `owned`, never saved.
+## 45 wood, 29 scrap, 6 food). Derived from `owned`, never saved. After expansion.most_steps it rises no more.
 func claim_cost_for(owned_count: int) -> Dictionary:
 	var source: Dictionary=cfg["expansion"]
 	var every:=int(source.get("step_sections",0))
-	var steps:=floori(float(maxi(owned_count,0))/float(every)) if every>0 else 0
+	var steps:=mini(int(source.get("most_steps",99)),floori(float(maxi(owned_count,0))/float(every))) if every>0 else 0
 	var step: Dictionary=source.get("step",{})
 	var result: Dictionary={}
 	for k in Ledger.KINDS:
@@ -583,38 +587,17 @@ func claim_cost_for(owned_count: int) -> Dictionary:
 
 ## What this piece of land costs. Home and the ring round it cost the same; in the rim it is more of that and goods
 ## of the deeper chains on top (expansion.rim: one row for the rim, one for the far side of it).
-## With a second square it is a quarter more.
+## Lands are small since none is two squares: the price of each is a part of that (land.json "one_land").
 func claim_cost(section: Vector2i) -> Dictionary:
 	var result:=_claim_cost(section)
 	var share: float=land.price_share(section) # its nest fell fast, or a Pioneer was there
 	if share<1.0:
 		for k in result:
 			result[k]=ceili(float(result[k])*share)
-	if with_it(section)!=NO_SQUARE:
+	if land.has_jobs():
 		for k in result:
-			result[k]=ceili(float(result[k])*float(land.data["with_it"]["price"]))
+			result[k]=ceili(float(result[k])*float(land.data["one_land"]["price"]))
 	return result
-
-const NO_SQUARE:=Vector2i(999,999)
-## The second square of this land, taken by the same claim (sim_land.squares). A land that is one square by itself (a game
-## from before, or what was left over) takes a free one of its belt beside it, the same kind first, and makes it its own.
-func with_it(section: Vector2i) -> Vector2i:
-	if not land.has_jobs() or section==land.HQ or section==land.pass_at():
-		return NO_SQUARE
-	var all: Array=land.squares(section)
-	if all.size()>1:
-		return NO_SQUARE if owned.has(all[1]) else all[1]
-	var best:=NO_SQUARE
-	var best_worth:=-1
-	for d in land.STEPS:
-		var s: Vector2i=section+d
-		if not land.same_belt(section,s) or s==land.HQ or s==land.pass_at() or owned.has(s) or not is_revealed(s) or nest_sections.has(s) or village_sections.has(s) or land.squares(s).size()>1:
-			continue
-		var worth:=2 if land.type_of(s)==land.type_of(section) else 1
-		if worth>best_worth:
-			best=s
-			best_worth=worth
-	return best
 
 func _claim_cost(section: Vector2i) -> Dictionary:
 	var result:=cost("claim")
@@ -648,14 +631,11 @@ func opening_complete(assigned: bool) -> bool:
 func adjacent(section: Vector2i) -> bool:
 	if not Valley.valid_section(section) or section==land.pass_at() or owned.has(section) or not is_revealed(section):
 		return false
-	return land.squares(section).any(touches)
+	return touches(section)
 
-## The nest that lives in this land, in either half ("" = none).
+## The nest that lives in this land ("" = none).
 func nest_in(section: Vector2i) -> String:
-	for s in land.squares(section):
-		if nest_sections.has(s):
-			return str(nest_sections[s])
-	return ""
+	return str(nest_sections.get(section,""))
 
 func touches(section: Vector2i) -> bool:
 	return [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN].any(func(d): return owned.has(section+d))
@@ -676,33 +656,15 @@ func claim(section: Vector2i,_assigned: bool) -> bool:
 	last_result=region_info(section)[0]+" claimed · "+region_info(section)[1]
 	return true
 
-## The job of a land you own. Stores that hold more than they could without it keep it until there is room.
-func give_job(section: Vector2i,job: String) -> Dictionary:
-	if not land.has_jobs() or not land.data["jobs"].has(job) or not owned.has(section) or section==land.HQ:
-		return {"ok":false,"reason":"Pick a land of yours first."}
-	var before: String=land.job_of(section)
-	if before==job:
-		return {"ok":true,"reason":""}
-	var all: Array=land.squares(section).filter(func(s): return owned.has(s))
-	var had: Dictionary=land.jobs.duplicate()
-	for s in all:
-		land.jobs[s]=job
-	for b in buildings:
-		if all.has(section_of(b["anchor"])) and b["kind"] in STORE_KINDS and holder_capacity_of(b)<ledger.holder_total(holder_id(b["kind"],b["anchor"])):
-			land.jobs=had
-			return {"ok":false,"reason":"Its stores are too full for that"}
-	for b in buildings:
-		if all.has(section_of(b["anchor"])):
-			_register_holder(b)
-	revision+=1
-	return {"ok":true,"reason":"%s: %s" % [land.data["jobs"][job]["name"],land.data["jobs"][job]["text"]]}
+## The bonus of a land you own (sim_land.bonus_of).
+func give_job(section: Vector2i,job: String) -> void:
+	land.jobs[section]=job
+	land_changed()
 
-## A land was raised: its stores hold more at once, and whoever kept figures of it looks again.
-func land_changed(section: Vector2i) -> void:
-	var all: Array=land.squares(section)
+## A land was claimed or raised: every store may hold more at once, and whoever kept figures of it looks again.
+func land_changed() -> void:
 	for b in buildings:
-		if all.has(section_of(b["anchor"])):
-			_register_holder(b)
+		_register_holder(b)
 	revision+=1
 
 ## The maps of the last town a save was checked with. Saving the same town again (every few seconds) needs no new
@@ -743,7 +705,7 @@ func _walls() -> Dictionary:
 
 func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool=false) -> AStarGrid2D:
 	var grid:=AStarGrid2D.new()
-	grid.region=Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,Valley.NAV_MAX-Valley.NAV_MIN+1,Valley.NAV_MAX-Valley.NAV_MIN+1)
+	grid.region=Rect2i(Valley.NAV_LOW,Valley.NAV_SIZE)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
 	grid.update()
 	var blocks:=_nav_blocks(block_buildings)
@@ -751,21 +713,20 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 	grid.set_meta("blocks",blocks)
 	# The same solid cells once more as plain bytes (1 = solid): the flood in _reach reads these.
 	var solid:=PackedByteArray()
-	solid.resize(NAV_WIDTH*NAV_WIDTH)
+	solid.resize(NAV_WIDTH*NAV_HEIGHT)
 	var free:=PackedByteArray() # the other way round
-	free.resize(NAV_WIDTH*NAV_WIDTH)
+	free.resize(NAV_WIDTH*NAV_HEIGHT)
 	free.fill(1)
-	for edge in [Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,NAV_WIDTH,1),Rect2i(Valley.NAV_MIN,Valley.NAV_MAX,NAV_WIDTH,1),Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,1,NAV_WIDTH),Rect2i(Valley.NAV_MAX,Valley.NAV_MIN,1,NAV_WIDTH)]:
+	for edge in [Rect2i(NAV_X,NAV_Y,NAV_WIDTH,1),Rect2i(NAV_X,Valley.NAV_HIGH.y,NAV_WIDTH,1),Rect2i(NAV_X,NAV_Y,1,NAV_HEIGHT),Rect2i(Valley.NAV_HIGH.x,NAV_Y,1,NAV_HEIGHT)]:
 		grid.fill_solid_region(edge,true)
 	for i in NAV_WIDTH:
-		solid[i]=1
-		solid[i*NAV_WIDTH]=1
-		solid[i*NAV_WIDTH+NAV_WIDTH-1]=1
-		solid[(NAV_WIDTH-1)*NAV_WIDTH+i]=1
-		free[i]=0
-		free[i*NAV_WIDTH]=0
-		free[i*NAV_WIDTH+NAV_WIDTH-1]=0
-		free[(NAV_WIDTH-1)*NAV_WIDTH+i]=0
+		for at in [i,(NAV_HEIGHT-1)*NAV_WIDTH+i]:
+			solid[at]=1
+			free[at]=0
+	for i in NAV_HEIGHT:
+		for at in [i*NAV_WIDTH,i*NAV_WIDTH+NAV_WIDTH-1]:
+			solid[at]=1
+			free[at]=0
 	var walls:=_walls() if block_buildings else {}
 	if wall:
 		for rect in extra:
@@ -774,13 +735,13 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 	for rect in blocks:
 		var padded: Rect2=rect if walls.has(rect) else rect.grow(ELBOW)
 		# Cell centres are x-23.5,y-23.5: exactly the cells whose centre Rect2.has_point accepts.
-		var low:=Vector2i(maxi(Valley.NAV_MIN+1,ceili(padded.position.x+23.5)),maxi(Valley.NAV_MIN+1,ceili(padded.position.y+23.5)))
-		var high:=Vector2i(mini(Valley.NAV_MAX,ceili(padded.end.x+23.5)),mini(Valley.NAV_MAX,ceili(padded.end.y+23.5)))
+		var low:=Vector2i(maxi(NAV_X+1,ceili(padded.position.x+23.5)),maxi(NAV_Y+1,ceili(padded.position.y+23.5)))
+		var high:=Vector2i(mini(Valley.NAV_HIGH.x,ceili(padded.end.x+23.5)),mini(Valley.NAV_HIGH.y,ceili(padded.end.y+23.5)))
 		if high.x<=low.x or high.y<=low.y:
 			continue
 		grid.fill_solid_region(Rect2i(low,high-low),true)
 		for y in range(low.y,high.y):
-			var row: int=(y-Valley.NAV_MIN)*NAV_WIDTH-Valley.NAV_MIN
+			var row: int=(y-NAV_Y)*NAV_WIDTH-NAV_X
 			for x in range(low.x,high.x):
 				solid[row+x]=1
 				free[row+x]=0
@@ -790,7 +751,7 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 		grid.set_meta("calm_at", rings["at"])
 		for line in rings["lines"]:
 			grid.fill_solid_region(line,true)
-			var row: int=(line.position.y-Valley.NAV_MIN)*NAV_WIDTH-Valley.NAV_MIN
+			var row: int=(line.position.y-NAV_Y)*NAV_WIDTH-NAV_X
 			for x in range(line.position.x,line.end.x):
 				solid[row+x]=1
 				free[row+x]=0
@@ -856,10 +817,10 @@ func _rings_near(a: Vector2,b: Vector2,g: AStarGrid2D) -> Array:
 	return out
 
 static func _nav_index(id: Vector2i) -> int:
-	return (id.y-Valley.NAV_MIN)*NAV_WIDTH+id.x-Valley.NAV_MIN
+	return (id.y-NAV_Y)*NAV_WIDTH+id.x-NAV_X
 
 func nav_id(p: Vector3) -> Vector2i:
-	return Vector2i(clampi(floori(p.x+LIMIT),Valley.NAV_MIN,Valley.NAV_MAX),clampi(floori(p.z+LIMIT),Valley.NAV_MIN,Valley.NAV_MAX))
+	return Vector2i(clampi(floori(p.x+LIMIT),NAV_X,Valley.NAV_HIGH.x),clampi(floori(p.z+LIMIT),NAV_Y,Valley.NAV_HIGH.y))
 
 func nav_point(id: Vector2i) -> Vector3:
 	return Vector3(id.x-23.5,0,id.y-23.5)
@@ -948,7 +909,7 @@ func _nearest_reached(a: Vector2i,b: Vector2i,g: AStarGrid2D) -> Vector2i:
 	var cells: PackedByteArray=reach["cells"]
 	var best:=FAR_OFF
 	var least:=INF
-	for ring in NAV_WIDTH:
+	for ring in NAV_HEIGHT:
 		if float(ring*ring)>least:
 			break
 		for i in range(-ring,ring+1):
@@ -1032,10 +993,8 @@ func open_point_near(p: Vector3) -> Vector3:
 func nearest_valid_cell(kind: String,near: Vector3,actors: Array=[]) -> Vector2i:
 	var cells: Array=[]
 	for section in owned:
-		for x in range(8):
-			for y in range(8):
-				var cell: Vector2i=section*8+Vector2i(x,y)
-				cells.append([(cell_center(cell)-near).length(),cell])
+		for cell in Valley.cells_of(section):
+			cells.append([(cell_center(cell)-near).length(),cell])
 	cells.sort_custom(func(a,b): return a[0]<b[0])
 	for entry in cells:
 		if preview(kind,entry[1],false,actors)["ok"]:
@@ -1101,8 +1060,8 @@ func is_bend(c: Vector2i) -> bool:
 	var home:=section_of(c)
 	if not owned.has(home):
 		return false
-	var at:=c-home*SECTION
-	if (at.x!=0 and at.x!=SECTION-1) or (at.y!=0 and at.y!=SECTION-1):
+	var at:=c-Valley.first_cell(home)
+	if (at.x!=0 and at.x!=SECTION.x-1) or (at.y!=0 and at.y!=SECTION.y-1):
 		return false
 	var way:=Vector2i(-1 if at.x==0 else 1,-1 if at.y==0 else 1)
 	return Valley.valid_section(home+way) and not owned.has(home+way) and owned.has(home+Vector2i(way.x,0)) and owned.has(home+Vector2i(0,way.y))
@@ -1208,7 +1167,7 @@ func _leads_out(g: AStarGrid2D) -> bool:
 	var cells: PackedByteArray=reach["cells"]
 	var i:=cells.find(1)
 	while i>=0:
-		var at:=nav_point(Vector2i(i%NAV_WIDTH+Valley.NAV_MIN,i/NAV_WIDTH+Valley.NAV_MIN))
+		var at:=nav_point(Vector2i(i%NAV_WIDTH+NAV_X,i/NAV_WIDTH+NAV_Y))
 		if not owned.has(section_of(cell_at(at))):
 			return true
 		i=cells.find(1,i+1)
@@ -1285,7 +1244,7 @@ func _still_open(p: Vector3,rect: Rect2,reach: Dictionary,fixed: bool=true) -> b
 		return reach["points"][p]
 	var g: AStarGrid2D=reach["grid"].get_ref()
 	var id:=nav_id(p)
-	var open: bool=Valley.inside(p) and reach["cells"][(id.y-Valley.NAV_MIN)*NAV_WIDTH+id.x-Valley.NAV_MIN]==1 and segment_clear(p,nav_point(id),g)
+	var open: bool=Valley.inside(p) and reach["cells"][(id.y-NAV_Y)*NAV_WIDTH+id.x-NAV_X]==1 and segment_clear(p,nav_point(id),g)
 	if fixed:
 		reach["points"][p]=open
 	return open
@@ -1298,7 +1257,7 @@ func people_reach(p: Vector3) -> bool:
 	if reach.is_empty():
 		return true
 	var id:=nav_id(p)
-	if reach["cells"][(id.y-Valley.NAV_MIN)*NAV_WIDTH+id.x-Valley.NAV_MIN]!=1:
+	if reach["cells"][(id.y-NAV_Y)*NAV_WIDTH+id.x-NAV_X]!=1:
 		return false
 	# Only somebody right beside a wall can be cut off from the middle of the cell they stand in.
 	for x in range(-1,2):
@@ -1307,7 +1266,10 @@ func people_reach(p: Vector3) -> bool:
 				return segment_clear(p,nav_point(id),worker_nav)
 	return true
 
-const NAV_WIDTH:=Valley.NAV_MAX-Valley.NAV_MIN+1
+const NAV_WIDTH:=Valley.NAV_SIZE.x
+const NAV_HEIGHT:=Valley.NAV_SIZE.y
+const NAV_X:=Valley.NAV_LOW.x
+const NAV_Y:=Valley.NAV_LOW.y
 ## Every cell joined to HQ (1 per cell), worked out once per grid. A changed layout makes a new grid.
 func _reach(g: AStarGrid2D) -> Dictionary:
 	if g.has_meta("reach"):
@@ -1327,7 +1289,7 @@ static func _joined_cells(solid: PackedByteArray,free: PackedByteArray,start: in
 	var root:=PackedInt32Array()
 	var home:=-1
 	var above:=0 # the stretches of the row before: above ..< first
-	for y in NAV_WIDTH:
+	for y in NAV_HEIGHT:
 		var first:=from.size()
 		var last:=(y+1)*NAV_WIDTH
 		var i:=solid.find(0,y*NAV_WIDTH)
@@ -1409,7 +1371,7 @@ func _hand_on(reach: Dictionary,rect: Rect2,elbow: float,to: AStarGrid2D) -> voi
 	for x in range(floori(pad.position.x+23.5),ceili(pad.end.x+23.5)+1):
 		for y in range(floori(pad.position.y+23.5),ceili(pad.end.y+23.5)+1):
 			if to.is_in_bounds(x,y) and to.is_point_solid(Vector2i(x,y)):
-				cells[(y-Valley.NAV_MIN)*NAV_WIDTH+x-Valley.NAV_MIN]=0
+				cells[(y-NAV_Y)*NAV_WIDTH+x-NAV_X]=0
 	var points:={}
 	for p in reach["points"]:
 		if not rect.grow(WAY_MARGIN).has_point(Vector2(p.x,p.z)):
@@ -1859,7 +1821,7 @@ func restore_fallen(record: Variant) -> bool:
 	return true
 
 func restore_plans(records: Array) -> bool:
-	if records.size() > owned.size() * SECTION * SECTION:
+	if records.size() > owned.size() * SECTION.x * SECTION.y:
 		return false
 	for record in records:
 		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool:
@@ -1998,7 +1960,7 @@ func holder_capacity_of(building: Dictionary) -> int:
 	var level:=int(building.get("level",1))
 	var capacity:=int(level_spec(building["kind"],level).get("capacity",0))
 	if building["kind"] in STORE_KINDS:
-		capacity=roundi(float(capacity)*land.store_share(section_of(building["anchor"])))+land.extra_store(section_of(building["anchor"]))
+		capacity=roundi(float(capacity)*land.store_share())+land.extra_store()
 	return floori(float(capacity)*store_factor+0.0001)
 
 ## The Town skills: stores that stand hold more at once.

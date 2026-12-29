@@ -74,7 +74,8 @@ func _grow(squares: int, buildings: int, people: int, guards: int, walls: int) -
 		next.sort_custom(func(a, b): return EndValley.section_center(a).length() < EndValley.section_center(b).length())
 		town.owned[next[0]] = true
 		if town.land.has_jobs():
-			town.give_job(next[0], town.land.best_job(next[0]))
+			if town.land.bonus_of(next[0]) != "":
+				town.give_job(next[0], town.land.bonus_of(next[0]))
 	town.revision += 1
 	for kind in HOMES + ["wall", "gate", "guard_tower"]:
 		town.grant_blueprint(kind)
@@ -90,11 +91,9 @@ func _grow(squares: int, buildings: int, people: int, guards: int, walls: int) -
 		i += 1
 	var edge: Array = []
 	for s in town.owned:
-		for x in 8:
-			for y in 8:
-				var cell: Vector2i = s * 8 + Vector2i(x, y)
-				if [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return not town.owned.has(town.section_of(cell + d))):
-					edge.append(cell)
+		for cell in EndValley.cells_of(s):
+			if [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return not town.owned.has(town.section_of(cell + d))):
+				edge.append(cell)
 	edge.sort()
 	var made := 0
 	for cell in edge:

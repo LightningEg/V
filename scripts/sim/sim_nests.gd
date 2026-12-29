@@ -107,6 +107,33 @@ func place(seed_value: int) -> void:
 			row.merge(rim_nest(data, seed_value, row["section"], harder), true)
 	_build(rows + rim_rows(data, seed_value, Valley.all_sections(), taken, float(mood["share"]), harder))
 
+## Each kind of land has monsters of its own (nests.json "homes"; owner, 2026-12-29: "linking the lands, monsters and
+## weapons"). Called once the lands are laid out, for some squares join a neighbour of another kind. Not in land 0.
+func settle() -> void:
+	if sim.settlement.land.number == 0:
+		return
+	var harder := int(luck_of(data, sim.seed_value, sim.settlement.land)["harder"])
+	var rows: Array = []
+	for nest in nests:
+		if nest.has("pass"):
+			continue
+		var row := {"section": nest["section"], "level": nest["level"], "kinds": nest["enemies"].map(func(e): return e.kind)}
+		if int(nest["level"]) > 0:
+			row = rim_nest(data, sim.seed_value, nest["section"], harder, home_of(nest["section"]))
+		rows.append(row)
+	_build(rows)
+
+## Whose land it is: "forest", "open", "scrap" or "farm". Beyond the pass there is no scrapland: what an open land offers
+## decides there.
+func home_of(s: Vector2i) -> String:
+	var land = sim.settlement.land
+	var type: String = land.type_of(s)
+	if land.city != "" and type == "open":
+		for trait_id in data["rim"]["beyond"]:
+			if str(land.region(s).get("trait", "")) == trait_id:
+				return data["rim"]["beyond"][trait_id]
+	return type
+
 func _taken() -> Array:
 	var taken: Array = []
 	for id in sim.neighbors.order:
@@ -133,8 +160,8 @@ static func _lot(seed_value: int, what: String, s: Vector2i) -> RandomNumberGene
 	return rng
 
 ## Who lives in a nest of that land: {section, level, kinds}. `harder`: so many levels above what the land says.
-static func rim_nest(nest_data: Dictionary, seed_value: int, s: Vector2i, harder: int = 0) -> Dictionary:
-	var rim: Dictionary = nest_data["rim"]
+static func rim_nest(nest_data: Dictionary, seed_value: int, s: Vector2i, harder: int = 0, home: String = "") -> Dictionary:
+	var rim: Dictionary = nest_data["rim"]["homes"].get(home, nest_data["rim"])
 	var level := clampi(maxi(1, Valley.depth(s)) + harder, 2, 3)
 	var rule := level_rule(nest_data, level)
 	var rng := _lot(seed_value, "rim infected", s)

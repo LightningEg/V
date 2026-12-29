@@ -29,7 +29,7 @@ static func land_for(sim, kind: String) -> Dictionary:
 				continue
 			var right: bool = tags.is_empty() or tags.any(func(t): return town.region_sections(t).has(s))
 			# The rim (Valley.depth) last: dear and dangerous. The outer land asks for coins on top. Then the nearest to HQ.
-			var rank := [0 if right else 1, Valley.depth(s) if Valley.is_rim(s) else 0, Commands.claim_coins(sim, s), (town.cell_center(s * 8 + Vector2i(4, 4)) - town.HQ).length_squared()]
+			var rank := [0 if right else 1, Valley.depth(s) if Valley.is_rim(s) else 0, Commands.claim_coins(sim, s), (town.cell_center(Valley.middle_cell(s)) - town.HQ).length_squared()]
 			if best.is_empty() or rank < best["rank"]:
 				best = {"section": s, "coins": rank[2], "right": right, "rank": rank}
 	return best
@@ -69,6 +69,6 @@ static func press(world, id: String) -> void:
 			if world.overview.active:
 				# The card lies over the middle of the map: the land shows above it.
 				var screen: Vector2 = world.get_viewport().get_visible_rect().size
-				world.overview.focus = world.settlement.cell_center(s * 8 + Vector2i(4, 4)) + Vector3(0, 0, world.overview.size * screen.y / screen.x * 0.27)
+				world.overview.focus = world.settlement.cell_center(Valley.middle_cell(s)) + Vector3(0, 0, world.overview.size * screen.y / screen.x * 0.27)
 	world._refresh_selection()
 	world._update_hud()

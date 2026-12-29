@@ -32,7 +32,7 @@ func stock(sim: SimWorld, goods: Dictionary) -> void:
 		sim.inventory.receive_worker(good, int(goods[good]))
 func spot(sim: SimWorld, kind: String, section: Vector2i = Vector2i(1, 1)) -> Vector2i:
 	for x in range(section.x * 8, section.x * 8 + 8):
-		for y in range(section.y * 8, section.y * 8 + 8):
+		for y in range(preload("res://scripts/core/valley.gd").first_cell(section).y, preload("res://scripts/core/valley.gd").first_cell(section).y + 9):
 			for rotated in [false, true]:
 				if sim.settlement.preview(kind, Vector2i(x, y), rotated, [])["ok"]:
 					return Vector2i(x, y)

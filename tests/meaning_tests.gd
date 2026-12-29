@@ -43,14 +43,13 @@ func wait(sim, most: int, done: Callable) -> int:
 
 func own_land(sim, kinds: Array = []) -> Vector2i:
 	for s in sim.settlement.owned:
-		if s != sim.settlement.land.HQ and (kinds.is_empty() or kinds.has(sim.settlement.land.type_of(s))) and sim.settlement.land.squares(s).all(func(q): return sim.settlement.owned.has(q)):
+		if s != sim.settlement.land.HQ and (kinds.is_empty() or kinds.has(sim.settlement.land.type_of(s))):
 			return s
 	# None yet: the nearest one becomes yours.
 	for s in Valley2.all_sections():
 		if s == sim.settlement.land.HQ or sim.settlement.owned.has(s) or not Valley2.is_home(s) or (not kinds.is_empty() and not kinds.has(sim.settlement.land.type_of(s))):
 			continue
-		for q in sim.settlement.land.squares(s):
-			sim.settlement.owned[q] = true
+		sim.settlement.owned[s] = true
 		sim.settlement.revision += 1
 		return s
 	return Vector2i.MAX
@@ -340,8 +339,7 @@ func _settlers() -> void:
 	w.casualty("dead")
 	go(sim, 80)
 	check(not out.lives_out(w), "who dies lives there no more")
-	for q in sim.settlement.land.squares(s):
-		sim.settlement.owned.erase(q)
+	sim.settlement.owned.erase(s)
 	go(sim, 80)
 	check(out.homes.is_empty(), "nor anybody on lost land")
 	check(sim.workers.filter(func(x): return x.health_status == "healthy" and x.requested_role == "gatherer").all(func(x): return x.cap < x.pack * 4), "back in town they carry what they did")
@@ -351,16 +349,16 @@ func _raising() -> void:
 	var s := own_land(sim)
 	var out = sim.out
 	var land = sim.settlement.land
-	check(not out.raise(s)["ok"], "a land without a job cannot be raised (%s)" % out.raise_problem(s))
+	check(not out.raise(s)["ok"], "a land without a bonus cannot be raised (%s)" % out.raise_problem(s))
 	sim.settlement.give_job(s, "work")
 	var cost: Dictionary = out.raise_cost(s)
 	var had: int = sim.inventory.available(cost.keys()[0])
-	var before: float = land.job_figure(s, "faster", 1.0)
+	var before: float = land.adds(s, "faster", "loom")
 	check(sim.apply({"cmd": "land", "action": "raise", "section": s})["ok"] and sim.inventory.available(cost.keys()[0]) == had - int(cost.values()[0]), "a tap sends an Engineer, the goods are taken once")
 	check(not out.raise(s)["ok"], "one at a time on a land")
 	var id: int = out.works[0]["who"]
 	var took := wait(sim, 3000, func(): return out.level(s) == 1)
-	check(took < 3000 and is_equal_approx(land.job_figure(s, "faster", 1.0), before + 0.1), "raised: machines there are faster (%d steps)" % took)
+	check(took < 3000 and is_equal_approx(land.adds(s, "faster", "loom"), before + 0.04), "raised: machines there are faster (%d steps)" % took)
 	check(not out.is_out(id) and int(out.raise_cost(s).values()[0]) > int(cost.values()[0]) and out.raise_seconds(s) > 60.0, "the Engineer goes back; the next one costs more and takes longer")
 	# What if they have to run for cover in the middle of it?
 	out.raise(s)
@@ -385,13 +383,13 @@ func _raising() -> void:
 	check(wait(sim, 4000, func(): return out.level(s) == 2) < 4000 and out.works.is_empty(), "another one finishes it, nothing is paid again (%d, %d)" % [had, sim.inventory.available(cost.keys()[0])])
 	# What if the job is changed? The level belongs to the land.
 	sim.settlement.give_job(s, "homes")
-	check(land.more_beds(s) == 2 and land.level_of(s) == 2, "as Homes the same land gives more beds")
+	check(land.more_beds() == 2 and land.level_of(s) == 2, "as Homes the same land gives more beds")
 	sim.settlement.give_job(s, "stores")
-	check(is_equal_approx(land.store_share(s), 2.0), "as Stores more room")
+	check(is_equal_approx(land.store_share(), 1.2), "as Stores more room")
 	sim.settlement.give_job(s, "guard")
-	check(land.reach_factor(s * 8) >= 1.29 and is_equal_approx(land.hit_factor(s * 8), 1.2), "as Guard its towers reach further and hit harder")
+	check(land.reach_factor() >= 1.069 and is_equal_approx(land.hit_factor(), 1.15), "as Guard its towers reach further and hit harder")
 	land.levels[s] = 500
-	check(land.job_figure(s, "reach", 1.0) > 1.6 and land.reach_factor(s * 8) <= 1.6 * float(land.trait_of(s).get("reach", 1.0)) + 0.001, "but reach has an end")
+	check(land.adds(s, "reach") > 0.6 and is_equal_approx(land.reach_factor(), 1.6) and land.full("guard") and out.raise_problem(s) == "It cannot get any better.", "but reach has an end, and then nobody pays for more")
 	land.levels[s] = 2
 	# By itself: only from plenty, only with an Engineer who has nothing to do.
 	sim.settlement.give_job(s, "work")
@@ -418,7 +416,7 @@ func _pioneers() -> void:
 	var id: int = out.scouts[0]["who"]
 	check(wait(sim, 3000, func(): return sim.workers[id].away) < 3000, "they walk to the edge and are gone")
 	check(wait(sim, 1000, func(): return out.scouts.is_empty()) < 1000 and not sim.workers[id].away, "and come back")
-	check(town.land.squares(target).all(func(q): return town.is_revealed(q)) and is_equal_approx(town.land.price_share(target), 0.7) and int(town.claim_cost(target).values()[0]) < int(price.values()[0]), "the land is seen and costs less")
+	check(town.is_revealed(target) and is_equal_approx(town.land.price_share(target), 0.7) and int(town.claim_cost(target).values()[0]) < int(price.values()[0]), "the land is seen and costs less")
 	check(not out.ahead(target)["ok"], "once for each land")
 	# A nest there is hurt, and nobody of it dies.
 	var nest: Dictionary = sim.nests.nests.filter(func(one): return not one.has("pass"))[0]
@@ -432,8 +430,7 @@ func _pioneers() -> void:
 	check(not out.scouts.is_empty(), "switched on they go by themselves")
 	if not out.scouts.is_empty():
 		var who: int = out.scouts[0]["who"]
-		for q in town.land.squares(out.scouts[0]["land"]):
-			town.owned[q] = true
+		town.owned[out.scouts[0]["land"]] = true
 		go(sim, 3)
 		check(not out.is_out(who) and not sim.workers[who].away, "the land is yours by now: they come back")
 	check(OutThere.valid_data(out.snapshot(), sim.workers.size()), "it can be saved")
@@ -446,7 +443,7 @@ func _neighbours() -> void:
 	var best := {}
 	for s in Valley2.all_sections():
 		for d in [Vector2i.RIGHT, Vector2i.DOWN]:
-			if best.is_empty() and Valley2.valid_section(s + d) and s != land.HQ and s + d != land.HQ and land.LAND_GOOD.has(land.type_of(s)) and land.type_of(s) == land.type_of(s + d) and not land.squares(s).has(s + d):
+			if best.is_empty() and Valley2.valid_section(s + d) and s != land.HQ and s + d != land.HQ and land.LAND_GOOD.has(land.type_of(s)) and land.type_of(s) == land.type_of(s + d):
 				best = {s: true, s + d: true}
 	if best.is_empty():
 		print("SKIP: no two lands of a kind touch here")
@@ -476,7 +473,7 @@ func _all_at_once() -> void:
 				0, 1: sim.apply({"cmd": "land", "action": "settle", "section": s, "delta": 1 if rng.randf() < 0.6 else -1})
 				2: sim.apply({"cmd": "land", "action": "raise", "section": s})
 				3: sim.apply({"cmd": "land", "action": "ahead", "section": s})
-				4: sim.apply({"cmd": "land_job", "cell": s, "job": ["work", "homes", "stores", "guard"][rng.randi() % 4]})
+				4: sim.apply({"cmd": "strategy", "action": "claim", "id": "claim", "cell": s})
 				5: sim.apply({"cmd": "trips", "action": "send", "place": "bus_yard", "guards": 1 + rng.randi() % 4, "stage": rng.randi() % 3, "along": {"engineer": rng.randf() < 0.5, "pioneer": true}})
 				6: sim.apply({"cmd": "trips", "action": "back"})
 				7: sim.apply({"cmd": "trips", "action": "fit", "station": spots[rng.randi() % spots.size()], "part": part if rng.randf() < 0.7 else ""})

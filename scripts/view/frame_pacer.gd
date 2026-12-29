@@ -8,6 +8,10 @@ const GOAL := 60
 const CALM := 30
 const LOWEST := 0.6
 const STEP := 0.1
+## Points of the 3D world drawn to begin with, and at most: a phone of 1080 x 2400 has 2.6 million, and starting there
+## meant six slow seconds before the first steps down had helped. A smaller screen gets every point it has.
+const FIRST := 1200000.0
+const MOST := 1800000.0
 ## Seconds of play one judgement is based on.
 const WINDOW := 1.5
 ## Seconds of smooth play before a higher resolution is tried again, longer after each try that failed.
@@ -19,6 +23,7 @@ const LONGEST := 600.0
 const TRY_FULL := 300.0
 var on := false
 var scale := 1.0
+var top := 1.0
 var goal := GOAL
 var _time := 0.0
 var _frames := 0
@@ -40,7 +45,8 @@ var _list_moves := false
 
 func start(wanted: bool) -> void:
 	on = wanted
-	scale = 1.0
+	top = _share(MOST)
+	scale = _share(FIRST) if wanted else 1.0
 	goal = GOAL
 	_time = 0.0
 	_frames = 0
@@ -56,7 +62,17 @@ func start(wanted: bool) -> void:
 	_apply()
 	set_process(on)
 
+func _share(points: float) -> float:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return 1.0
+	var window := get_window().size
+	return clampf(sqrt(points / maxf(1.0, float(window.x) * float(window.y))), LOWEST, 1.0)
+
 func _process(delta: float) -> void:
+	if get_viewport().disable_3d: # a page covers the world: that says nothing about the world
+		_time = 0.0
+		_frames = 0
+		return
 	# A list under the finger gets every picture the phone can make, also when the world is held at a calm 30.
 	if TouchScroll.moving != _list_moves:
 		_list_moves = TouchScroll.moving
@@ -88,8 +104,8 @@ func judge(ms: float) -> void:
 			if goal == CALM:
 				goal = GOAL
 				_wait = minf(_wait * 2.0, LONGEST)
-			elif scale < 1.0:
-				scale = minf(1.0, scale + STEP)
+			elif scale < top - 0.01:
+				scale = minf(top, scale + STEP)
 				_wait = minf(_wait * 1.5, LONGEST)
 			elif plain:
 				if _smooth_full < maxf(TRY_FULL, _wait):
@@ -111,7 +127,7 @@ func judge(ms: float) -> void:
 			plain = false
 			_plain_no_use = true
 		else:
-			scale = minf(1.0, scale + STEP)
+			scale = minf(top, scale + STEP)
 			_no_use = true
 		_before = 0.0
 		if far:

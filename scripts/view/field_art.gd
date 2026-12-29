@@ -281,7 +281,7 @@ static func _terrain_patches(parent: Node3D) -> void:
 		var sz:=rng.randf_range(0.35,1.2)
 		var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(sx,1,sz))
 		batch.set_instance_transform(i,Transform3D(basis,p))
-		var index:=clampi(int((p.z+24.0)/16.0),0,2)*3+clampi(int((p.x+24.0)/16.0),0,2)
+		var index:=clampi(int((p.z+26.0)/18.0),0,2)*3+clampi(int((p.x+24.0)/16.0),0,2)
 		var tint:=colors[index].darkened(0.13) if i%3==0 else colors[index].lightened(0.10)
 		batch.set_instance_color(i,tint)
 	var inst:=MultiMeshInstance3D.new()

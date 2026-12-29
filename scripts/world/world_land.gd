@@ -27,9 +27,13 @@ var views: Array = []
 func _init(owner_world) -> void:
 	world = owner_world
 
+## The ground in the colours of the land, a little trodden where it is yours.
+func paint() -> void:
+	LookPass.paint_land(world, colours(world.settlement.land), types(world.settlement.land))
+
 ## Everything anew: at the start and after a load.
 func show_land() -> void:
-	LookPass.paint_land(world, colours(world.settlement.land), types(world.settlement.land))
+	paint()
 	dress.build(world)
 	world.strategy_panel.name_land(world.settlement)
 	name_lands()
@@ -52,12 +56,8 @@ func name_lands() -> void:
 	for child in world.get_children():
 		if child is Label3D and child.has_meta("region_marker"):
 			var s: Vector2i = child.get_meta("section")
-			var all: Array = land.squares(s)
-			var both: bool = all.size() > 1 and all.all(world.settlement.is_revealed)
-			child.text = str(world.settlement.region_info(s)[0]) if not both or MapLayer._first(land, s) else ""
+			child.text = str(world.settlement.region_info(s)[0])
 			child.position = Valley.section_center(s) + Vector3(0, 0.45, 0)
-			if both:
-				child.position = (Valley.section_center(all[0]) + Valley.section_center(all[1])) * 0.5 + Vector3(0, 0.45, 0)
 
 static func colours(land) -> Image:
 	var img := Image.create(ACROSS, ACROSS, false, Image.FORMAT_RGBA8)
@@ -100,9 +100,11 @@ func apply_event(event: Dictionary) -> bool:
 			world.hud.toast.push("You arrive with %s" % event["text"], "★")
 		"land_job":
 			world._sync_buildings()
-			LookPass.paint_land(world, colours(world.settlement.land), types(world.settlement.land))
+			paint()
 			var job: Dictionary = world.settlement.land.data["jobs"][event["job"]]
-			world.hud.toast.push("%s%s" % [job["name"], ". A %s stands there" % world.settlement.spec(event["building"])["name"] if event["building"] != "" else ""], "★")
+			world.hud.toast.push("%s%s" % [job["text"], ". A %s stands there" % world.settlement.spec(event["building"])["name"] if event["building"] != "" else ""], "★")
+		"land_step":
+			world.hud.toast.push("%d lands: everybody works %d%% faster%s" % [int(event["lands"]), roundi(float(event["work"]) * 100.0), ". That is the most" if event["last"] else ""], "★")
 		"place_seen":
 			world.news.forget("land") # this line names the land too
 			world.news.tell("%s in the %s" % [event["name"], event["land"]], "★")

@@ -5,6 +5,7 @@ extends RefCounted
 ## (Settlers about 20 minutes, Engineers about 1.5 hours) are measurements, not pacing gates.
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const EngineersRoad = preload("res://scripts/core/engineers_road.gd")
 const Orders = preload("res://scripts/tools/bot_orders.gd")
@@ -401,15 +402,10 @@ func skip_planned(kind: String) -> void:
 func _find_cell(sim, kind: String, near: Vector3 = Layout.HQ_PAD) -> Vector2i:
 	var cells: Array = []
 	for section in sim.settlement.owned:
-		for x in range(8):
-			for y in range(8):
-				var cell: Vector2i = section * 8 + Vector2i(x, y)
-				var c: Vector3 = sim.settlement.cell_center(cell)
-				cells.append([Rules.planar_delta(near, c).length(), cell])
+		for cell in Valley.cells_of(section):
+			var c: Vector3 = sim.settlement.cell_center(cell)
+			cells.append([Rules.planar_delta(near, c).length(), cell])
 	cells.sort_custom(func(a, b): return a[0] < b[0])
-	if sim.land.YARDS.has(kind): # on its own kind of land first, like a player who read the land's card
-		var liked: Array = cells.filter(func(entry): return sim.land.at_home(kind, sim.settlement.section_of(entry[1])))
-		cells = liked + cells.filter(func(entry): return not liked.has(entry))
 	for entry in cells:
 		if sim.settlement.preview(kind, entry[1], false, [])["ok"]:
 			return entry[1]

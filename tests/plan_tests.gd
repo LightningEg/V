@@ -177,94 +177,32 @@ func _rich(sim) -> void:
 	for g in most:
 		sim.inventory.receive_worker(g, maxi(0, most[g] - sim.inventory.stock_of(g)))
 
+## The bonus of a land (link_tests.gd holds the rest): nobody picks it, it is drawn for the run.
 func _jobs() -> void:
 	var sim := make(151)
 	var town = sim.settlement
 	_rich(sim)
-	var target := Vector2i(0, 1)
-	for s in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 2)]:
-		if town.adjacent(s) and town.with_it(s) != town.NO_SQUARE:
-			target = s
-			break
-	if not town.adjacent(target):
-		check(false, "a land to claim")
-		return
-	var second: Vector2i = town.with_it(target)
-	var alone: Dictionary = town._claim_cost(target)
-	check(second != town.NO_SQUARE and town.claim_cost(target).keys().all(func(g): return int(town.claim_cost(target)[g]) == ceili(float(alone[g]) * 1.25)), "with a second square a land costs a quarter more")
-	var points: int = sim.raids.price_of_land(target)
-	var had: int = town.buildings.size()
-	var done: Dictionary = sim.apply({"cmd": "strategy", "action": "claim", "id": "stores", "cell": target})
-	check(done["ok"] and town.owned.has(target) and town.owned.has(second), "one claim, two squares (%s)" % str(done.get("reason", "")))
-	_one_land(sim, target, second)
-	check(town.land.job_of(target) == "stores" and town.land.job_of(second) == "stores", "both have the job that was chosen")
-	check(town.buildings.size() == had + 1 and town.buildings.back()["kind"] in ["warehouse", "depot"], "it brings one building of its job")
-	check(points >= 1, "the card says how much stronger attacks get (+%d)" % points)
-	var store: Dictionary = town.buildings.back()
-	var plain := int(town.level_spec(store["kind"], 1)["capacity"])
-	check(town.holder_capacity_of(store) >= roundi(plain * 1.5) and sim.inventory.holder_capacity(town.holder_id(store["kind"], store["anchor"])) == town.holder_capacity_of(store), "its stores hold half as much again (%d, %d)" % [plain, town.holder_capacity_of(store)])
-	had = town.buildings.size()
-	check(sim.apply({"cmd": "land_job", "cell": target, "job": "homes"})["ok"] and town.buildings.size() == had, "another job later, and no second building")
-	check(town.price("house", target * 8 + Vector2i(3, 3))["planks"] < town.cost("house")["planks"], "Houses cost less there")
-	sim.apply({"cmd": "land_job", "cell": target, "job": "work"})
-	check(sim.run_factor({"kind": "workshop", "anchor": target * 8}) > 0.0 and town.land.work_factor("loom", target * 8) >= 1.3, "work makes machines faster there")
-	sim.apply({"cmd": "land_job", "cell": target, "job": "guard"})
-	check(town.land.reach_factor(target * 8) >= 1.2 and town.land.work_factor("loom", target * 8) < 1.3, "guard lets towers reach further, and the work bonus is gone")
-	check(not sim.apply({"cmd": "land_job", "cell": Vector2i(5, 5), "job": "work"})["ok"], "only land you own has a job")
-	check(town.land.valid_data(town.land.snapshot(), cfg["content"]), "the jobs can be saved")
-	var old := make(0)
-	check(old.settlement.with_it(Vector2i(0, 1)) == old.settlement.NO_SQUARE and not old.settlement.land.has_jobs(), "none of it in the land as it always was")
-
-## Owner, 2026-12-27: "you are giving me two lands, not a lot of one land".
-func _one_land(sim, a: Vector2i, b: Vector2i) -> void:
-	var land = sim.settlement.land
-	check(land.info(a) == land.info(b) and land.type_of(a) == land.type_of(b) and land.trait_of(a) == land.trait_of(b) and land.squares(a) == [a, b], "both squares are one land: one name, one kind, one trait (%s)" % str(land.info(a)))
-	var type: String = land.type_of(a)
-	check(land.lands_of([type], {Vector2i(1, 1): true, a: true, b: true}) == 1, "and it counts once")
-	sim.apply({"cmd": "land_job", "cell": b, "job": "work"})
-	check(land.job_of(a) == "work" and land.job_of(b) == "work", "a new job is for all of it")
-	sim.apply({"cmd": "land_job", "cell": a, "job": "stores"})
-	var pairs := 0
-	var wrong := 0
-	for number in range(1, 13):
-		var other := make(number)
-		var ground = other.settlement.land
-		var kinds := {}
-		for s in Valley.all_sections():
-			var all: Array = ground.squares(s)
-			pairs += all.size() - 1
-			kinds[ground.type_of(s)] = true
-			var nests: int = all.filter(func(at): return not other.nests.nest_at(at).is_empty()).size()
-			wrong += int(all.size() > 2 or nests > 1 or not ground.same_belt(all[0], all[-1]) or all.size() == 2 and (all.has(ground.HQ) or all.has(ground.pass_at()) or all.any(func(at): return other.settlement.village_sections.has(at))))
-		wrong += int(not Land.valid_data(ground.snapshot(), other.config["content"]) or kinds.size() != 4)
-		var home := {}
-		for s in Valley.all_sections():
-			if Valley.is_home(s) and s != ground.HQ:
-				home[ground.type_of(s)] = true
-		wrong += int(home.size() < 4)
-	check(wrong == 0, "in 12 runs a land is two squares at most, in one belt, with one nest at most, and home keeps every kind (%d wrong)" % wrong)
-	# Claimed from its far half, one half still in the fog: refused without goods and nothing is seen; then all of it at once.
-	var town = make(19).settlement
-	var far := Vector2i(99, 99)
+	var target := Vector2i.MAX
 	for s in Valley.all_sections():
-		var all: Array = town.land.squares(s)
-		if all.size() == 2 and not Valley.is_home(s) and Valley.depth(s) == 1 and town.nest_in(s) == "" and not town.touches(s):
-			for d in town.land.STEPS:
-				if Valley.is_home(all[1] + d):
-					far = s
-					town.owned[all[1] + d] = true
-	check(far.x < 90, "fixture: a land beside home, from its far half")
-	var run := make(19)
-	run.settlement.owned.merge(town.owned)
-	run.settlement.revealed[far] = true
-	var near: Vector2i = run.settlement.land.squares(far)[1]
-	run.neighbors.coins = 900
-	check(not run.apply({"cmd": "strategy", "action": "claim", "cell": far})["ok"] and not run.settlement.is_revealed(near), "without the goods nothing is claimed and nothing seen")
-	_rich(run)
-	run.neighbors.coins = 900
-	var done: Dictionary = run.apply({"cmd": "strategy", "action": "claim", "cell": far})
-	check(done["ok"] and run.settlement.owned.has(far) and run.settlement.owned.has(near) and run.settlement.is_revealed(near), "one claim takes both halves, the near one first (%s)" % str(done["reason"]))
-	check(pairs / 2 / 12 >= 16, "most lands have the double space (%d a run)" % (pairs / 2 / 12))
+		if Valley.is_home(s) and s != town.land.HQ and town.nest_in(s) == "" and town.land.bonus_of(s) != "":
+			target = s
+	if target == Vector2i.MAX:
+		check(false, "a land with a bonus at home")
+		return
+	town.revealed[target] = true
+	for d in town.land.STEPS:
+		if Valley.is_home(target + d):
+			town.owned[target + d] = true
+	var had: int = town.buildings.size()
+	var points: int = sim.raids.price_of_land(target)
+	var bonus: String = town.land.bonus_of(target)
+	var done: Dictionary = sim.apply({"cmd": "strategy", "action": "claim", "id": "guard", "cell": target})
+	check(done["ok"] and town.owned.has(target) and town.land.job_of(target) == bonus, "a claim gives the bonus of that land, whatever is asked for (%s, %s)" % [bonus, str(done.get("reason", ""))])
+	check(town.buildings.size() == had + 1, "it brings one building")
+	check(points >= 1, "the card says how much stronger attacks get (+%d)" % points)
+	check(not sim.apply({"cmd": "land_job", "cell": target, "job": "homes"})["ok"] and town.land.job_of(target) == bonus, "nobody can change it")
+	check(town.land.valid_data(town.land.snapshot(), cfg["content"]), "it can be saved")
+	check(not make(0).settlement.land.has_jobs(), "none of it in the land as it always was")
 
 func _plan() -> void:
 	var sim := make(151)
@@ -356,9 +294,10 @@ func _whole() -> void:
 	sim.skills.gifts_changed()
 	_rich(sim)
 	for s in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 2)]:
-		if world.settlement.adjacent(s) and world.strategy_command("claim", "stores", s):
+		if world.settlement.adjacent(s) and world.strategy_command("claim", "claim", s):
 			break
-	check(world.settlement.land.jobs.size() >= 1, "a land is claimed with a job in the real game (%s)" % world.settlement.last_result)
+	check(world.settlement.owned.size() == 2, "a land is claimed in the real game (%s)" % world.settlement.last_result)
+	world.settlement.give_job(world.settlement.owned.keys()[1], "guard")
 	var data: Dictionary = Save.capture(world).duplicate(true)
 	check(not Save.decode(data, world.config).is_empty(), "a whole game with all of it can be saved")
 	var staged: Dictionary = Save.decode(data, world.config)
@@ -369,8 +308,6 @@ func _whole() -> void:
 		var jobs: Dictionary = world.settlement.land.jobs.duplicate()
 		world._restore_session(staged)
 		check(is_equal_approx(world.sim.raids.danger, 3.4) and world.sim.steps.taken == {"first": "swap", "weapon": "land"} and world.settlement.land.jobs == jobs and world.settlement.land_share < 0.8, "and it all comes back: danger, gifts, jobs")
-	for s in world.settlement.land.jobs.keys(): # stores of a save from before hold what they always held
-		world.settlement.give_job(s, "guard")
 	var before: Dictionary = Save.capture(world).duplicate(true)
 	before.erase("steps")
 	before["raids"].erase("danger")
@@ -394,6 +331,6 @@ func _whole() -> void:
 	for s in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 2)]:
 		var model: Dictionary = SectionCard.model(world, s)
 		if world.settlement.owned.has(s) or world.settlement.adjacent(s):
-			check(model.get("tiles", []).size() == 4, "the card of a land shows its four jobs")
+			check(model.get("tiles", []).is_empty(), "nobody picks the bonus of a land: its card has nothing to tap for it")
 	Save.clear(SAVE_PATH)
 	world.queue_free()

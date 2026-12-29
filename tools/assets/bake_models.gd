@@ -39,6 +39,10 @@ func _run() -> void:
 	var Places: GDScript = load("res://scripts/view/look/landmarks.gd")
 	for kind in Places.LOOKS:
 		Baked.mesh("place_" + kind, Places.draw.bind(kind))
+	var Dress: GDScript = load("res://scripts/view/look/land_dress.gd")
+	for land in Dress.THINGS:
+		for thing in Dress.THINGS[land]:
+			Baked.mesh("dress_" + thing, Dress._draw.bind(thing))
 	Baked.mesh("trip_camp", load("res://scripts/view/look/trip_look.gd").draw_camp)
 	# What people and attackers wear and hold.
 	var Actor: GDScript = load("res://scripts/view/actor_model.gd")

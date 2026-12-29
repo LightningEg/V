@@ -10,11 +10,11 @@ const MapLayer = preload("res://scripts/ui/map_layer.gd")
 const Sheet = preload("res://scripts/ui/sign_sheet.gd")
 const SIDE := 120.0
 const SIDE_MAP_OPEN := 56.0
-## Picture pixels per metre (the whole valley is 512 x 512) and screen pixels per metre.
+## Picture pixels per metre (the whole valley is 512 x 576) and screen pixels per metre.
 const PX := 4.0
 const VIEW := 2.5
-const ORIGIN := Vector2(-Valley.WORLD_MIN, -Valley.WORLD_MIN)
-const BAKE_SIZE := int((Valley.WORLD_MAX - Valley.WORLD_MIN) * PX)
+const ORIGIN := -Valley.LOW
+const BAKE_SIZE := Vector2i((Valley.HIGH - Valley.LOW) * PX)
 const BAKE_MS := 1000
 const MARKS_MS := 300
 const TAP_SLOP := 12.0
@@ -85,10 +85,10 @@ func _ready() -> void:
 	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ground)
 	ground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_image = Image.create(BAKE_SIZE, BAKE_SIZE, false, Image.FORMAT_RGBA8)
+	_image = Image.create(BAKE_SIZE.x, BAKE_SIZE.y, false, Image.FORMAT_RGBA8)
 	_image.fill(UNKNOWN)
 	_texture = ImageTexture.create_from_image(_image)
-	land = _picture(self, _texture, Vector2.ONE * BAKE_SIZE / PX * VIEW)
+	land = _picture(self, _texture, Vector2(BAKE_SIZE) / PX * VIEW)
 	marks = _layer(self, _draw_marks)
 	marks.size = land.size
 	hero = _picture(self, Kit.texture("navigation"), Vector2(18, 18))

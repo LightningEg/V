@@ -424,6 +424,15 @@ static func rim_nests_problem(data: Dictionary, enemies: Dictionary, goods: Dict
 	# One that runs through walls or lets others out does not fit in a nest.
 	if not rim.get("bosses") is Array or rim["bosses"].is_empty() or not rim["bosses"].all(func(k): return enemies.has(k) and bool(enemies[k].get("boss", false)) and str(enemies[k].get("attack", "")) != "charge" and not enemies[k].has("brood")):
 		return "nests.rim: bosses that stay in their place"
+	# Whose land it is decides who lives there; bosses as above.
+	if not rim.get("homes") is Dictionary or not ["forest", "open", "scrap", "farm"].all(func(type): return rim["homes"].get(type) is Dictionary):
+		return "nests.rim.homes: forest, open, scrap and farm"
+	for type in rim["homes"]:
+		var home: Dictionary = rim["homes"][type]
+		if not home.get("kinds") is Dictionary or home["kinds"].is_empty() or not home["kinds"].keys().all(func(k): return rim["kinds"].has(k) and _num(home["kinds"][k]) and float(home["kinds"][k]) > 0.0) or not home.get("bosses") is Array or home["bosses"].is_empty() or not home["bosses"].all(func(k): return rim["bosses"].has(k)):
+			return "nests.rim.homes.%s: kinds and bosses of the rim" % type
+	if not rim.get("beyond") is Dictionary or not rim["beyond"].values().all(func(type): return rim["homes"].has(type)):
+		return "nests.rim.beyond: a home for each trait"
 	if not rim.get("levels") is Array or rim["levels"].size() != 2:
 		return "nests.rim: two levels"
 	for level in rim["levels"]:

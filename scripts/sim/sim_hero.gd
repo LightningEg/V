@@ -30,8 +30,8 @@ var route: Array[Vector3] = []
 ## Playable half-extent of the home town (kept for older callers) and the valley bounds the hero
 ## is clamped to (Phase A: the valley's walls' inner face minus the body radius).
 var limit := 23.0
-var lo := -23.0
-var hi := 23.0
+var lo := Vector2(-23, -23)
+var hi := Vector2(23, 23)
 
 func configure(spawn_point: Vector3, speed: float, half_extent: float) -> void:
 	spawn = spawn_point
@@ -39,8 +39,8 @@ func configure(spawn_point: Vector3, speed: float, half_extent: float) -> void:
 	move_speed = speed
 	limit = half_extent
 	var margin := 24.0 - half_extent
-	lo = Valley.WORLD_MIN + margin
-	hi = Valley.WORLD_MAX - margin
+	lo = Valley.LOW + Vector2(margin, margin)
+	hi = Valley.HIGH - Vector2(margin, margin)
 
 func attacking() -> bool:
 	return attack_phase != "idle"
@@ -132,8 +132,8 @@ func _follow_route(delta: float, colliders: Array) -> void:
 		route.pop_front()
 
 func _resolve(point: Vector3, colliders: Array) -> Vector3:
-	point.x = clampf(point.x, lo, hi)
-	point.z = clampf(point.z, lo, hi)
+	point.x = clampf(point.x, lo.x, hi.x)
+	point.z = clampf(point.z, lo.y, hi.y)
 	for pass_index in range(2):
 		for rect in colliders:
 			var r: Rect2 = rect

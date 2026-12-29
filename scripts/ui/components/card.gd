@@ -172,6 +172,16 @@ func _facts(items: Array) -> void:
 				(fact.get_child(1) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				(fact.get_child(1) as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
+## A face, how many, and the weapons made for it (fit_lines.gd).
+func _fits(rows: Array) -> void:
+	for one in rows:
+		var r := _flow("Fit_" + str(one["kind"]), 8)
+		Kit.picture(r, Kit.enemy_texture(str(one["kind"])), 30)
+		Kit.label(r, "%s ×%d" % [one["name"], int(one["n"])], 16)
+		for art in one["weapons"]:
+			Kit.picture(r, Kit.item_texture(str(art)), 28)
+		Kit.label(r, str(one["more"]), 16, Kit.GOOD)
+
 func _flow(id: String, gap: int) -> HFlowContainer:
 	var r := Kit.flow(self, gap)
 	r.name = id
@@ -363,6 +373,7 @@ func _build() -> void:
 		_about(str(model.get("about", "")), str(model.get("look", "")))
 	_facts(model.get("more_facts" if second else "facts", []))
 	if not second:
+		_fits(model.get("fits", []))
 		_gives(model.get("gives", []))
 	if not second:
 		_order(model.get("order", {}))

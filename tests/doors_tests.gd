@@ -168,7 +168,7 @@ func _crowded() -> void:
 	for s in town.owned:
 		for x in 8:
 			for y in 8:
-				all.append(s * 8 + Vector2i(x, y))
+				all.append(preload("res://scripts/core/valley.gd").first_cell(s) + Vector2i(x, y))
 	for i in 160:
 		var kind: String = kinds[i % kinds.size()]
 		town.grant_blueprint(kind)

@@ -2,6 +2,7 @@ extends RefCounted
 ## HQ falling is a moment, and a run has an end (audit 2026-12-23). When HQ is overrun the camera looks at it cave in,
 ## then a card says what is gone and what is left; the run goes on. "Start over" opens the card of this run.
 ## Rules live in scripts/sim/sim_combat.gd; nothing here changes sim state.
+const FirstWeapon = preload("res://scripts/ui/first_weapon.gd")
 const RunCard = preload("res://scripts/ui/run_card.gd")
 const AskCard = preload("res://scripts/ui/ask_card.gd")
 const HqRuin = preload("res://scripts/view/look/hq_ruin.gd")
@@ -95,6 +96,8 @@ func frame(delta: float) -> void:
 		if moment >= SHOWN:
 			_end_moment()
 			_tell()
+	elif world.asks_first and world.sim.gear.picking and world.title_page == null and _calm():
+		_first_weapon()
 	elif not news.is_empty() and _calm() and not world.encounter_active:
 		_tell()
 	var there: bool = moment >= 0.0 or (card != null and card.name == "FallCard")
@@ -104,6 +107,13 @@ func _end_moment() -> void:
 	if moment >= 0.0:
 		moment = -1.0
 		world.player.input_locked = world.management_open or world.build_mode.active
+
+## A new run begins with the first weapon (sim_gear.gd, pick_first). Never in a land a test or a tool asked for.
+func _first_weapon() -> void:
+	_open(FirstWeapon.of(world.sim))
+	card.picked.connect(func(kind: String):
+		close()
+		world.sim.apply({"cmd": "first_weapon", "id": kind}))
 
 ## Called after the camera took its place with the hero.
 func aim(camera: Camera3D) -> void:

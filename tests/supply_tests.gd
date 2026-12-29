@@ -75,19 +75,14 @@ func _own_land() -> void:
 	for row in [["lumber_yard", "forest"], ["scrap_yard", "scrap"], ["farm", "farm"]]:
 		var sim := quiet()
 		var land = sim.land
-		var home := Vector2i(-1, -1)
-		var other := Vector2i(-1, -1)
+		check(land.work_factor(row[0]) == 1.0, "%s: as always with no land of its kind" % row[0])
+		var many := 0
 		for x in 3:
 			for y in 3:
-				var cell := Vector2i(x, y) * sim.settlement.SECTION + Vector2i(2, 2)
-				if land.at_home(row[0], sim.settlement.section_of(cell)):
-					home = cell
-				else:
-					other = cell
-		check(home.x >= 0 and other.x >= 0, "%s: there is land it likes and other land" % row[0])
-		var there: float = land.work_factor(row[0], home) / maxf(0.01, land.work_factor("ammo_bench" if row[1] != "scrap" else "sawmill", home))
-		check(is_equal_approx(land.home_work(row[0]), 1.5) and there >= 1.45, "%s works half as fast again on %s land (%.2f)" % [row[0], row[1], there])
-		check(land.work_factor(row[0], home) > land.work_factor(row[0], other), "and not elsewhere")
+				if land.type_of(Vector2i(x, y)) == row[1] and Vector2i(x, y) != land.HQ:
+					sim.settlement.owned[Vector2i(x, y)] = true
+					many += 1
+		check(many > 0 and is_equal_approx(land.work_factor(row[0]), 1.0 + 0.25 * many) and land.work_factor("tailor") == 1.0, "%s: a quarter faster with each of %d %s lands, wherever it stands" % [row[0], many, row[1]])
 
 func _nobody_sent() -> void:
 	var sim := all_land()
@@ -297,7 +292,7 @@ func _pages() -> void:
 			var card: Dictionary = Card.building(w, at, false)
 			said.append([str(card["products"][0]["text"]).get_slice(" ", 0), " ".join(PackedStringArray(card["more_lines"].map(func(l): return str(l))))])
 		right = right and said[0][1].contains("Level %d: %s food a minute (up from %s)" % [level + 1, said[1][0], said[0][0]])
-	check(sim.run_factor(sim.stations[sim.station_id("farm", farm["anchor"])]) > 1.4 and right, "on farm land too, what its card promises for the next level is what that level shows")
+	check(sim.run_factor(sim.stations[sim.station_id("farm", farm["anchor"])]) > 1.0 and right, "on farm land too, what its card promises for the next level is what that level shows")
 	var chains: Array = Map.by_chain()
 	check(Map.CHAINS[0]["buildings"][0] == "lumber_yard" and Map.CHAINS[1]["buildings"][0] == "scrap_yard", "first in the wood chain and in the scrap chain")
 	check(Map.CHAINS.any(func(c): return c["raw"] == "food" and c["buildings"].has("farm")) and not chains.is_empty(), "the Farm is in the food chain")

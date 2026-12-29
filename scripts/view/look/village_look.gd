@@ -27,6 +27,7 @@ static func build(village: Node3D, id: String, c: Vector3, post: Vector3) -> voi
 	body.name = "VillageMesh"
 	body.mesh = Baked.mesh("village_" + id, draw.bind(id, post - c))
 	body.material_override = MeshKit.material()
+	load("res://scripts/view/building_model.gd").of_land(body)
 	body.position = c
 	village.add_child(body)
 

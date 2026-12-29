@@ -22,13 +22,13 @@ static func push(sim, section: Vector2i) -> Array:
 ## goes to the nearest place of the new edge that is still open, or is taken down and its goods come back.
 static func _straighten(sim, section: Vector2i) -> Array:
 	var town = sim.settlement
-	var last: int = Settlement.SECTION - 1
+	var last: Vector2i = Settlement.SECTION - Vector2i.ONE
 	var out: Array = []
 	for way in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
 		var home: Vector2i = section + way
 		if not town.owned.has(home):
 			continue
-		var c: Vector2i = home * Settlement.SECTION + Vector2i(last if way.x < 0 else 0, last if way.y < 0 else 0)
+		var c: Vector2i = Valley.first_cell(home) + Vector2i(last.x if way.x < 0 else 0, last.y if way.y < 0 else 0)
 		if town.is_edge(c):
 			continue
 		for plan in town.plans.duplicate():
@@ -42,11 +42,9 @@ static func _straighten(sim, section: Vector2i) -> Array:
 			continue
 		var piece: Dictionary = town.buildings[at]
 		var open: Array = []
-		for x in Settlement.SECTION:
-			for y in Settlement.SECTION:
-				var to: Vector2i = section * Settlement.SECTION + Vector2i(x, y)
-				if town.is_edge(to) and not town.occupied.has(to) and not town.reserved.has(to):
-					open.append(to)
+		for to in Valley.cells_of(section):
+			if town.is_edge(to) and not town.occupied.has(to) and not town.reserved.has(to):
+				open.append(to)
 		open.sort_custom(func(a, b): return [(a - c).length_squared(), a] < [(b - c).length_squared(), b])
 		var before: Array = town.buildings.duplicate()
 		town.lift(piece)
@@ -67,6 +65,10 @@ static func _straighten(sim, section: Vector2i) -> Array:
 			sim.combat.moved({c: to})
 			town.move_raises({c: to})
 	return out
+
+## How many cells a land is wide in that direction.
+static func _across(way: Vector2i) -> int:
+	return Settlement.SECTION.x if way.x != 0 else Settlement.SECTION.y
 
 static func _push(sim, section: Vector2i) -> Array:
 	var town = sim.settlement
@@ -91,7 +93,7 @@ static func _push(sim, section: Vector2i) -> Array:
 	for row in rows:
 		var old: Dictionary = row[0]
 		var put := false
-		for step in range(Settlement.SECTION, -1, -1):
+		for step in range(_across(row[1]), -1, -1):
 			var anchor: Vector2i = old["anchor"] + row[1] * step
 			if step > 0 and town.section_of(anchor) != section:
 				continue
@@ -114,8 +116,8 @@ static func _push(sim, section: Vector2i) -> Array:
 	for plan in town.plans.duplicate():
 		for way in WAYS:
 			if town.is_defence(plan["kind"]) and town.section_of(plan["anchor"]) == section - way and not town.owned.has(section + way) and _faces(town, plan["cells"], section - way, way, section):
-				_clear(sim, town.footprint(plan["kind"], plan["anchor"] + way * Settlement.SECTION, plan["rotated"]))
-				town.move_plan(plan["id"], plan["anchor"] + way * Settlement.SECTION)
+				_clear(sim, town.footprint(plan["kind"], plan["anchor"] + way * _across(way), plan["rotated"]))
+				town.move_plan(plan["id"], plan["anchor"] + way * _across(way))
 				break
 	for w in sim.workers:
 		if not w.away and not town.gets_home(w.position):
@@ -151,14 +153,14 @@ static func _in_other_row(town, cell: Vector2i, home: Vector2i, way: Vector2i, c
 	return false
 
 static func _depth(cells: Array, home: Vector2i, way: Vector2i) -> int:
-	var best := Settlement.SECTION
+	var best := Settlement.SECTION.y
 	for c in cells:
-		var at: Vector2i = c - home * Settlement.SECTION
+		var at: Vector2i = c - Valley.first_cell(home)
 		var d := 0
 		if way.x != 0:
-			d = at.x if way.x < 0 else Settlement.SECTION - 1 - at.x
+			d = at.x if way.x < 0 else Settlement.SECTION.x - 1 - at.x
 		else:
-			d = at.y if way.y < 0 else Settlement.SECTION - 1 - at.y
+			d = at.y if way.y < 0 else Settlement.SECTION.y - 1 - at.y
 		best = mini(best, d)
 	return best
 
@@ -186,7 +188,7 @@ static func _reopen(sim, rows: Array, moved: Dictionary) -> void:
 			else:
 				town.upgrade_or_wait(anchor)
 			continue
-		var far: Vector2i = row["anchor"] + row["way"] * Settlement.SECTION
+		var far: Vector2i = row["anchor"] + row["way"] * _across(row["way"])
 		_clear(sim, town.footprint(row["kind"], far, row["rotated"]))
 		if not town.place_site(row["kind"], far, row["rotated"]):
 			town.place_or_plan(row["kind"], row["anchor"], row["rotated"], [])

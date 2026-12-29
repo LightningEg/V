@@ -2,6 +2,7 @@ extends RefCounted
 ## The card of a trade road (a tap on its line on the Map) and the same lines on a village's card: how dangerous it is,
 ## what the town at its end pays, who sits on it, and the one thing to decide: how many Guards walk it up and down.
 const Kit = preload("res://scripts/ui/kit.gd")
+const FitLines = preload("res://scripts/ui/fit_lines.gd")
 const SKULL := Color("#c0392b")
 
 static func model(world, id: String) -> Dictionary:
@@ -11,6 +12,7 @@ static func model(world, id: String) -> Dictionary:
 	var row: Dictionary = sim.roads.row(id)
 	var out := {"title": "Road to %s" % row["name"], "lines": [], "bars": [], "steppers": [], "chips": [], "buttons": []}
 	add_to(out, row)
+	out["fits"] = FitLines.rows(sim, row["camp"])
 	if not row["more"] and int(row["guards"]) == 0:
 		out["buttons"].append({"id": "hire", "caption": "Guards", "primary": true})
 	return out

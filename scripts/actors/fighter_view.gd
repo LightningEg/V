@@ -144,16 +144,32 @@ func frame(tick: int, part: float, delta: float, rule: Dictionary) -> void:
 			var sunk := maxf(0.0, fallen - lies() + 0.5) * 2.0
 			figure.spot_under(smoothstep(0.1, 0.4, fallen), minf(sunk, 0.98), -position.y)
 		return
-	position = _from.lerp(_to, clampf(part, 0.0, 1.0))
+	# Told to the engine only when it is another place or turn: each time goes through every part of the figure.
+	var here := _from.lerp(_to, _part)
+	if position != here:
+		position = here
 	if _high > 0.0 or (unit.state == "rush" and unit.flight > 0.0):
 		_frame_leap(delta)
 	if figure == null:
 		return
+	if not figure.awake and not _was_down and not _white and unit.state != "down": # nobody sees it: it only has to be in the right place
+		var faces := atan2(unit.facing.x, unit.facing.z)
+		if absf(angle_difference(rotation.y, faces)) > 0.0005:
+			rotation.y = faces
+		_pace = Vector2(_to.x - _from.x, _to.z - _from.z).length() / 0.1
+		_flash = maxf(0.0, _flash - delta)
+		_busy_left -= delta
+		return
 	var speed := Vector2(_to.x - _from.x, _to.z - _from.z).length() / 0.1
 	_pace = lerpf(_pace, speed, 1.0 - exp(-delta * 14.0))
 	var before := rotation.y
-	rotation.y = lerp_angle(rotation.y, atan2(unit.facing.x, unit.facing.z), 1.0 - exp(-delta * 13.0))
-	_pose_whole(delta, angle_difference(before, rotation.y) / maxf(delta, 0.001))
+	var after := atan2(unit.facing.x, unit.facing.z)
+	if absf(angle_difference(before, after)) > 0.0005:
+		after = lerp_angle(before, after, 1.0 - exp(-delta * 13.0))
+		rotation.y = after
+	else:
+		after = before
+	_pose_whole(delta, angle_difference(before, after) / maxf(delta, 0.001))
 	_flash = maxf(0.0, _flash - delta)
 	if _white != (_flash > 0.0):
 		_white = _flash > 0.0

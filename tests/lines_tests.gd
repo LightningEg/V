@@ -145,23 +145,29 @@ func _lands() -> void:
 			owned[s] = true
 			var now: float = land.gather_bonus("wood", owned)
 			# Lands that touch help each other on top of it (2026-12-28).
-			var touching: float = minf(1.0, 0.1 * land.pairs_of(["forest"], owned))
-			check(is_equal_approx(now - touching, minf(2.0, last + 0.25)), "wood land %d: %.2f times as fast" % [owned.size(), now])
+			var touching: float = minf(0.75, 0.05 * land.pairs_of(["forest"], owned))
+			check(is_equal_approx(now - touching, minf(2.5, last + 0.15)), "wood land %d: %.2f times as fast" % [owned.size(), now])
 			last = now - touching
 			if owned.size() == 5:
 				break
 	var all: Array = VALLEY.all_sections().filter(func(s): return s != land.HQ and s != land.pass_at()) # the pass only says that it is the way out
 	check(all.all(func(s): return not land.trait_of(s).is_empty() and land.info(s)[1] == land.trait_of(s)["text"]), "every land has one thing of its own")
-	var wide = all.filter(func(s): return land.region(s).get("trait") == "wide" and land.place_at(s).is_empty())
-	check(wide.is_empty() or is_equal_approx(land.building_share(wide[0]), 0.85), "wide ground: cheaper to build")
-	var ridge = all.filter(func(s): return land.region(s).get("trait") == "ridge")
-	check(ridge.is_empty() or is_equal_approx(land.reach_factor(ridge[0] * 8), 1.25), "a ridge: towers shoot further")
+	for row in [["wide", func(): return land.building_share(), 0.95], ["ridge", func(): return land.reach_factor(), 1.05]]:
+		var some = all.filter(func(s): return land.region(s).get("trait") == row[0] and land.place_at(s).is_empty())
+		land.owned = {}
+		for s in some.slice(0, 2):
+			land.owned[s] = true
+		if some.size() >= 2:
+			check(is_equal_approx(row[1].call(), 1.0 + (row[2] - 1.0) * 2.0), "%s: two such lands count twice, for the whole town" % row[0])
 	var old = all.filter(func(s): return land.region(s).get("trait") == "old_trees")
 	for number in range(1, 30): # not every run has some
 		if old.is_empty():
 			land.make(number)
 			old = all.filter(func(s): return land.region(s).get("trait") == "old_trees")
-	check(not old.is_empty() and land.units_factor(old[0]) == 2 * land.rich(old[0]), "old trees hold twice the wood")
+	land.owned = {}
+	check(not old.is_empty() and land.units_factor(old[0], "wood") == land.rich(old[0]), "old trees hold what others hold while the land is nobody's")
+	land.owned = {old[0]: true}
+	check(land.units_factor(old[0], "wood") == 2 * land.rich(old[0]), "and twice the wood once it is yours")
 	land.make(5)
 	check(float(sim.config["workers"]["work_seconds"]) >= 6.0 * 0.65 * 2.0, "people take at least six times as long as the hero")
 

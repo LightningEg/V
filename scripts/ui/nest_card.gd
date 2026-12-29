@@ -1,4 +1,5 @@
 extends RefCounted
+const FitLines = preload("res://scripts/ui/fit_lines.gd")
 ## The card of a nest: how many infected are in it, which land it holds and what it hides. You
 ## walk in and fight (sim_combat.gd), or send Guards (world_squads.gd adds that part). Plain model for the selection card (components/card.gd).
 
@@ -32,9 +33,13 @@ static func model(world, id: int) -> Dictionary:
 		for what in left:
 			var rule: Dictionary = sim.spoils.data["materials"][what]
 			out["facts"].append({"icon": rule["icon"], "text": "%s %d" % [rule["name"], int(left[what])], "tint": Color("#7a5a3a")})
+	out["fits"] = FitLines.rows(sim, nest["enemies"])
+	var others: String = FitLines.others(sim, nest["enemies"])
+	if others != "":
+		out["lines"].append(others)
 	var said := {}
 	for e in nest["enemies"]:
-		if e.is_alive() and not said.has(e.kind) and sim.hides.words(e.kind) != "":
+		if e.is_alive() and not sim.fits.counts(e) and not said.has(e.kind) and sim.hides.words(e.kind) != "":
 			said[e.kind] = true
 			out["lines"].append("%ss have a thick hide: %s" % [sim.config["content"]["combat"]["enemies"][e.kind]["name"], sim.hides.figures(sim.hides.of(e.kind))])
 	if nest["enemies"].any(func(e): return e.is_alive() and e.crust > 0):

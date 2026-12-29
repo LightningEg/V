@@ -55,7 +55,7 @@ func _run() -> void:
 
 func put(kind: String, section := Vector2i(1, 1)) -> int:
 	var sim = world.sim
-	for y in range(section.y * 8, section.y * 8 + 8):
+	for y in range(preload("res://scripts/core/valley.gd").first_cell(section).y, preload("res://scripts/core/valley.gd").first_cell(section).y + 9):
 		for x in range(section.x * 8, section.x * 8 + 8):
 			if sim.settlement.preview(kind, Vector2i(x, y), false)["ok"]:
 				for good in sim.settlement.cost(kind):

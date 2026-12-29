@@ -285,6 +285,8 @@ static func validate_land_and_growth(data: Dictionary) -> String:
 	var expansion: Dictionary = data["expansion"]
 	if not _positive(expansion.get("step_sections")) or fmod(float(expansion["step_sections"]), 1.0) != 0.0:
 		return "expansion.step_sections must be a whole number above zero"
+	if not _positive(expansion.get("most_steps")) or fmod(float(expansion["most_steps"]), 1.0) != 0.0:
+		return "expansion.most_steps must be a whole number above zero"
 	if not expansion.get("step") is Dictionary:
 		return "Missing expansion.step"
 	for kind in expansion["step"]:
@@ -393,6 +395,9 @@ static func validate_follow_camera(cam: Dictionary) -> String:
 
 const JOB_CATEGORIES := ["supply", "build", "food", "wood", "scrap", "storage"]
 static func validate_stations_and_jobs(data: Dictionary) -> String:
+	var hauler: Variant = data["workers"].get("hauler") if data.get("workers") is Dictionary else null
+	if not hauler is Dictionary or not _positive(hauler.get("speed")) or float(hauler["speed"]) < 1.0 or float(hauler["speed"]) > 2.0 or not _positive(hauler.get("carry")) or float(hauler["carry"]) > 40.0 or not _positive(hauler.get("stops")) or float(hauler["stops"]) > 12.0:
+		return "Invalid workers.hauler (carry, speed 1-2, stops)"
 	var stations: Variant = data.get("stations")
 	if not stations is Dictionary or not _positive(stations.get("reach")) or float(stations["reach"]) > 3.0:
 		return "Invalid stations.reach"

@@ -9,7 +9,7 @@ extends RefCounted
 ## Nobody dies of it. Never in land 0. Whoever goes along on a trip of the Guards walks by the same rules (go, there).
 const Content = preload("res://scripts/core/content.gd")
 const Valley = preload("res://scripts/core/valley.gd")
-const PER_SQUARE := 1        # Settlers a square of land has room for
+const PER_LAND := 1          # Settlers a land has room for
 const LOADS := 4             # so many loads they bring at once
 const OUT_OF := 3            # by itself at most every third Gatherer lives out there
 const EVERY := 20
@@ -27,7 +27,7 @@ var _world_ref: WeakRef
 var sim:
 	get:
 		return _world_ref.get_ref() if _world_ref != null else null
-## Land (sim: key()) -> ids of the Settlers who live there.
+## Land -> ids of the Settlers who live there.
 var homes := {}
 ## Lands whose number the player set: nothing is changed there by itself.
 var mine := {}
@@ -54,14 +54,8 @@ func configure(world) -> void:
 func on() -> bool:
 	return sim.settlement.land.number != 0
 
-## One name for both squares of a land.
-func key(s: Vector2i) -> Vector2i:
-	var all: Array = sim.settlement.land.squares(s).duplicate()
-	all.sort()
-	return all[0]
-
-func _mine(land: Vector2i) -> Array:
-	return sim.settlement.land.squares(land).filter(func(s): return sim.settlement.owned.has(s))
+func _mine(land: Vector2i) -> bool:
+	return sim.settlement.owned.has(land)
 
 func _rank(w) -> int:
 	return Content.tier_rank(str(w.earned_tier))
@@ -119,13 +113,10 @@ func _late(id: int) -> bool:
 static func _gap(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
-## Where somebody stands on this land: the middle of the first square they can walk to.
+## Where somebody stands on this land of yours: its middle.
 func _stand(land: Vector2i) -> Vector3:
-	for s in _mine(land):
-		var p: Vector3 = sim.settlement.open_point_near(Valley.section_center(s))
-		if sim.settlement.people_reach(p):
-			return p
-	return Vector3.INF
+	var p: Vector3 = sim.settlement.open_point_near(Valley.section_center(land))
+	return p if _mine(land) and sim.settlement.people_reach(p) else Vector3.INF
 
 func _can_go(w) -> bool:
 	return w.health_status == "healthy" and not w.away and not going.has(w.recruit_id) and not sim.combat.hides(w)
@@ -153,7 +144,7 @@ func _homes() -> Dictionary:
 		_lives = {}
 		for land in homes:
 			for id in homes[land]:
-				_lives[id] = _mine(land)
+				_lives[id] = [land] if _mine(land) else []
 	return _lives
 
 func lives_out(w) -> bool:
@@ -171,16 +162,16 @@ func ring(id: int) -> Dictionary:
 	var middle := Vector3.ZERO
 	for s in all:
 		middle += Valley.section_center(s) / float(all.size())
-	return {"center": middle, "radius": 6.0 if all.size() == 1 else 10.0}
+	return {"center": middle, "radius": 7.0}
 
 func room(land: Vector2i) -> int:
-	return _mine(land).size() * PER_SQUARE if type_good(land) != "" else 0
+	return PER_LAND if type_good(land) != "" and _mine(land) else 0
 
 func type_good(land: Vector2i) -> String:
 	return str(sim.settlement.land.LAND_GOOD.get(sim.settlement.land.type_of(land), "")) if land != sim.settlement.land.HQ else ""
 
 func settlers(land: Vector2i) -> Array:
-	return homes.get(key(land), [])
+	return homes.get(land, [])
 
 func _could_settle() -> Array:
 	var out := hands("settlers").filter(func(w): return w.requested_role in ["gatherer", "unassigned"])
@@ -188,7 +179,7 @@ func _could_settle() -> Array:
 	return out
 
 func settle_problem(land: Vector2i) -> String:
-	if not on() or _mine(land).is_empty():
+	if not on() or not _mine(land):
 		return "Pick a land of yours first."
 	if room(land) == 0:
 		return "Nothing to gather here."
@@ -197,7 +188,6 @@ func settle_problem(land: Vector2i) -> String:
 	return "" if not _could_settle().is_empty() else "First: a Settler who gathers."
 
 func settle(land: Vector2i, delta: int, by_hand: bool = true) -> Dictionary:
-	land = key(land)
 	if delta > 0:
 		var why := settle_problem(land)
 		if why != "":
@@ -239,7 +229,7 @@ func _settle_by_itself() -> void:
 	var best := Vector2i.MAX
 	var best_way := 0.0
 	for s in town.owned:
-		var land := key(s)
+		var land: Vector2i = s
 		if land != s and town.owned.has(land) or mine.has(land) or settlers(land).size() >= room(land) or not _grows(land):
 			continue
 		var way := _gap(Valley.section_center(s), town.HQ) / float(1 + settlers(land).size())
@@ -250,8 +240,7 @@ func _settle_by_itself() -> void:
 		settle(best, 1, false)
 
 func _grows(land: Vector2i) -> bool:
-	var all := _mine(land)
-	return sim.fields._within(type_good(land)).any(func(node): return int(node["units"]) > 0 and all.has(Valley.section_at(node["point"])))
+	return sim.fields._within(type_good(land)).any(func(node): return int(node["units"]) > 0 and Valley.section_at(node["point"]) == land)
 
 # --- raising a land ---------------------------------------------------------------------------------------------
 func level(land: Vector2i) -> int:
@@ -271,18 +260,18 @@ func raise_seconds(land: Vector2i) -> float:
 
 func work_at(land: Vector2i) -> Dictionary:
 	for w in works:
-		if w["land"] == key(land):
+		if w["land"] == land:
 			return w
 	return {}
 
 func raise_problem(land: Vector2i, lent: bool = true) -> String:
-	if not on() or _mine(land).is_empty() or land == sim.settlement.land.HQ:
+	if not on() or not _mine(land) or land == sim.settlement.land.HQ:
 		return "Pick a land of yours first."
 	if raise_cost(land).is_empty():
-		return "Pick a job for this land first."
+		return "This land has no bonus."
 	if not work_at(land).is_empty():
 		return "Work is under way."
-	if level(land) >= MOST_LEVEL:
+	if level(land) >= MOST_LEVEL or sim.settlement.land.full(sim.settlement.land.job_of(land)):
 		return "It cannot get any better."
 	if hands("engineers", lent).is_empty():
 		return "First: an Engineer who is not a Master."
@@ -294,7 +283,7 @@ func raise(land: Vector2i, lent: bool = true) -> Dictionary:
 		return {"ok": false, "reason": why}
 	if not sim.inventory.transact(raise_cost(land), {}):
 		return {"ok": false, "reason": "Not enough goods."}
-	works.append({"land": key(land), "who": -1, "left": raise_seconds(land)})
+	works.append({"land": land, "who": -1, "left": raise_seconds(land)})
 	_send_engineer(works.back(), lent)
 	return {"ok": true, "reason": "An Engineer is on the way."}
 
@@ -308,7 +297,7 @@ func _send_engineer(row: Dictionary, lent: bool = true) -> void:
 
 func _step_works(delta: float) -> void:
 	for row in works.duplicate():
-		if _mine(row["land"]).is_empty():
+		if not _mine(row["land"]):
 			works.erase(row)
 			let_go(int(row["who"]))
 			continue
@@ -325,9 +314,9 @@ func _step_works(delta: float) -> void:
 		row["left"] = float(row["left"]) - delta * sim.housing.work_bonus(sim.workers[id], "build")
 		if float(row["left"]) <= 0.0:
 			works.erase(row)
-			sim.settlement.land.raise_level(row["land"], _mine(row["land"]))
+			sim.settlement.land.raise_level(row["land"])
 			let_go(id)
-			sim.settlement.land_changed(row["land"])
+			sim.settlement.land_changed()
 			sim.emit_event({"type": "land_raised", "section": row["land"], "level": level(row["land"])})
 
 func _raise_by_itself() -> void:
@@ -349,8 +338,8 @@ func next_land(spare: bool) -> Vector2i:
 	var town = sim.settlement
 	var best := Vector2i.MAX
 	for s in town.owned:
-		var land := key(s)
-		if s != land and town.owned.has(land) or s == town.land.HQ or town.land.job_of(s) == "" or (spare and not sim.chores.spare(raise_cost(land))):
+		var land: Vector2i = s
+		if s == town.land.HQ or town.land.job_of(s) == "" or town.land.full(town.land.job_of(s)) or (spare and not sim.chores.spare(raise_cost(land))):
 			continue
 		if best == Vector2i.MAX or [level(land), _gap(Valley.section_center(land), town.HQ), land] < [level(best), _gap(Valley.section_center(best), town.HQ), best]:
 			best = land
@@ -359,7 +348,7 @@ func next_land(spare: bool) -> Vector2i:
 # --- going ahead ------------------------------------------------------------------------------------------------
 func scout_to(land: Vector2i) -> Dictionary:
 	for row in scouts:
-		if key(row["land"]) == key(land):
+		if row["land"] == land:
 			return row
 	return {}
 
@@ -367,11 +356,11 @@ func ahead_problem(s: Vector2i) -> String:
 	var town = sim.settlement
 	if not on() or not Valley.valid_section(s) or town.owned.has(s) or s == town.land.pass_at() or town.village_sections.has(s):
 		return "Nothing to look at there."
-	if been.has(key(s)):
+	if been.has(s):
 		return "A Pioneer has been there."
 	if not scout_to(s).is_empty():
 		return "A Pioneer is on the way."
-	if not town.land.squares(s).any(town.touches):
+	if not town.touches(s):
 		return "It must touch land you own."
 	if hands("pioneers").is_empty():
 		return "First: a Pioneer who is not a Master."
@@ -380,15 +369,14 @@ func ahead_problem(s: Vector2i) -> String:
 ## The last point on your land on the way to that one.
 func _edge(s: Vector2i) -> Vector3:
 	var town = sim.settlement
-	for q in town.land.squares(s):
-		for d in town.land.STEPS:
-			if not town.owned.has(q + d):
-				continue
-			var c: Vector3 = Valley.section_center(q + d)
-			for step in [3.0, 1.5, 0.0]:
-				var p: Vector3 = town.open_point_near(c - Vector3(d.x, 0, d.y) * step)
-				if town.people_reach(p):
-					return p
+	for d in town.land.STEPS:
+		if not town.owned.has(s + d):
+			continue
+		var c: Vector3 = Valley.section_center(s + d)
+		for step in [3.0, 1.5, 0.0]:
+			var p: Vector3 = town.open_point_near(c - Vector3(d.x, 0, d.y) * step)
+			if town.people_reach(p):
+				return p
 	return Vector3.INF
 
 func ahead(s: Vector2i) -> Dictionary:
@@ -422,20 +410,15 @@ func _step_scouts(delta: float) -> void:
 
 func _found(s: Vector2i) -> void:
 	var town = sim.settlement
-	been[key(s)] = true
-	var fresh: Array = town.land.squares(s).filter(func(q): return not town.is_revealed(q))
-	for q in fresh:
-		town.reveal(q)
-		sim.emit_event({"type": "revealed", "section": q})
-	if not fresh.is_empty():
-		sim.neighbors.on_revealed(fresh)
+	been[s] = true
+	if not town.is_revealed(s):
+		town.reveal(s)
+		sim.emit_event({"type": "revealed", "section": s})
+		sim.neighbors.on_revealed([s])
 	town.land.cheapen(s, PRICE)
-	var hurt := false
-	for q in town.land.squares(s):
-		var nest: Dictionary = sim.nests.nest_at(q)
-		if nest.is_empty() or nest["cleared"] or nest.has("pass"):
-			continue
-		hurt = true
+	var nest: Dictionary = sim.nests.nest_at(s)
+	var hurt: bool = not nest.is_empty() and not nest["cleared"] and not nest.has("pass")
+	if hurt:
 		for e in nest["enemies"]:
 			if e.is_alive():
 				e.hp = mini(e.hp, maxi(1, roundi(float(e.max_hp) * HURT)))
@@ -450,7 +433,7 @@ func _ahead_by_itself() -> void:
 	for s in town.owned:
 		for d in town.land.STEPS:
 			var q: Vector2i = s + d
-			if not Valley.valid_section(q) or town.owned.has(q) or been.has(key(q)) or q == town.land.pass_at() or town.village_sections.has(q):
+			if not Valley.valid_section(q) or town.owned.has(q) or been.has(q) or q == town.land.pass_at() or town.village_sections.has(q):
 				continue
 			var worth := [Valley.depth(q), _gap(Valley.section_center(q), town.HQ), q]
 			if best == Vector2i.MAX or worth < best_worth:
@@ -483,7 +466,7 @@ func _tidy() -> void:
 	for land in homes.keys():
 		for id in homes[land].duplicate():
 			var w = sim.workers[id]
-			if w.health_status == "dead" or w.requested_role != "gatherer" or w.workplace != "" or _mine(land).is_empty():
+			if w.health_status == "dead" or w.requested_role != "gatherer" or w.workplace != "" or not _mine(land):
 				_move_in(id)
 
 ## Somebody goes for good (the second city, sim_cities).
@@ -499,7 +482,7 @@ func leave(id: int) -> void:
 func view(s: Vector2i) -> Dictionary:
 	var now := work_at(s)
 	var gone := scout_to(s)
-	return {"settlers": settlers(s).size(), "room": room(s), "settle": settle_problem(s), "level": level(s), "cost": raise_cost(s), "raise": raise_problem(s), "working": {} if now.is_empty() else {"left": ceili(float(now["left"])), "there": there(int(now["who"]))}, "ahead": ahead_problem(s), "scout": {} if gone.is_empty() else {"away": gone["away"], "left": ceili(float(gone["left"]))}, "been": been.has(key(s))}
+	return {"settlers": settlers(s).size(), "room": room(s), "settle": settle_problem(s), "level": level(s), "cost": raise_cost(s), "raise": raise_problem(s), "working": {} if now.is_empty() else {"left": ceili(float(now["left"])), "there": there(int(now["who"]))}, "ahead": ahead_problem(s), "scout": {} if gone.is_empty() else {"away": gone["away"], "left": ceili(float(gone["left"]))}, "been": been.has(s)}
 
 # --- save -------------------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:

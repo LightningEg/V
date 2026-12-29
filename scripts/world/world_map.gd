@@ -30,7 +30,7 @@ func setup(world) -> void:
 	world.map_layer = layer
 	# The frontier ring (Explore's map) joins the Map once its release opens: zoom out to it.
 	if ReleaseGate.open("frontier"):
-		world.overview.extra_max_size = 6.0 * Valley.SECTION_SIZE
+		world.overview.extra_max_size = 6.0 * Valley.SECTION_SIZE.x
 
 ## The Map is the overview outside build mode (build mode uses the overview camera for placing).
 func map_open(world) -> bool:
@@ -62,7 +62,7 @@ func _show_known(world) -> void:
 	for s in Valley.all_sections():
 		if world.settlement.is_revealed(s):
 			seen = seen.merge(Valley.section_rect(s))
-	seen = seen.grow(Valley.SECTION_SIZE)
+	seen = seen.grow(Valley.SECTION_SIZE.x)
 	var screen: Vector2 = world.get_viewport().get_visible_rect().size
 	var high: float = maxf(screen.y - MAP_TOP - MAP_BOTTOM, 200.0) / screen.x
 	world.overview.size = clampf(maxf(seen.size.x, seen.size.y / high) + 4.0, WIDE, world.overview.max_size())
@@ -234,16 +234,7 @@ func card_action(world, id: String) -> bool:
 		NoRoom.press(world, id)
 		return true
 	if str(sel["type"]) == "section" and id == "claim":
-		world.strategy_command("claim", str(sel.get("job", "claim")), sel["id"])
-		world._refresh_selection()
-	if str(sel["type"]) == "section" and id.begins_with("job:"):
-		if world.settlement.owned.has(sel["id"]):
-			var given: Dictionary = world._run_command({"cmd": "land_job", "cell": sel["id"], "job": id.trim_prefix("job:")})
-			world.hud.toast.push(str(given["reason"]))
-			if given["ok"]:
-				world._save_if_enabled()
-		else: # nothing is bought yet: the choice waits for the claim
-			sel["job"] = id.trim_prefix("job:")
+		world.strategy_command("claim", "claim", sel["id"])
 		world._refresh_selection()
 	if str(sel["type"]) == "village" and id == "swap":
 		var made: Dictionary = world._run_command({"cmd": "deal", "action": "swap", "id": str(sel["id"])})

@@ -93,7 +93,7 @@ func _rules(sim, ledger) -> void:
 ## Goods that all belong to a site can still be taken: for that site.
 func _site(sim, ledger) -> void:
 	var town = sim.settlement
-	var cell: Vector2i = town.nearest_valid_cell("shelter", Vector3(6, 0, 10))
+	var cell: Vector2i = town.nearest_valid_cell("shelter", Vector3(6, 0, 10), sim.actor_points()) # nobody stands there
 	var placed: Dictionary = sim.apply({"cmd": "strategy", "action": "place", "id": "shelter", "cell": cell, "rotated": false})
 	if sim.site_ids().is_empty():
 		check(false, "fixture: a site (%s)" % placed["reason"])

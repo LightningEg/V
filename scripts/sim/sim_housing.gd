@@ -84,7 +84,7 @@ func level_of(building: Dictionary) -> int:
 
 func beds_of(building: Dictionary) -> int:
 	var beds := int(sim.settlement.level_spec(building["kind"], level_of(building)).get("beds", 0))
-	return beds + int(sim.skills.power("w_beds")) + sim.land.more_beds(sim.settlement.section_of(building["anchor"])) if beds > 0 else 0
+	return beds + int(sim.skills.power("w_beds")) + sim.land.more_beds() if beds > 0 else 0
 
 func total_beds() -> int:
 	var total := 0
@@ -609,11 +609,18 @@ func load_of(worker) -> int:
 		total += int(sim.skills.power("g_crew", 1))
 	if sim.skills.has("w_haul") and Roles.job_of(worker.requested_role) == "hauler":
 		total += int(sim.skills.power("w_haul"))
+	if hauls(worker):
+		total += int(sim.config["workers"]["hauler"]["carry"])
 	if sim.out.lives_out(worker) and Roles.job_of(worker.requested_role) == "gatherer":
 		total *= sim.out.LOADS # whoever lives on a land brings one big load
 	elif worker.camp_id != "" and sim.skills.has("x_twice"):
 		total *= 2
 	return total
+
+## A Hauler in a run carries more and walks faster than others (owner, 2026-12-29: "In the end game a lot of stations
+## stay waiting for materials / I think haulers might need a bump"; data: workers.hauler). Not in the practice land.
+func hauls(worker) -> bool:
+	return Roles.job_of(worker.requested_role) == "hauler" and sim.settlement.land.number != 0
 
 ## Strong: +4 carry; Quick: +10% speed (static, applied here).
 func apply_traits(worker) -> void:
@@ -625,7 +632,7 @@ func specialist(worker, role: String) -> bool:
 	return int(worker.actions.get(role, 0)) >= int(content["roles"]["specialist"]["actions"])
 
 ## Multiplier for work in a role category ("gather", "operate", "build", "transport"):
-## tier, trait effect, specialist bonus, (farm/herb garden) green thumb and a good home, all additive on 1.0.
+## tier, trait effect, specialist bonus, (farm/herb garden) green thumb, a good home and the steps of land (sim_land.steps_work), all additive on 1.0.
 func work_bonus(worker, role: String, station_kind: String = "") -> float:
 	var bonus: float = _tier_work.get(worker.earned_tier, 0.0)
 	if role == "build" or role == "operate":
@@ -634,7 +641,7 @@ func work_bonus(worker, role: String, station_kind: String = "") -> float:
 		bonus += trait_effect(worker, "farm")
 	if specialist(worker, role):
 		bonus += float(content["roles"]["specialist"]["bonus"])
-	return 1.0 + bonus + treats(worker)
+	return 1.0 + bonus + treats(worker) + sim.land.steps_work()
 
 ## What a good home adds to anybody's work.
 func treats(worker) -> float:
@@ -645,6 +652,8 @@ func speed_for(worker) -> float:
 	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed")) * (1.0 + sim.skills.power("w_roads")) * (1.0 + sim.spoils.power("strides"))
 	if worker.job.get("type") == "transport" and specialist(worker, "transport"):
 		base *= 1.0 + float(content["roles"]["specialist"]["bonus"])
+	if worker.job.get("type") == "transport" and hauls(worker):
+		base *= float(sim.config["workers"]["hauler"]["speed"])
 	if worker.requested_role == "trader":
 		base *= sim.trips.wagon_speed() * (2.0 if sim.skills.has("x_ride") else 1.0)
 	elif worker.cargo == 0 and worker.job.get("type") == "transport" and sim.skills.has("x_run") and Roles.job_of(worker.requested_role) == "hauler":

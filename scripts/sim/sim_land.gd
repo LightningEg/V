@@ -229,7 +229,6 @@ func place(sim) -> void:
 	var nests := {}
 	for nest in sim.nests.nests:
 		nests[nest["section"]] = true
-	_join(taken, nests)
 	taken.merge(nests)
 	var kinds := _shuffled(data["places"].keys(), rng)
 	var home := _shuffled(BESIDE_HQ + CORNERS, rng)
@@ -259,25 +258,24 @@ func _add_place(sim, rng: RandomNumberGenerator, kinds: Array, sections: Array, 
 			var cell := _free_place(sim.settlement, s, rng)
 			if cell.x == 9999:
 				continue
-			for square in squares(s):
-				taken[square] = true
+			taken[s] = true
 			kinds.erase(kind)
 			places.append({"kind": kind, "cell": cell, "seen": false, "done": false, "count": 0})
 			return
 
 ## Four free cells near a corner of the section, away from everything the start needs. (9999, 0) = none.
 func _free_place(town, s: Vector2i, rng: RandomNumberGenerator) -> Vector2i:
-	var side: int = town.SECTION
-	var last: int = side - PLACE - PLACE_GAP
-	var tries := _shuffled([Vector2i(PLACE_GAP, PLACE_GAP), Vector2i(last, PLACE_GAP), Vector2i(PLACE_GAP, last), Vector2i(last, last)], rng)
+	var first := Valley.first_cell(s)
+	var last: Vector2i = town.SECTION - Vector2i.ONE * (PLACE + PLACE_GAP)
+	var tries := _shuffled([Vector2i(PLACE_GAP, PLACE_GAP), Vector2i(last.x, PLACE_GAP), Vector2i(PLACE_GAP, last.y), last], rng)
 	if Valley.is_home(s) and type_of(s) == "farm":
 		# The side towards HQ is for the fields.
-		tries.sort_custom(func(a, b): return _from_hq(town, s * side + a) > _from_hq(town, s * side + b))
-	for x in range(PLACE_GAP, last + 1):
-		for y in range(PLACE_GAP, last + 1):
+		tries.sort_custom(func(a, b): return _from_hq(town, first + a) > _from_hq(town, first + b))
+	for x in range(PLACE_GAP, last.x + 1):
+		for y in range(PLACE_GAP, last.y + 1):
 			tries.append(Vector2i(x, y))
 	for t in tries:
-		var cell: Vector2i = s * side + t
+		var cell: Vector2i = first + t
 		if _place_fits(town, cell):
 			return cell
 	return Vector2i(9999, 0)
@@ -302,84 +300,7 @@ static func centre_of(town, cell: Vector2i) -> Vector3:
 	var b: Vector3 = town.cell_center(cell + Vector2i(PLACE - 1, PLACE - 1))
 	return (a + b) * 0.5
 
-# --- one land, two squares --------------------------------------------------------------------------------
-## ONE LAND WITH A LOT OF SPACE (owner, 2026-12-27: "you are giving me two lands, not a lot of one land"): most lands are two
-## squares with one name, one kind, one trait and one job. In the record both squares hold the same region, so nothing
-## else has to be saved. Squares with a village or the pass stay by themselves, and so does what is left over. A nest in one half has to be cleared for
-## the whole land; two nests are never in one land.
 const STEPS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
-
-## The squares of the land `s` lies in, `s` first.
-func squares(s: Vector2i) -> Array:
-	var out: Array = [s]
-	var id: String = regions.get(s, "")
-	if id != "":
-		for d in STEPS:
-			if regions.get(s + d, "") == id:
-				out.append(s + d)
-	return out
-
-## May these two be one land? They lie in the same belt, so the price, the danger and what grows there are the same.
-static func same_belt(a: Vector2i, b: Vector2i) -> bool:
-	return Valley.valid_section(a) and Valley.valid_section(b) and Valley.depth(a) == Valley.depth(b) and Valley.is_home(a) == Valley.is_home(b) and Valley.is_old(a) == Valley.is_old(b)
-
-## `b` becomes part of the land of `a`. A new dictionary, so that every figure kept for the old one is worked out anew.
-func join(a: Vector2i, b: Vector2i) -> void:
-	regions = regions.duplicate()
-	regions[b] = regions[a]
-
-## Pairs up the squares of a new run. Woods with woods first, then with open land, which is swallowed: more room to build.
-## The last land of its kind in a belt, a good one beside HQ and stony ground are never swallowed.
-func _join(alone: Dictionary, nests: Dictionary) -> void:
-	var rng := _rng("join")
-	var free := {}
-	var left := {} # belt -> kind or tag -> how many lands
-	for s in _shuffled(Valley.all_sections(), rng):
-		if s == HQ or s == pass_at():
-			continue
-		for key in _kinds(s):
-			left[key] = int(left.get(key, 0)) + 1
-		if not alone.has(s):
-			free[s] = true
-	while not free.is_empty():
-		# The one with the fewest neighbours to go with is next, so few are left over.
-		var s := Vector2i(99, 99)
-		var least := 9
-		for at in free:
-			var many := STEPS.filter(func(d): return free.has(at + d) and same_belt(at, at + d) and not (nests.has(at) and nests.has(at + d))).size()
-			if many < least:
-				least = many
-				s = at
-		free.erase(s)
-		var best := {}
-		for d in STEPS:
-			var other: Vector2i = s + d
-			if not free.has(other) or not same_belt(s, other) or (nests.has(s) and nests.has(other)):
-				continue
-			for pair in [[s, other], [other, s]]:
-				var worth := _worth(pair[0], pair[1], left)
-				if worth > 0 and (best.is_empty() or worth > best["worth"]):
-					best = {"worth": worth, "stays": pair[0], "goes": pair[1], "other": other}
-		if best.is_empty():
-			continue
-		for key in _kinds(best["goes"]):
-			left[key] -= 1
-		join(best["stays"], best["goes"])
-		free.erase(best["other"])
-
-func _kinds(s: Vector2i) -> Array:
-	var belt := [Valley.is_home(s), Valley.is_old(s)]
-	return [belt + [type_of(s)]] + region(s).get("tags", []).map(func(tag): return belt + [tag])
-
-## How well `goes` becomes part of `stays`: 0 = not at all.
-func _worth(stays: Vector2i, goes: Vector2i, left: Dictionary) -> int:
-	if (type_of(stays) == "farm" and NO_FIELDS.has(goes) and Valley.is_home(goes)) or (Valley.is_home(goes) and region(goes).has("bonus") and type_of(goes) != "farm"):
-		return 0
-	if _kinds(goes).any(func(key): return int(left[key]) <= (2 if str(key.back()) in ["forest", "scrap", "farm", "open"] and not Valley.is_home(goes) else 1)):
-		return 0
-	var a := type_of(stays)
-	var b := type_of(goes)
-	return 3 if a == b else (2 if b == "open" else 1)
 
 # --- what a section is ----------------------------------------------------------------------------------
 const PASS_INFO := {"name": "The pass", "type": "open", "text": "The way out of the valley"}
@@ -430,14 +351,14 @@ func home_sections(type: String) -> Array:
 
 ## Cells of a section where berry bushes may grow. On home farmland they keep to the half away from HQ: the half next
 ## to town stays free for farms and herb gardens.
-func bush_area(s: Vector2i, side: int) -> Rect2i:
-	var area := Rect2i(0, 0, side, side)
+func bush_area(s: Vector2i, side: Vector2i) -> Rect2i:
+	var area := Rect2i(Vector2i.ZERO, side)
 	if not Valley.is_home(s) or type_of(s) != "farm":
 		return area
 	var way := s - HQ
 	if way.x != 0:
-		return Rect2i(0 if way.x < 0 else side / 2, 0, side / 2, side)
-	return Rect2i(0, 0 if way.y < 0 else side / 2, side, side / 2)
+		return Rect2i(0 if way.x < 0 else side.x / 2, 0, side.x / 2, side.y)
+	return Rect2i(0, 0 if way.y < 0 else side.y - side.y / 2, side.x, side.y / 2)
 
 ## The sections a building may need: "farmland", "meadow", "hills" (buildings.json "regions").
 func tagged(tag: String) -> Array:
@@ -455,7 +376,10 @@ func tagged(tag: String) -> Array:
 			out.append(s)
 	return out
 
-# --- the job of a land ----------------------------------------------------------------------------------
+# --- the bonus of a land --------------------------------------------------------------------------------
+## Drawn by lot for the whole run, and only some lands have one (owner, 2026-12-29: "Make it random / Not every tile has
+## it / Random but is somehow close to the land type"; before, every land got the one its owner picked). In the code and in
+## the save it is still called a job: `jobs` holds those of the lands you own.
 func has_jobs() -> bool:
 	return number != 0
 
@@ -465,14 +389,44 @@ func job_of(s: Vector2i) -> String:
 func _job(s: Vector2i) -> Dictionary:
 	return data["jobs"][jobs[s]] if jobs.has(s) else {}
 
-## What this land is best for: its good where there is one to bring in.
-func best_job(s: Vector2i) -> String:
-	var own := trait_of(s)
-	if own.has("reach"):
+## What this land has to give, yours or not ("" = nothing).
+var _luck := {}
+var _luck_of := []
+func bonus_of(s: Vector2i) -> String:
+	if not has_jobs():
+		return ""
+	if _luck_of.is_empty() or _luck_of[0] != number or _luck_of[1] != city or not is_same(_luck_of[2], regions):
+		_luck_of = [number, city, regions]
+		_luck = _draw_luck()
+	return str(_luck.get(s, ""))
+
+## The same share of each belt has one, so no run is richer than another; which lands and what is luck.
+func _draw_luck() -> Dictionary:
+	var rng := _rng("bonus" + city)
+	var out := {}
+	var belts := {}
+	for s in Valley.all_sections():
+		if s != HQ and s != pass_at():
+			var deep := Valley.depth(s)
+			belts[deep] = belts.get(deep, []) + [s]
+	for deep in belts:
+		for s in _shuffled(belts[deep], rng).slice(0, roundi(belts[deep].size() * float(data["bonus"]["share"]))):
+			out[s] = _bonus_for(s, rng)
+	return out
+
+## What suits the ground: its trait first (a ridge wants towers), then by lot, weighed by the kind of land.
+func _bonus_for(s: Vector2i, rng: RandomNumberGenerator) -> String:
+	if trait_of(s).has("reach"):
 		return "guard"
-	if own.has("store") or region(s).has("store"):
+	if trait_of(s).has("store") or region(s).has("store"):
 		return "stores"
-	return "work" if type_of(s) != "open" or not region(s).get("tags", []).is_empty() else "homes"
+	var weights: Dictionary = data["bonus"]["likes"][type_of(s)]
+	var left := rng.randi_range(1, int(weights.values().reduce(func(a, b): return a + b)))
+	for id in weights:
+		left -= int(weights[id])
+		if left <= 0:
+			return id
+	return ""
 
 ## What comes with the land for a job, the first of these that fits there.
 func brings(job: String, s: Vector2i) -> Array:
@@ -482,60 +436,107 @@ func brings(job: String, s: Vector2i) -> Array:
 func level_of(s: Vector2i) -> int:
 	return int(levels.get(s, 0))
 
-func raise_level(s: Vector2i, all: Array) -> void:
-	var to := level_of(s) + 1
-	for q in all:
-		levels[q] = to
+func raise_level(s: Vector2i) -> void:
+	levels[s] = level_of(s) + 1
 
-## A figure of the job with what the levels add to it.
-func job_figure(s: Vector2i, what: String, plain: float) -> float:
-	return _of_job(s, what, plain)
+# --- what your lands give, all of them together --------------------------------------------------------------
+## Everything a land gives counts for the whole town and adds up with every land you own (owner, 2026-12-29: "make it that
+## every time I buy a land type, the bonuses stack ... It's not like I have to build inside of the tile"; before, a machine
+## or a store had to stand on the land). What grows does so faster, and holds more, only on land that is yours ("does not
+## grow back twice as much until I buy the land").
+## The lands you own: the settlement's own table (settlement.gd sets it).
+var owned := {}
+## How far each goes at most, however many lands you have.
+const MOST := {"faster": 1.5, "regrow": 3.0, "units": 2.0, "beds": 3.0, "store": 1.0, "room": 120.0, "cheaper": 0.5, "reach": 0.6, "hit": 1.0, "chance": 0.3}
+## On your own land everything grows back twice as fast.
+const OWN_REGROW := 2.0
 
-func _of_job(s: Vector2i, what: String, plain: float) -> float:
+## What one land adds to it. `kind`: the machine, the good that grows, or the role of a building ("" = any).
+func adds(s: Vector2i, what: String, kind: String = "") -> float:
+	if s == HQ:
+		return 0.0
+	var out := 0.0
+	if what == "faster" and HOME_OF.get(type_of(s), []).has(kind):
+		out += home_step(kind)
+	var place := place_at(s)
+	for row in [trait_of(s), rule(place) if not place.is_empty() and str(rule(place)["when"]) == "own" else {}]:
+		if row.has(what) and (kind == "" or not row.has("kinds") or row["kinds"].has(kind)):
+			out += float(row[what])
 	var job := _job(s)
-	return float(job[what]) + float(job.get("more", {}).get(what, 0.0)) * level_of(s) if job.has(what) else plain
+	if job.has(what) and (what != "cheaper" or str(job["role"]) == kind):
+		out += float(job[what]) + float(job["more"].get(what, 0.0)) * level_of(s)
+	return out
+
+## The same from all your lands. Kept until a land is claimed or raised: machines and towers ask in every step.
+var _totals := {}
+func total(what: String, kind: String = "") -> float:
+	ground()
+	var key := what + "/" + kind
+	if not _totals.has(key):
+		var sum := 0.0
+		for s in owned:
+			sum += adds(s, what, kind)
+		_totals[key] = minf(float(MOST[what]), sum)
+	return _totals[key]
 
 const LEAST_SHARE := 0.4
 func cheapen(s: Vector2i, share: float) -> void:
-	for q in squares(s):
-		shares[q] = maxf(LEAST_SHARE, price_share(q) * share)
+	shares[s] = maxf(LEAST_SHARE, price_share(s) * share)
 
 func price_share(s: Vector2i) -> float:
 	return float(shares.get(s, 1.0))
 
-func store_share(s: Vector2i) -> float:
-	return 1.0 + _of_job(s, "store", 0.0)
+## Does another level of this bonus change nothing any more?
+func full(job: String) -> bool:
+	return data["jobs"][job]["more"].keys().all(func(what): return total(what, str(data["jobs"][job].get("role", "-")) if what == "cheaper" else "-") >= float(MOST[what]))
 
-func more_beds(s: Vector2i) -> int:
-	return int(_of_job(s, "beds", 0.0))
+## A small step up for the whole town at certain numbers of lands bought, and an end to it (owner, 2026-12-29: "Buying
+## land should also have a small progression with a limit"): everybody works that much faster (sim_housing.work_bonus).
+func bought() -> int:
+	return maxi(0, owned.size() - 1)
 
-## The building of its job, once: called right after the claim. Returns its kind ("" = no room for any).
+func steps_reached(many: int = -1) -> int:
+	var have := bought() if many < 0 else many
+	return data["steps"]["at"].filter(func(n): return int(n) <= have).size() if number != 0 else 0
+
+func steps_work(steps: int = -1) -> float:
+	return float(data["steps"]["work"]) * (steps_reached() if steps < 0 else steps)
+
+## How many lands the next step takes (0 = that was the last).
+func next_step() -> int:
+	var left: Array = data["steps"]["at"].filter(func(n): return int(n) > bought())
+	return int(left[0]) if not left.is_empty() else 0
+
+func store_share() -> float:
+	return 1.0 + total("store")
+
+func more_beds() -> int:
+	return int(total("beds"))
+
+## The building of its bonus, once: called right after the claim. Returns its kind ("" = no room for any).
 func bring(sim, s: Vector2i) -> String:
 	if not jobs.has(s):
 		return ""
 	for kind in brings(jobs[s], s):
-		for square in squares(s) if sim.settlement.has_blueprint(kind) else []:
-			if sim.settlement.owned.has(square) and _build_free(sim, kind, square * 8 + Vector2i(3, 3)).x != 9999:
-				return kind
+		if sim.settlement.has_blueprint(kind) and _build_free(sim, kind, Valley.first_cell(s) + Vector2i(3, 3)).x != 9999:
+			return kind
 	return ""
 
-func extra_store(s: Vector2i) -> int:
-	return int(region(s).get("store", trait_of(s).get("store", 0))) if s != HQ else 0
+## So many goods more in each store.
+func extra_store() -> int:
+	return int(total("room"))
 
 # --- the special places ---------------------------------------------------------------------------------
 static func section_of(p: Dictionary) -> Vector2i:
-	return Vector2i(floori(float(p["cell"].x) / 8.0), floori(float(p["cell"].y) / 8.0))
+	return Valley.section_of_cell(p["cell"])
 
 func rule(p: Dictionary) -> Dictionary:
 	return data["places"][p["kind"]]
 
-## The special place of the land this square belongs to.
+## The special place of this land.
 func place_at(s: Vector2i) -> Dictionary:
-	if places.is_empty():
-		return {}
-	var all := squares(s)
 	for p in places:
-		if all.has(section_of(p)):
+		if section_of(p) == s:
 			return p
 	return {}
 
@@ -575,49 +576,45 @@ func _owned(key: String, town) -> Dictionary:
 	return {}
 
 ## What a land is good for (owner, 2026-12-23: "rethink and polish the different lands"; "this is how a land bonus or
-## a skill can matter as well"). Its type: people bring its good in faster with every such land you own, and the
-## machines that like it work a quarter faster there; what brings in the land's own good works half as fast again. And one thing of its own, its trait (data/land.json "traits").
+## a skill can matter as well"). Its type: with every such land you own people bring its good in faster, and the machines
+## that like it work faster, wherever they stand. And one thing of its own, its trait (data/land.json "traits").
 const HOME_OF := {"forest": ["lumber_yard", "sawmill", "kiln"], "scrap": ["scrap_yard", "smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field"], "open": ["quarry", "sulphur_pit", "powder_mill", "salt_pan", "fish_house", "workshop", "electronics_lab", "loom"]}
-const HOME_WORK := 1.25
 const YARDS := ["lumber_yard", "scrap_yard", "farm", "sulphur_pit", "salt_pan"]
-const YARD_WORK := 1.5
+const HOME_STEP := 0.15
+const YARD_STEP := 0.25
 ## Every land of its kind you own speeds up gathering of its good, up to a limit.
 const LAND_GOOD := {"forest": "wood", "scrap": "scrap", "farm": "food"}
-const LAND_STEP := 0.25
-const LAND_MOST := 1.0
+const LAND_STEP := 0.15
+const LAND_MOST := 1.5
 
 ## The one thing of its own a land has ({} = none, or land 0).
 func trait_of(s: Vector2i) -> Dictionary:
 	return data.get("traits", {}).get(region(s).get("trait", ""), {}) if s != HQ else {}
 
 ## How much more a tree, pile or bush holds here. The rim is what the danger is for: two or three times as much.
-func units_factor(s: Vector2i) -> int:
-	return int(trait_of(s).get("units", 1)) * rich(s)
+func units_factor(s: Vector2i, kind: String) -> int:
+	return rich(s) * (1 + int(total("units", kind)) if owned.has(s) else 1)
 
 static func rich(s: Vector2i) -> int:
 	return maxi(1, Valley.depth(s))
 
-## How much sooner things grow back here. `sooner`: everywhere (Quick fingers 3).
+## How much sooner things grow back here: only on land that is yours. `sooner`: the skill Quick fingers 3.
 var sooner := 1.0
-func regrow_factor(s: Vector2i) -> float:
-	return sooner * float(trait_of(s).get("regrow", 1.0)) * _of_job(s, "regrow", 1.0) * (float(data["rim_regrow"]) if Valley.is_rim(s) else 1.0)
+func regrow_factor(s: Vector2i, kind: String) -> float:
+	if number == 0:
+		return sooner
+	return sooner * (OWN_REGROW + total("regrow", kind)) * (float(data["rim_regrow"]) if Valley.is_rim(s) else 1.0) if owned.has(s) else 1.0
 
-## How much harder a tower hits here.
-func hit_factor(anchor: Vector2i) -> float:
-	return _of_job(Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0)), "hit", 1.0) if not levels.is_empty() else 1.0
+## How much harder and further all towers hit.
+func hit_factor() -> float:
+	return 1.0 + total("hit")
 
-## How much further a tower shoots here.
-const MOST_REACH := 1.6
-func reach_factor(anchor: Vector2i) -> float:
-	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
-	return float(trait_of(s).get("reach", 1.0)) * minf(MOST_REACH, _of_job(s, "reach", 1.0))
+func reach_factor() -> float:
+	return 1.0 + total("reach")
 
-func at_home(kind: String, s: Vector2i) -> bool:
-	return s != HQ and HOME_OF.get(type_of(s), []).has(kind)
-
-## How much faster a machine works on the ground it likes.
-static func home_work(kind: String) -> float:
-	return YARD_WORK if YARDS.has(kind) else HOME_WORK
+## What a land that suits a machine adds to its speed.
+static func home_step(kind: String) -> float:
+	return YARD_STEP if YARDS.has(kind) else HOME_STEP
 
 ## 1.0 and more: how much faster a good is gathered for the lands owned.
 ## Kept until a land is claimed or this land changes: every person asks in every step.
@@ -636,79 +633,42 @@ func _gather_bonus(role: String, owned: Dictionary) -> float:
 	return 1.0 + minf(LAND_MOST, LAND_STEP * lands_of(types, owned)) + minf(NEXT_MOST, NEXT_STEP * pairs_of(types, owned))
 
 ## NEIGHBOURS (owner, 2026-12-28): two lands of one kind that touch help each other. How often that is so among yours.
-const NEXT_STEP := 0.1
-const NEXT_MOST := 1.0
+const NEXT_STEP := 0.05
+const NEXT_MOST := 0.75
 func pairs_of(types: Array, owned: Dictionary) -> int:
 	if number == 0:
 		return 0
-	var seen := {}
+	var many := 0
 	for s in owned:
-		if s == HQ or not types.has(type_of(s)):
-			continue
-		for d in [Vector2i.RIGHT, Vector2i.DOWN]:
-			var q: Vector2i = s + d
-			if q == HQ or not owned.has(q) or type_of(q) != type_of(s) or squares(s).has(q):
-				continue
-			var a: Vector2i = squares(s).min()
-			var b: Vector2i = squares(q).min()
-			seen[[a, b] if a < b else [b, a]] = true
-	return seen.size()
+		if s != HQ and types.has(type_of(s)):
+			many += [s + Vector2i.RIGHT, s + Vector2i.DOWN].filter(func(q): return q != HQ and owned.has(q) and type_of(q) == type_of(s)).size()
+	return many
 
 ## How many lands of yours of the same kind touch this one.
 func beside_same(s: Vector2i, owned: Dictionary) -> int:
-	var seen := {}
-	for q in squares(s):
-		for d in STEPS:
-			if q + d != HQ and owned.has(q + d) and not squares(s).has(q + d) and type_of(q + d) == type_of(s):
-				seen[squares(q + d).min()] = true
-	return seen.size()
+	return STEPS.filter(func(d): return s + d != HQ and owned.has(s + d) and type_of(s + d) == type_of(s)).size()
 
-## How many lands of these kinds are among the squares owned: a land of two squares is one.
+## How many lands of these kinds are among those owned.
 func lands_of(types: Array, owned: Dictionary) -> int:
-	var many := 0
-	var seen := {}
-	for s in owned:
-		if s == HQ or not types.has(type_of(s)):
-			continue
-		var id: Variant = regions.get(s, s)
-		many += 0 if seen.has(id) else 1
-		seen[id] = true
-	return many
+	return owned.keys().filter(func(s): return s != HQ and types.has(type_of(s))).size()
 
-## A machine on its good ground: 1.3 = 30% faster.
-## Kept for each machine: the land and its special places stay what they are for a whole run.
-var _work := {}
-var _work_of := []
-func work_factor(kind: String, anchor: Vector2i) -> float:
-	ground()
-	var key := [kind, anchor]
-	if not _work.has(key):
-		_work[key] = _work_factor(kind, anchor)
-	return _work[key]
+## How much faster a machine works for all your lands: 1.3 = 30%.
+func work_factor(kind: String) -> float:
+	return 1.0 + total("faster", kind)
 
-## A number that goes up when what the land does for machines has changed.
+## A number that goes up when what the lands do has changed.
 var _grounds := 0
+var _made_of := []
 func ground() -> int:
-	if _work_of.is_empty() or not is_same(_work_of[0], places) or not is_same(_work_of[1], regions) or _work_of[2] != [places.size(), regions.size(), number, jobs.hash(), levels.hash()]:
-		_work_of = [places, regions, [places.size(), regions.size(), number, jobs.hash(), levels.hash()]]
-		_work = {}
+	if _made_of.is_empty() or _made_of[0] != owned.size() or _made_of[1] != jobs.hash() or not is_same(_made_of[2], regions) or not is_same(_made_of[3], places) or _made_of[4] != places.size() or _made_of[5] != regions.size() or _made_of[6] != levels.hash():
+		_made_of = [owned.size(), jobs.hash(), regions, places, places.size(), regions.size(), levels.hash()]
+		_totals = {}
 		_grounds += 1
 	return _grounds
 
-func _work_factor(kind: String, anchor: Vector2i) -> float:
-	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
-	var out := (home_work(kind) if at_home(kind, s) else 1.0) * _of_job(s, "faster", 1.0)
-	if trait_of(s).get("kinds", []).has(kind):
-		out *= float(trait_of(s)["faster"])
-	var p := place_at(s)
-	return out * float(rule(p)["faster"]) if not p.is_empty() and rule(p).get("kinds", []).has(kind) else out
-
-## Wide ground and Old foundations: what a building in this section costs, as a share.
-## `role`: the job of the land makes homes or towers cheaper.
-func building_share(s: Vector2i, role: String = "") -> float:
-	var p := place_at(s)
-	var job := float(_job(s).get("price", 1.0)) if job_of(s) == {"house": "homes", "defence": "guard"}.get(role, "-") else 1.0
-	return job * float(trait_of(s).get("price", 1.0)) * (float(rule(p)["price"]) if not p.is_empty() and p["kind"] == "foundations" else 1.0)
+## What a building costs, as a share. `role`: Homes make houses cheaper, Guard makes towers cheaper.
+func building_share(role: String = "") -> float:
+	return 1.0 - total("cheaper", role if role != "" else "-")
 
 ## The soldiers' camp: goods and coins of a Guard, as a share.
 func guard_share(town) -> float:
@@ -720,15 +680,14 @@ func order_share(town) -> float:
 	var p := _owned("pays", town)
 	return float(rule(p)["pays"]) if not p.is_empty() else 1.0
 
-## Metal between the scrap, herbs under the bushes: some of what is gathered on such a land of yours brings one more.
-## In the rim now and then something better lies between: metal, steel or parts.
-func _find(sim, at: Vector3, units: int) -> void:
+## Metal between the scrap, herbs under the bushes: some of what is gathered on your land brings one more. In the rim now
+## and then something better lies between: metal, steel or parts.
+func _find(sim, at: Vector3, units: int, kind: String) -> void:
 	var s := Valley.section_at(at)
-	if not sim.settlement.owned.has(s):
+	if not owned.has(s):
 		return
-	var t := trait_of(s)
-	if t.has("find"):
-		_find_one(sim, at, units, str(t["find"]), float(t["chance"]), 0)
+	if number != 0 and total("chance", kind) > 0.0:
+		_find_one(sim, at, units, "metal" if kind == "scrap" else "medicine", total("chance", kind), 0)
 	if Valley.is_rim(s):
 		var finds: Dictionary = data["rim_finds"][type_of(s)]
 		for i in finds.size():
@@ -746,10 +705,10 @@ func _find_one(sim, at: Vector3, units: int, good: String, chance: float, which:
 		sim.emit_event({"type": "place_gave", "good": good, "amount": got, "position": at})
 
 ## Somebody gathered here: a metal vein pays for every so many units, as soon as a store has room for it.
-func gathered(sim, at: Vector3, units: int) -> void:
+func gathered(sim, at: Vector3, units: int, kind: String) -> void:
 	if units <= 0:
 		return
-	_find(sim, at, units)
+	_find(sim, at, units, kind)
 	if places.is_empty():
 		return
 	var p := place_at(Valley.section_at(at))
@@ -820,11 +779,8 @@ func _hand_over(sim, p: Dictionary, at: Vector3) -> void:
 ## The tower stands where it always stood, or on the nearest free cell of that land when something is in the way.
 func _build_free(sim, kind: String, cell: Vector2i) -> Vector2i:
 	var town = sim.settlement
-	var s := Vector2i(floori(float(cell.x) / 8.0), floori(float(cell.y) / 8.0))
-	var cells: Array = []
-	for x in range(8):
-		for y in range(8):
-			cells.append(s * 8 + Vector2i(x, y))
+	var s := Valley.section_of_cell(cell)
+	var cells := Valley.cells_of(s)
 	cells.sort_custom(func(a, b): return a.distance_squared_to(cell) < b.distance_squared_to(cell) if a.distance_squared_to(cell) != b.distance_squared_to(cell) else a < b)
 	for c in cells:
 		if town.give_building(kind, c, sim.actor_points()):
@@ -893,7 +849,7 @@ func _arrive(sim) -> void:
 func snapshot() -> Dictionary:
 	if number == 0:
 		return {}
-	var out := {"number": number, "regions": regions.duplicate(), "places": places.duplicate(true), "arrival": arrival, "arrived": arrived}
+	var out := {"number": number, "tiles": Valley.SECTION_CELLS, "regions": regions.duplicate(), "places": places.duplicate(true), "arrival": arrival, "arrived": arrived}
 	if city != "":
 		out["city"] = city
 	if not jobs.is_empty():
@@ -912,15 +868,15 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	var rules: Dictionary = content["land"]
 	if not record.get("number") is int or int(record["number"]) < 1 or not record.get("regions") is Dictionary or not record.get("places") is Array or not record.get("arrived") is bool or not record.get("arrival") is String:
 		return false
+	if record.get("tiles") != Valley.SECTION_CELLS: # a run from when lands were 8 x 8: its town would stand across the borders
+		return false
 	var where: Variant = record.get("city", "")
 	if not where is String or (where != "" and not content["cities"]["cities"].has(where)):
 		return false
 	var known := {}
 	for r in rules["regions"] if where == "" else content["cities"]["cities"][where]["regions"]:
 		known[r["id"]] = true
-	# A run from before 2026-12-23 knows only the 36 lands there were then: restore() finds the others.
-	var older: bool = where == "" and record["regions"].size() == Valley.old_sections().size() - 1 and record["regions"].keys().all(func(s): return s is Vector2i and Valley.is_old(s))
-	if not older and record["regions"].size() != Valley.all_sections().size() - 1:
+	if record["regions"].size() != Valley.all_sections().size() - 1:
 		return false
 	for s in record["regions"]:
 		var id: Variant = record["regions"][s]
@@ -943,8 +899,8 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 		if not p is Dictionary or not rules["places"].has(p.get("kind")) or not p.get("cell") is Vector2i or not p.get("seen") is bool or not p.get("done") is bool or not p.get("count") is int or int(p["count"]) < 0 or int(p["count"]) > 1000:
 			return false
 		var s := section_of(p)
-		var at: Vector2i = p["cell"] - s * 8
-		if used.has(s) or s == HQ or not Valley.valid_section(s) or at.x < PLACE_GAP or at.y < PLACE_GAP or at.x > 8 - PLACE - PLACE_GAP or at.y > 8 - PLACE - PLACE_GAP:
+		var at: Vector2i = p["cell"] - Valley.first_cell(s)
+		if used.has(s) or s == HQ or not Valley.valid_section(s) or at.x < PLACE_GAP or at.y < PLACE_GAP or at.x > Valley.SECTION_CELLS.x - PLACE - PLACE_GAP or at.y > Valley.SECTION_CELLS.y - PLACE - PLACE_GAP:
 			return false
 		used[s] = true
 	return where != "" or rules["arrivals"].any(func(a): return a["id"] == record["arrival"])
@@ -959,5 +915,3 @@ func restore(record: Dictionary) -> void:
 	shares = record.get("shares", {}).duplicate()
 	arrival = str(record.get("arrival", ""))
 	arrived = bool(record.get("arrived", true))
-	if number > 0 and city == "" and not regions.keys().any(func(s): return not Valley.is_old(s)):
-		_make_rim(_rng("rim"))

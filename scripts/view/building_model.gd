@@ -21,6 +21,12 @@ const BLADE_SPIN := 14.0
 const GROUP := "building_model"
 const TOWN_FINE := 0.3
 static var fine := 1.0
+## The same for what is no building: villages, nests, camps, places, trees, piles.
+const LAND_GROUP := "land_model"
+static func of_land(mesh: GeometryInstance3D) -> void:
+	mesh.add_to_group(LAND_GROUP)
+	mesh.lod_bias = fine
+
 static var _parsed: Dictionary = {}
 static var _materials: Dictionary = {}
 var kind := ""
@@ -111,7 +117,7 @@ static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, 
 
 func refine() -> void:
 	for mesh in find_children("*", "MeshInstance3D", true, false):
-		mesh.lod_bias = fine
+		mesh.lod_bias = 2.0 if spin != null and (mesh == spin or spin.is_ancestor_of(mesh)) else fine # thin sails would vanish
 
 ## Bounds of the visible meshes in the scene's own space (collision boxes excluded).
 static func _bounds(scene: Node3D) -> AABB:

@@ -5,11 +5,17 @@ const Valley = preload("res://scripts/core/valley.gd")
 const TYPES := ["forest", "scrap", "farm", "open"]
 const TAGS := ["farmland", "meadow", "hills", "vents"]
 const WHOLE := {"wood": 40, "scrap": 40, "food": 40, "store": 200}
-const TRAIT := {"units": [2, 3], "regrow": [1.0, 4.0], "chance": [0.01, 0.5], "faster": [1.0, 2.0], "price": [0.5, 1.0], "store": [1, 200], "reach": [1.0, 1.6]}
-const PLACE := {"every": [1, 100], "faster": [1.0, 3.0], "pays": [1.0, 2.0], "price": [0.3, 1.0], "ammo": [0, 200], "coins": [0, 1000]}
+## What one land adds for the whole town: shares, or a number for units and room.
+const TRAIT := {"units": [1, 3], "regrow": [0.01, 2.0], "chance": [0.01, 0.5], "faster": [0.01, 1.0], "cheaper": [0.01, 0.5], "room": [1, 200], "reach": [0.01, 0.6]}
+const PLACE := {"every": [1, 100], "faster": [0.01, 1.0], "cheaper": [0.01, 0.5], "pays": [1.0, 2.0], "price": [0.3, 1.0], "ammo": [0, 200], "coins": [0, 1000]}
 
 static func _words(row: Dictionary, keys: Array) -> bool:
 	return keys.all(func(key): return row.get(key) is String and row[key] != "")
+
+static func _sorted(list: Array) -> Array:
+	var out := list.duplicate()
+	out.sort()
+	return out
 
 static func _gift(row: Dictionary, content: Dictionary, goods: Dictionary) -> bool:
 	if row.has("goods") and not Combat._cost(row["goods"], goods):
@@ -30,7 +36,7 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		for key in TRAIT:
 			if t.has(key) and not Combat._num(t[key], TRAIT[key][0], TRAIT[key][1]):
 				return "land.traits.%s: %s" % [id, key]
-		if (t.has("find") and (not goods.has(t["find"]) or not t.has("chance"))) or (t.has("faster") and not t.get("kinds") is Array) or not TAGS.has(t.get("tag", "hills")):
+		if (t.has("find") and (not goods.has(t["find"]) or not t.has("chance"))) or (["faster", "units", "regrow", "chance"].any(func(k): return t.has(k)) and not t.get("kinds") is Array) or not TAGS.has(t.get("tag", "hills")):
 			return "land.traits.%s: what it does" % id
 	var seen := {}
 	var pool := {}
@@ -86,14 +92,20 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	var count: Variant = data.get("places_outer")
 	if not count is Array or count.size() != 2 or not Combat._num(count[0], 2, 20) or not Combat._num(count[1], count[0], 20) or not data.get("places_home") is Array or data["places_home"].is_empty() or not data["places_home"].all(func(n): return Combat._num(n, 1, 8)) or not Combat._num(data.get("seen_at"), 3, 40) or not Combat._num(data.get("found_at"), 1, 6):
 		return "land: places_home, places_outer, seen_at and found_at"
-	var with_it: Variant = data.get("with_it")
-	if not with_it is Dictionary or not (with_it.get("price") is float and with_it["price"] >= 1.0) or not (with_it.get("danger") is float and with_it["danger"] > 0.0 and with_it["danger"] <= 1.0):
-		return "land.with_it: price from 1, danger 0-1"
+	var one: Variant = data.get("one_land")
+	if not one is Dictionary or not Combat._num(one.get("price"), 0.1, 2) or not Combat._num(one.get("danger"), 0.1, 1):
+		return "land.one_land: price 0.1-2, danger 0.1-1"
+	var steps: Variant = data.get("steps")
+	if not steps is Dictionary or not steps.get("at") is Array or steps["at"].is_empty() or not steps["at"].all(func(n): return Combat._num(n, 1, 60)) or steps["at"] != _sorted(steps["at"]) or not Combat._num(steps.get("work"), 0.01, 0.2):
+		return "land.steps: at (rising numbers of lands) and work 0.01-0.2"
+	var bonus: Variant = data.get("bonus")
+	if not bonus is Dictionary or not Combat._num(bonus.get("share"), 0, 1) or not bonus.get("likes") is Dictionary or not TYPES.all(func(type): return bonus["likes"].get(type) is Dictionary and not bonus["likes"][type].is_empty() and bonus["likes"][type].keys().all(func(id): return data.get("jobs", {}).has(id) and Combat._num(bonus["likes"][type][id], 1, 100))):
+		return "land.bonus: share 0-1 and what each kind of land likes"
 	if not data.get("jobs") is Dictionary or data["jobs"].size() < 2:
 		return "land.jobs"
 	for id in data["jobs"]:
 		var job: Variant = data["jobs"][id]
-		if not job is Dictionary or not ["icon", "name", "short", "text"].all(func(k): return job.get(k) is String) or not ["faster", "regrow", "price", "beds", "store", "reach", "hit"].all(func(k): return not job.has(k) or (job[k] is float and job[k] > 0.0)) or not job.get("brings") is Dictionary:
+		if not job is Dictionary or not ["icon", "name", "text"].all(func(k): return job.get(k) is String) or not ["faster", "regrow", "cheaper", "beds", "store", "reach", "hit"].all(func(k): return not job.has(k) or (job[k] is float and job[k] > 0.0)) or not job.get("brings") is Dictionary:
 			return "land.jobs.%s: icon, name, text, figures and brings" % id
 		for row in ["more", "raise"]: # what a level adds, and what the first one costs
 			if not job.get(row) is Dictionary or job[row].is_empty() or not job[row].keys().all(func(k): return job.has(k) if row == "more" else goods.has(k)) or not job[row].values().all(func(n): return Combat._num(n, 0.01, 100)):

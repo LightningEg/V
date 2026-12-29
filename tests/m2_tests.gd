@@ -38,7 +38,7 @@ func stock(sim: SimWorld, goods: Dictionary) -> void:
 ## First valid anchor for a building kind inside the given section (scan, both rotations).
 func spot(sim: SimWorld, kind: String, section: Vector2i = Vector2i(1, 1)) -> Array:
 	for x in range(section.x * 8, section.x * 8 + 8):
-		for y in range(section.y * 8, section.y * 8 + 8):
+		for y in range(preload("res://scripts/core/valley.gd").first_cell(section).y, preload("res://scripts/core/valley.gd").first_cell(section).y + 9):
 			for rotated in [false, true]:
 				if sim.settlement.preview(kind, Vector2i(x, y), rotated, [])["ok"]:
 					return [Vector2i(x, y), rotated]

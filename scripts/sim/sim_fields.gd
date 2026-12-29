@@ -122,7 +122,7 @@ func _scatter(rng: RandomNumberGenerator, sections: Array, kind: String, worth: 
 			many = _group(rng, sections, kind, mini(worth, rng.randi_range(3, int(MOST_IN_GROUP[kind]))), tag, luck < 0.38, used)
 		if many == 0:
 			var cell := _free_cell(rng, sections, kind, used)
-			if cell.x < Valley.CELL_MIN or cell == Vector2i(-1, -1):
+			if cell == NOWHERE:
 				return worth
 			var big := worth >= BIG and luck > 0.8
 			many = BIG if big else 1
@@ -168,14 +168,24 @@ func _group(rng: RandomNumberGenerator, sections: Array, kind: String, want: int
 func _grow(kind: String, point: Vector3, tag: String, worth: int, group: int) -> void:
 	var id := "%s_%s%d" % [kind, tag, planted]
 	planted += 1
-	var amount: int = int(cfg[kind]["units"]) * worth * sim.settlement.land.units_factor(Valley.section_at(point))
-	nodes[id] = {"kind": kind, "point": point, "units": amount, "max": amount, "regrow": -1, "group": group}
+	var amount: int = int(cfg[kind]["units"]) * worth * sim.settlement.land.units_factor(Valley.section_at(point), kind)
+	nodes[id] = {"kind": kind, "point": point, "units": amount, "max": amount, "regrow": -1, "group": group, "worth": worth}
 	order.append(id)
 	sim.resource_nodes.append({"id": id, "kind": kind, "position": point})
 
 ## How many plain ones this one is worth.
 func worth_of(id: String) -> int:
-	return maxi(1, roundi(float(nodes[id]["max"]) / float(int(cfg[nodes[id]["kind"]]["units"]) * sim.settlement.land.units_factor(Valley.section_at(nodes[id]["point"])))))
+	return int(nodes[id].get("worth", 1))
+
+## A land was claimed: what stands on your land holds what it can hold now (sim_land "units").
+func fill_up() -> void:
+	for id in order:
+		var node: Dictionary = nodes[id]
+		var most: int = int(cfg[node["kind"]]["units"]) * worth_of(id) * sim.settlement.land.units_factor(Valley.section_at(node["point"]), str(node["kind"]))
+		if most > int(node["max"]) and int(node["units"]) > 0:
+			node["units"] = int(node["units"]) + most - int(node["max"])
+			node["max"] = most
+	revision += 1
 
 ## The live ones that stand in one vein or clump with this one, nearest first; only itself when it stands alone.
 func vein_of(id: String) -> Array:
@@ -196,28 +206,31 @@ func _used() -> Dictionary:
 		used[sim.settlement.cell_at(nodes[id]["point"])] = true
 	return used
 
-## A random cell where something can grow in one of the sections (or (-1,-1)).
+## A random cell where something can grow in one of the sections (or NOWHERE).
+const NOWHERE := Vector2i(-9999, -9999)
+## The home lands without the outermost cells.
+const HOME_RING := Rect2i(1, 0, 22, 25)
 func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String, used: Dictionary) -> Vector2i:
-	var side: int = sim.settlement.SECTION
+	var side: Vector2i = sim.settlement.SECTION
 	for attempt in range(40):
 		var section: Vector2i = sections[rng.randi_range(0, sections.size() - 1)]
-		var cell := section * side + Vector2i(rng.randi_range(0, side - 1), rng.randi_range(0, side - 1))
+		var cell := Valley.first_cell(section) + Vector2i(rng.randi_range(0, side.x - 1), rng.randi_range(0, side.y - 1))
 		if _open(cell, kind, used):
 			return cell
-	return Vector2i(-1, -1)
+	return NOWHERE
 
 ## Something can grow here: walkable, empty, not at HQ, and off the edge of the map.
 func _open(cell: Vector2i, kind: String, used: Dictionary) -> bool:
 	var town = sim.settlement
 	var section: Vector2i = town.section_of(cell)
 	# Berry bushes on farmland keep to the half away from town (sim_land.bush_area).
-	if kind == "food" and not town.land.bush_area(section, town.SECTION).has_point(cell - section * town.SECTION):
+	if kind == "food" and not town.land.bush_area(section, town.SECTION).has_point(cell - Valley.first_cell(section)):
 		return false
 	# The old town's outer ring stays clear, and so does the valley's ring along its boundary wall and the area
 	# around the parking corner.
-	if Valley.is_home(section) and (cell.x == 0 or cell.y == 0 or cell.x == town.GRID - 1 or cell.y == town.GRID - 1):
+	if Valley.is_home(section) and HOME_RING.has_point(cell) == false:
 		return false
-	if cell.x <= Valley.CELL_MIN or cell.y <= Valley.CELL_MIN or cell.x >= Valley.CELL_MAX or cell.y >= Valley.CELL_MAX:
+	if cell.x <= Valley.CELL_LOW.x or cell.y <= Valley.CELL_LOW.y or cell.x >= Valley.CELL_HIGH.x or cell.y >= Valley.CELL_HIGH.y:
 		return false
 	var center: Vector3 = town.cell_center(cell)
 	if not Valley.is_home(section) and Rules.planar_delta(center, PARKING).length() < 6.0:
@@ -437,7 +450,7 @@ func _grow_again(id: String) -> void:
 	var days := VALLEY_SCRAP_DAYS if kind == "scrap" else int(cfg[kind].get("regrow_days", 3))
 	var group := int(node.get("group", 0))
 	var wait := days * QUARTERS - 2 + absi(hash([sim.seed_value, "group", group] if group > 0 else [sim.seed_value, id])) % 5
-	wait = maxi(1, roundi(float(wait) / sim.settlement.land.regrow_factor(section)))
+	wait = maxi(1, roundi(float(wait) / sim.settlement.land.regrow_factor(section, kind)))
 	for i in worth_of(id):
 		wild.append([kind, section.x, section.y, wait])
 
@@ -552,9 +565,9 @@ func step_aside(cell: Vector2i, wanted: Array = []) -> void:
 		var best := cell
 		var best_d := 1.0e9
 		# Two cells from the edge: the next piece of the wall needs its place too.
-		for x in range(2, town.SECTION - 2):
-			for y in range(2, town.SECTION - 2):
-				var c := Vector2i(section.x * town.SECTION + x, section.y * town.SECTION + y)
+		for x in range(2, town.SECTION.x - 2):
+			for y in range(2, town.SECTION.y - 2):
+				var c: Vector2i = Valley.first_cell(section) + Vector2i(x, y)
 				var d := Vector2(c - cell).length()
 				if d < best_d and not used.has(c) and not wanted.has(c) and not town.reserved.has(c) and not town.occupied.has(c) and not _site_cell(c) and not town.nav.is_point_solid(town.nav_id(town.cell_center(c))):
 					best = c
@@ -688,10 +701,10 @@ func valid_data(data: Variant) -> bool:
 			return false
 		seen[row[0]] = true
 		for i in [2, 3]:
-			if not (row[i] is float or row[i] is int) or float(row[i]) < Valley.WORLD_MIN or float(row[i]) > Valley.WORLD_MAX:
+			if not (row[i] is float or row[i] is int) or float(row[i]) < Valley.LOW[i - 2] or float(row[i]) > Valley.HIGH[i - 2]:
 				return false
 		var most: Variant = row[5]
-		if not most is int or int(most) <= 0 or int(most) > 200 or not row[4] is int or int(row[4]) < 0 or int(row[4]) > int(most) or not row[6] is int or int(row[6]) < -1 or int(row[6]) > 30:
+		if not most is int or int(most) <= 0 or int(most) > 500 or not row[4] is int or int(row[4]) < 0 or int(row[4]) > int(most) or not row[6] is int or int(row[6]) < -1 or int(row[6]) > 30:
 			return false
 	return true
 
@@ -712,6 +725,7 @@ func restore(data: Dictionary) -> bool:
 		var point := Vector3(float(row[2]), 0.0, float(row[3]))
 		nodes[row[0]] = {"kind": row[1], "point": point, "units": int(row[4]), "max": int(row[5]), "regrow": int(row[6]), "group": int(data.get("groups", {}).get(row[0], 0))}
 		_groups = maxi(_groups, int(nodes[row[0]]["group"]))
+		nodes[row[0]]["worth"] = maxi(1, roundi(float(row[5]) / float(int(cfg[row[1]]["units"]) * sim.settlement.land.units_factor(Valley.section_at(point), str(row[1])))))
 		order.append(row[0])
 		list.append({"id": row[0], "kind": row[1], "position": point})
 	sim.resource_nodes = list

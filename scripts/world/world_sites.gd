@@ -4,6 +4,7 @@ extends RefCounted
 ## put together again because one of them began. Walls that wait are drawn together, one picture for each square of land,
 ## and so are all hourglasses. View only.
 const BuildingModel = preload("res://scripts/view/building_model.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const MadeBuildings = preload("res://scripts/view/look/made_buildings.gd")
 const HOURGLASS := preload("res://assets/look/icons/hourglass.svg")
 const HOURGLASS_SIZE := 0.025
@@ -61,7 +62,7 @@ func sync() -> void:
 			glasses.append(_over(item["rect"], _height(item["kind"], world._wall_below(anchor))))
 	_alone = alone
 	for s in lines:
-		wanted["line %s %s" % [s, lines[s]]] = [_line, {"anchor": s * town.SECTION, "at": lines[s]}]
+		wanted["line %s %s" % [s, lines[s]]] = [_line, {"anchor": Valley.first_cell(s), "at": lines[s]}]
 	for row in town.raises: # an upgrade in line: an hourglass over the building
 		var at: int = town.building_at_anchor(row["anchor"])
 		if at >= 0 and town.buildings[at]["kind"] == row["kind"]:

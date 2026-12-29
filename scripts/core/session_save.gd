@@ -424,7 +424,7 @@ static func valid_trade_route(r: Dictionary,cfg: Dictionary) -> bool:
 	return integer(r.get("sell_above"),0,9999) and integer(r.get("buy_below"),0,9999)
 
 static func position_ok(value: Variant) -> bool:
-	return value is Vector3 and value.is_finite() and value.x>=Valley.WORLD_MIN+0.2 and value.z>=Valley.WORLD_MIN+0.2 and value.x<=Valley.WORLD_MAX-0.2 and value.z<=Valley.WORLD_MAX-0.2 and value.y>=-0.1 and value.y<=3.0
+	return value is Vector3 and value.is_finite() and value.x>=Valley.LOW.x+0.2 and value.z>=Valley.LOW.y+0.2 and value.x<=Valley.HIGH.x-0.2 and value.z<=Valley.HIGH.y-0.2 and value.y>=-0.1 and value.y<=3.0
 
 ## v8 (Phase 2 M1): currency, trading offers and the supply contract are gone.
 ## Leftover gold is dropped (owner-approved loss); the new goods start at zero.
@@ -1776,7 +1776,7 @@ static func _add_far_towns(data: Dictionary,neighbors: Dictionary,cfg: Dictionar
 	if run_land is Dictionary and run_land.get("places") is Array:
 		for place in run_land["places"]:
 			if place is Dictionary and place.get("cell") is Vector2i:
-				taken.append(Vector2i(floori(place["cell"].x/8.0),floori(place["cell"].y/8.0)))
+				taken.append(Valley.section_of_cell(place["cell"]))
 	var there: Array=data["workers"].duplicate() if data.get("workers") is Array else []
 	there.append(data.get("player",{}))
 	for row in there:

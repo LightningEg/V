@@ -62,12 +62,12 @@ func finish_all(sim) -> void:
 func _sides() -> void:
 	# The starting land closes all the way round, HQ's yard and the crates included.
 	var fresh := town_with({"wood": 100, "scrap": 60, "planks": 400}, [])
-	check(Walls.SIDES.values().all(func(dir): return Walls.view(fresh, dir)["missing"].size() == 8), "all four sides of the starting land close")
+	check(Walls.SIDES.values().all(func(dir): return Walls.view(fresh, dir)["missing"].size() == (8 if dir.x == 0 else 9)), "all four sides of the starting land close")
 	# Uneven land: the north side is the top of (1,0) and the top of (2,1).
 	var sim := town_with({"wood": 100, "scrap": 60, "planks": 400}, [Vector2i(1, 0), Vector2i(2, 1)])
 	var town = sim.settlement
 	var cells: Array = Walls.edge(town, Vector2i.UP).map(func(l): return l["cell"])
-	check(cells.size() == 16 and cells.has(Vector2i(8, 0)) and cells.has(Vector2i(23, 8)) and not cells.has(Vector2i(8, 8)), "a side is every outer edge that looks that way, on uneven land too")
+	check(cells.size() == 16 and cells.has(Vector2i(8, -1)) and cells.has(Vector2i(23, 8)) and not cells.has(Vector2i(8, 8)), "a side is every outer edge that looks that way, on uneven land too")
 	var planks: int = sim.inventory.available("planks")
 	var view := Walls.view(sim, Vector2i.UP)
 	var pieces: int = view["missing"].size()
@@ -110,7 +110,7 @@ func _sides() -> void:
 	town.revision += 1
 	var moves: Array = load("res://scripts/sim/sim_borders.gd").push(sim, Vector2i(2, 0))
 	view = Walls.view(sim, Vector2i.UP)
-	check(moves.size() >= 7 and view["missing"].size() <= 2 and view["line"].has(Vector2i(20, 0)), "claimed land pushes the line out, and the side knows it there (%d moved, %d missing)" % [moves.size(), view["missing"].size()])
+	check(moves.size() >= 7 and view["missing"].size() <= 2 and view["line"].has(Vector2i(20, -1)), "claimed land pushes the line out, and the side knows it there (%d moved, %d missing)" % [moves.size(), view["missing"].size()])
 
 func _queue() -> void:
 	# Few goods: one wall at a time, the reserve is never touched, and what is placed later still gets its turn.

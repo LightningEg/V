@@ -1,6 +1,7 @@
 extends RefCounted
 ## Read-only suggestions and facts for the placement view.
 const Rules := preload("res://scripts/core/slice_rules.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const Content := preload("res://scripts/core/content.gd")
 const Hubs := preload("res://scripts/sim/sim_hubs.gd")
 const COMPARISON_RADIUS := 16.0
@@ -30,12 +31,10 @@ static func nearby_cells(sim, origin: Vector3, radius: float = INF) -> Array[Vec
 	var cells: Array[Vector2i] = []
 	var rows: Array = []
 	for section in sim.settlement.owned:
-		for x in range(8):
-			for y in range(8):
-				var cell: Vector2i = section * 8 + Vector2i(x, y)
-				var away: float = Rules.planar_delta(origin, sim.settlement.cell_center(cell)).length_squared()
-				if away <= radius * radius:
-					rows.append([away, cell])
+		for cell in Valley.cells_of(section):
+			var away: float = Rules.planar_delta(origin, sim.settlement.cell_center(cell)).length_squared()
+			if away <= radius * radius:
+				rows.append([away, cell])
 	rows.sort_custom(func(a: Array, b: Array): return a[0] < b[0])
 	for row in rows:
 		cells.append(row[1])
@@ -55,10 +54,9 @@ static func starting_spot(sim, kind: String, rotated: bool, actors: Array) -> Di
 			if preview["ok"]:
 				return {"cell": cell, "preview": preview}
 		return {}
-	# First where nothing grows: on land this machine likes, then anywhere; then over a tree, if need be.
+	# First where nothing grows, then over a tree, if need be.
 	var clear := candidates.filter(func(c): return not grows_on(sim, kind, c, rotated))
-	var liked := clear.filter(func(c): return sim.land.at_home(kind, sim.settlement.section_of(c)) and Rules.planar_delta(sim.hero.position, sim.settlement.cell_center(c)).length() <= LIKED_WITHIN)
-	for list in [liked, clear, candidates]:
+	for list in [clear, candidates]:
 		for cell in list:
 			var preview: Dictionary = sim.settlement.preview(kind, cell, rotated, actors, true)
 			if preview["ok"]:
@@ -74,7 +72,6 @@ static func edge_near(sim, kind: String, point: Vector3, cell: Vector2i) -> Vect
 			return c
 	return cell
 
-const LIKED_WITHIN := 24.0
 static func grows_on(sim, kind: String, cell: Vector2i, rotated: bool) -> bool:
 	return sim.settlement.footprint(kind, cell, rotated).any(func(c): return sim.settlement.node_cells.has(c))
 

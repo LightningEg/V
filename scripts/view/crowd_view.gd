@@ -92,9 +92,9 @@ func _set_pace(figure: ActorModel, camera: Camera3D, wide: float) -> void:
 	if half and not _at_half.has(figure):
 		_at_half.append(figure)
 
-static func _in_sight(planes: Array[Plane], at: Vector3) -> bool:
+static func _in_sight(planes: Array[Plane], at: Vector3, margin: float = MARGIN) -> bool:
 	for plane in planes:
-		if plane.distance_to(at) > MARGIN:
+		if plane.distance_to(at) > margin:
 			return false
 	return true
 

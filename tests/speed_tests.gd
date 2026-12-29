@@ -428,7 +428,7 @@ func _same_spots(sim) -> void:
 		town.owned[more] = true
 	for section in town.owned:
 		for i in 64:
-			var cell: Vector2i = section * 8 + Vector2i(i % 8, i / 8)
+			var cell: Vector2i = preload("res://scripts/core/valley.gd").first_cell(section) + Vector2i(i % 8, i / 8)
 			if not town._footprint_preview("house", cell, false)["ok"]:
 				continue
 			for grid in [town.nav, town.worker_nav]:

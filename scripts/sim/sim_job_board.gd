@@ -23,6 +23,9 @@ var category_order: Array = []
 var safe: Dictionary = {}
 ## A side product (steel, furniture) leaves this share of what the town keeps of its goods, also when nothing is set.
 const SIDE_LEAVES := 0.5
+## But never more than this, or than the dearest building takes of it: what the town keeps grows with its stores, and a late
+## town had 300 metal lying there and made no steel (owner, 2026-12-29: "In the end game a lot of stations stay waiting").
+const SIDE_MOST := 40
 ## Stock limits ("make until stored", economy audit): good -> the most of it that station
 ## output is stored for. At the limit the output buffer fills and the station
 ## shows Output full, so a well or a sawmill can never flood shared storage and block every
@@ -292,7 +295,8 @@ func _gaps(good: String) -> int:
 func for_machines(station, good: String) -> int:
 	var leave := safe_of(good)
 	if station.line_of != "" and not safe.has(good): # a further line lives on what the town can spare
-		leave = maxi(int(LINE_LEAVES.get(good, 0)), int(float(maxi(0, base_limit(good) - set_aside(good))) * SIDE_LEAVES) if not RAW.has(good) else 0)
+		var half := int(float(maxi(0, base_limit(good) - set_aside(good))) * SIDE_LEAVES) if not RAW.has(good) else 0
+		leave = maxi(int(LINE_LEAVES.get(good, 0)), mini(half, maxi(SIDE_MOST, sim().shelf.first_price(good))))
 	return maxi(0, sim().inventory.available(good) - leave - _gaps(good))
 
 ## Use a day: the larger of the static demand (occupied houses, staffed station inputs, lamps and
@@ -1187,7 +1191,7 @@ func taken_by(worker, job: Dictionary) -> Dictionary:
 	others.sort()
 	var left: int = sim().inventory.available(job["good"]) - being_fetched(job["good"]) - int(mine["qty"])
 	var more: Array = []
-	for row in others.slice(0, STOPS - 1):
+	for row in others.slice(0, (int(sim().config["workers"]["hauler"]["stops"]) if sim().housing.hauls(worker) else STOPS) - 1):
 		var qty := mini(mini(int(row[3]["qty"]), room), left)
 		if qty <= 0:
 			break

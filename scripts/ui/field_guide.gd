@@ -34,12 +34,12 @@ const TOPICS := [
 	["Your gear","backpack",[["sword","Tap the row above the bottom bar"],["wrench","Repair what is worn"],["skull","At III a weapon takes a form: for big ones or for crowds"]]],
 	["Trade","trade",[["flag","Build a Trading post"],["coins","Set a number and a price to buy or sell"],["handshake","Big orders bring coins and friends"]]],
 	["Skills","skills",[["star","Level 3 of every skill does something new"],["lock","Buy for me: the town saves up and buys it"],["flag","Settlers open Command, Engineers open Engineer"]]],
-	["Land and map","map",[["map","Tap the small map"],["flag","Tap land next to yours to claim it"],["skull","More skulls, more danger"],["shield","Send Guards to look, to clear a nest or to fetch a find"],["star","Whoever wins fights out there gets stronger"]]],
-	["Nests","biohazard",[["map","The Map shows what each one hides"],["zap","A bolt: beat it and pick a power in Gear"],["shield-plus","What monsters leave makes you stronger by itself"],["bed","People you set free need a bed"],["skull","Beat it fast: double goods and cheaper land"]]],
+	["Land and map","map",[["map","Tap the small map"],["flag","Tap land next to yours to claim it"],["star","What a land gives counts for the whole town and adds up"],["sprout","On your own land all grows back twice as fast"],["skull","More skulls, more danger"],["shield","Send Guards to look, to clear a nest or to fetch a find"],["star","Whoever wins fights out there gets stronger"]]],
+	["Nests","biohazard",[["map","The Map shows what each one hides"],["skull","Each kind of land has monsters of its own: the Map shows their face"],["swords","The weapon made for a monster does half as much again in its nest, others a third less. Attacks on the town do not care"],["zap","A bolt: beat it and pick a power in Gear"],["shield-plus","What monsters leave makes you stronger by itself"],["bed","People you set free need a bed"],["skull","Beat it fast: double goods and cheaper land"]]],
 	["The second city","flag",[["skull","The Warden bars the pass at the edge of the Map"],["users","Three Pioneers found a town beyond it"],["footprints","Walk out by the gate to change towns"],["truck","Trade: the Convoy carries goods between them"]]],
 	["Trips and machine parts","fan",[["swords","Gear, then Trips: open a place. The card says who wins before they go"],["shield","Each danger wants its kind of Guard. All handled: half as much again. A Guard with 3 stripes handles any one"],["star","Each win opens a deeper stage that brings more"],["users","An Engineer along finds more. With a Pioneer you can go again after a day"],["fan","A part makes a machine better. It is fitted by itself"],["hammer","Two equal parts join to a better one"],["tower","Tap a machine or a tower to move a part. Motors also speed up the wagons, a Fine gauge your strong move"]]],
-	["People out on your land","footprints",[["map","Tap a land of yours on the Map"],["house","Settlers who live there bring 4 loads at once"],["hammer","An Engineer raises the land: its job gives more, without an end"],["flag","Tap land beside yours: a Pioneer ahead makes it cheaper and its nest weaker"],["cog","All of it runs by itself. Switches: People, By itself"]]],
-	["Attacks","swords",[["shield","A Guard or a tower stops small groups"],["skull","More land draws more attackers"],["star","A beaten big attack leaves what nests leave, now and then a part. Nothing broken: half as much again"],["coins","Tap the skull: pay them off or hire help"],["brick-wall","Walls hold them, towers shoot"],["sword","You swing by yourself: step in, hit, step back"],["target","Rock on the shoulders: a thick hide. One weapon works best"],["swords","Stone all over: shots bounce off. Close blows break it, then it stands open"],["heart","You heal on your own land"]]],
+	["People out on your land","footprints",[["map","Tap a land of yours on the Map"],["house","Settlers who live there bring 4 loads at once"],["hammer","An Engineer raises a land with a bonus: it gives more"],["flag","Tap land beside yours: a Pioneer ahead makes it cheaper and its nest weaker"],["cog","All of it runs by itself. Switches: People, By itself"]]],
+	["Attacks","swords",[["shield","A Guard or a tower stops small groups"],["skull","More land draws more attackers"],["star","A beaten big attack leaves what nests leave, now and then a part. Nothing broken: half as much again"],["coins","Tap the skull: pay them off or hire help"],["brick-wall","Walls hold them, towers shoot"],["sword","You swing by yourself: step in, hit, step back"],["target","Rock on the shoulders: a thick hide. One weapon works best (attacks and small groups only)"],["swords","Stone all over: shots bounce off. Close blows break it, then it stands open"],["heart","You heal on your own land"]]],
 ]
 func _ready() -> void:
 	layer=8
@@ -162,6 +162,12 @@ func _fill_enemies(all: Dictionary) -> void:
 		var words:=Kit.column(row,0)
 		Kit.label(words,str(all[kind]["name"])+(" · boss" if all[kind].get("boss",false) else ""),17,Kit.TITLE)
 		Kit.label(words,str(all[kind].get("text","")),15,Kit.QUIET,true)
+		var arms: Array=look.content["combat"]["fits"]["kinds"].get(kind,[])
+		if not arms.is_empty():
+			var line:=Kit.flow(words,6)
+			Kit.label(line,"In nests:",15,Kit.QUIET)
+			for w in arms:
+				Kit.amount(line,Kit.item_texture(str(look.content["combat"]["weapons"][w]["icon"])),str(look.content["combat"]["weapons"][w]["name"]),Kit.TEXT,15,20)
 func open(world,intro: bool=false) -> void:
 	first_launch=intro
 	look.world=world

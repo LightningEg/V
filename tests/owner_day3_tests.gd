@@ -124,17 +124,14 @@ func _tiles() -> void:
 
 func _gives() -> void:
 	var town = world.settlement
-	var s: Vector2i = town.owned.keys().filter(func(x): return x != town.land.HQ and town.land.type_of(x) in ["forest", "scrap"] and town.land.job_of(x) == "work")[0]
+	var s: Vector2i = town.owned.keys().filter(func(x): return x != town.land.HQ and town.land.type_of(x) in ["forest", "scrap"])[0]
+	town.give_job(s, "work")
 	var rows: Array = SectionCard.gives(world.sim, s, "work")
 	var who := rows.map(func(r): return r["who"])
-	check(who.has("Whole town") and who.has("Built here") and who.has("Job: Work"), "each bonus says what it counts for (%s)" % str(rows.map(func(r): return "%s: %s" % [r["who"], r["text"]])))
+	check(who.has("Whole town") and who.has("Bonus: Work"), "each bonus says what it counts for (%s)" % str(rows.map(func(r): return "%s: %s" % [r["who"], r["text"]])))
 	var yard := "lumber_yard" if town.land.type_of(s) == "forest" else "scrap_yard"
-	var real := roundi((town.land.work_factor(yard, s * 8 + Vector2i(1, 1)) - 1.0) * 100.0)
-	check(str(rows).contains("+%d%%" % real), "and the figure is what the machine really gets (+%d%%)" % real)
-	var homes: Array = SectionCard.gives(world.sim, s, "homes")
-	check(not str(homes).contains("all others") and str(homes).contains("Job: Homes"), "for another job it is worked out anew")
-	var done: Dictionary = world.sim.apply({"cmd": "land_job", "cell": s, "job": "homes"})
-	check(done["ok"] and SectionCard.job_tiles(town, s, town.land.job_of(s)).filter(func(t): return t["picked"]).map(func(t): return t["id"]) == ["job:homes"], "the job of an owned land can be changed, and one tile is lit")
+	check(str(rows).contains("+%d%%" % roundi((town.land.adds(s, "faster", yard) - 0.1) * 100.0)), "and the figure is what this land really adds")
+	check(not str(SectionCard.gives(world.sim, s, "")).contains("Bonus"), "a land without one says nothing of it")
 
 func _gather() -> void:
 	var sim = world.sim

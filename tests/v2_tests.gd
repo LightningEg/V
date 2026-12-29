@@ -31,7 +31,7 @@ func spot(sim: SimWorld, kind: String) -> Vector2i:
 	for section in [Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 1), Vector2i(0, 1), Vector2i(1, 0)]:
 		for x in range(8):
 			for y in range(8):
-				var cell: Vector2i = section * 8 + Vector2i(x, y)
+				var cell: Vector2i = preload("res://scripts/core/valley.gd").first_cell(section) + Vector2i(x, y)
 				if sim.settlement.preview(kind, cell, false, [])["ok"]:
 					return cell
 	return Vector2i(-1, -1)

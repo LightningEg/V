@@ -16,7 +16,8 @@ const Valley = preload("res://scripts/core/valley.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 ## How far (m) around a query point to look for a walkable cell (a section centre under a tree or a wall).
 const SEARCH := 6
-const WIDTH := Valley.NAV_MAX - Valley.NAV_MIN + 1
+const WIDTH := Valley.NAV_SIZE.x
+const HEIGHT := Valley.NAV_SIZE.y
 
 ## Drop points are not hubs and hold nothing (owner, 2026-12-26: "they are just delivering stuff so that I don't have to
 ## walk"): what is left there is in storage at once, and the whole stock can be taken there again, by the hero and by
@@ -60,7 +61,7 @@ static func ring_seconds(config: Dictionary) -> float:
 
 # --- distance fields ------------------------------------------------------------------------------
 static func _index(id: Vector2i) -> int:
-	return (id.y - Valley.NAV_MIN) * WIDTH + (id.x - Valley.NAV_MIN)
+	return (id.y - Valley.NAV_LOW.y) * WIDTH + (id.x - Valley.NAV_LOW.x)
 
 static func _solid(grid: AStarGrid2D) -> PackedByteArray:
 	return grid.get_meta("solid") # made with the grid (settlement._new_nav)
@@ -76,7 +77,7 @@ static func _walkable_near(town, grid: AStarGrid2D, p: Vector3) -> Vector2i:
 			for y in range(centre.y - r, centre.y + r + 1):
 				if maxi(absi(x - centre.x), absi(y - centre.y)) != r:
 					continue
-				if x < Valley.NAV_MIN or y < Valley.NAV_MIN or x > Valley.NAV_MAX or y > Valley.NAV_MAX:
+				if x < Valley.NAV_LOW.x or y < Valley.NAV_LOW.y or x > Valley.NAV_HIGH.x or y > Valley.NAV_HIGH.y:
 					continue
 				var c := Vector2i(x, y)
 				if mask[_index(c)] != 0:
@@ -125,7 +126,7 @@ static func carry_over(before: AStarGrid2D, now: AStarGrid2D) -> void:
 
 static func _flood(mask: PackedByteArray, start: Vector2i) -> PackedInt32Array:
 	var dist := PackedInt32Array()
-	dist.resize(WIDTH * WIDTH)
+	dist.resize(WIDTH * HEIGHT)
 	dist.fill(-1)
 	if start.x > -9999:
 		dist[_index(start)] = 0
@@ -172,7 +173,7 @@ static func _repaired(known: PackedInt32Array, was: PackedByteArray, mask: Packe
 	var opened := PackedInt32Array()
 	var lost := {} # distance -> cells that may have lost their way
 	var far := 0
-	for y in WIDTH:
+	for y in HEIGHT:
 		var row := y * WIDTH
 		if was.slice(row, row + WIDTH) == mask.slice(row, row + WIDTH):
 			continue
@@ -331,9 +332,9 @@ static func _near(sim, hubs_only: bool) -> Near:
 	near.made_of = made_of
 	near.ids = sim.inventory.holder_ids().filter(func(id): return is_hub(str(id)) or (not hubs_only and is_drop_point(str(id))))
 	near.points = near.ids.map(func(id): return point_of(sim, str(id)))
-	near.dist.resize(WIDTH * WIDTH)
+	near.dist.resize(WIDTH * HEIGHT)
 	near.dist.fill(-1)
-	near.who.resize(WIDTH * WIDTH)
+	near.who.resize(WIDTH * HEIGHT)
 	for i in mini(near.ids.size(), MOST_NEAR):
 		var start := _walkable_near(town, grid, near.points[i])
 		if start.x > -9999:

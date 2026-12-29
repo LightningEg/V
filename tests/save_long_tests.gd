@@ -49,8 +49,8 @@ func saves(world) -> bool:
 
 func _walked(world, sim) -> void:
 	check(saves(world), "a fresh run saves")
-	for x in range(Valley.CELL_MIN, Valley.CELL_MAX + 1):
-		for y in range(Valley.CELL_MIN, Valley.CELL_MAX + 1):
+	for x in range(Valley.CELL_LOW.x, Valley.CELL_HIGH.x + 1):
+		for y in range(Valley.CELL_LOW.y, Valley.CELL_HIGH.y + 1):
 			if sim.settlement.valid_cell(Vector2i(x, y)):
 				sim.paths.walks[Vector2i(x, y)] = 3
 	check(sim.paths.walks.size() > 2000, "every square of the valley walked on: %d" % sim.paths.walks.size())

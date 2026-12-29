@@ -55,6 +55,7 @@ func _ready() -> void:
 	shade.color = Color(0, 0, 0, 0.1)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.hide()
+	visibility_changed.connect(func(): _cover(expanded and shade.visible)) # hidden with everything else: the world is back
 	world_hit_area = Control.new()
 	add_child(world_hit_area)
 	world_hit_area.gui_input.connect(_world_input)
@@ -184,7 +185,19 @@ func _refit() -> void:
 	if frame.visible and expanded and frame.size.y > room and frame.get_combined_minimum_size().y <= room:
 		_layout(false)
 
+## A sheet over the whole screen: the world behind it is not drawn at all until the sheet moves again.
+const DARK := Color("#16241c")
+var _covers := false
+func _cover(on: bool) -> void:
+	on = on and is_visible_in_tree()
+	if on == _covers or not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	_covers = on
+	get_viewport().disable_3d = on
+	shade.color = DARK if on else Color(0, 0, 0, 0.1)
+
 func _layout(animated: bool) -> void:
+	_cover(false)
 	if _motion != null:
 		_motion.kill()
 	expand_button.visible = active_view not in TALL
@@ -200,11 +213,15 @@ func _layout(animated: bool) -> void:
 	if animated:
 		_motion = create_tween()
 		_motion.tween_property(frame, "position:y", target_y, ANIMATION_SECONDS)
+		_motion.tween_callback(_cover.bind(expanded))
 	else:
 		frame.position.y = target_y
 	shade.visible = expanded
+	if not animated:
+		_cover(expanded)
 
 func _animate_out() -> void:
+	_cover(false)
 	if _motion != null:
 		_motion.kill()
 	if not frame.visible:

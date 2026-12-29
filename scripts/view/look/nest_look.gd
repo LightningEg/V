@@ -24,6 +24,7 @@ static func build(root: Node3D, index: int, c: Vector3) -> void:
 	body.name = "NestMesh"
 	body.mesh = Baked.mesh("nest_%d" % kind, draw.bind(kind))
 	body.material_override = MeshKit.material()
+	load("res://scripts/view/building_model.gd").of_land(body)
 	body.position = c
 	root.add_child(body)
 

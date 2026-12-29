@@ -115,11 +115,11 @@ func _lands() -> void:
 
 func _layout() -> void:
 	check(Valley.all_sections().size() == 36 and Valley.OUTER.size() == 27, "the valley has 36 sections: the 9 of the town and 27 new ones")
-	check(is_equal_approx(Valley.size() * Valley.size(), 4.0 * 48.0 * 48.0), "the valley is 4x the old map's area")
+	check(Valley.size() == Vector2(8 * 16, 8 * 18), "the valley is 8 x 8 lands of 16 x 18 m")
 	var sim := make()
 	var town = sim.settlement
 	check(town.valid_cell(Vector2i(-8, -8)) and town.valid_cell(Vector2i(39, 39)) and not town.valid_cell(Vector2i(40, 0)), "settlement cells cover the valley (-8..39)")
-	check(town.section_of(Vector2i(-1, -1)) == Vector2i(-1, -1) and town.section_of(Vector2i(0, 0)) == Vector2i(0, 0) and town.section_of(Vector2i(39, 0)) == Vector2i(4, 0), "negative cells map to the west/north ring")
+	check(town.section_of(Vector2i(-1, -2)) == Vector2i(-1, -1) and town.section_of(Vector2i(0, 0)) == Vector2i(0, 0) and town.section_of(Vector2i(39, 0)) == Vector2i(4, 0) and town.section_of(Vector2i(0, -2)) == Vector2i(0, -1), "negative cells map to the west/north ring")
 	var route: Array = town.path(Vector3(0, 0, 8), Vector3(45, 0, 45))
 	check(not route.is_empty(), "people can path from the town out into the valley (%d waypoints)" % route.size())
 
@@ -264,7 +264,7 @@ func _ui() -> void:
 	# S1 backdrop: sky, valley rim, soft mist covers, grid lines only in build mode (view only).
 	check(world.get_node_or_null("Backdrop") != null and world.get_node_or_null("ValleyRim") != null, "a valley rim surrounds the playable land")
 	check(world._environment.background_mode == Environment.BG_SKY and world._environment.sky != null, "a sky fills the background instead of a grey void")
-	check(world.fog_root.get_child(0).material_override is ShaderMaterial and not (world.fog_root.get_child(0).mesh is BoxMesh), "fog covers are soft mist cushions, not dark slabs")
+	check(world.fog_root.get_child(0).mesh.surface_get_material(0) is ShaderMaterial and not (world.fog_root.get_child(0).mesh is BoxMesh), "fog covers are soft mist cushions, not dark slabs")
 	var grid_shown := func() -> int:
 		var n := 0
 		for root_name in ["Territory", "ClaimedTerritory"]:

@@ -195,7 +195,7 @@ func _fight(sim) -> void:
 	sim.combat.hit_enemy(them[1], 100000, hero.position, 0.0, true, {"type": "guard", "id": 1})
 	check(hero.hp == 55, "a Guard's kill is the Guard's")
 	sp.powers = ["finish"]
-	var e = them[2]
+	var e = them.slice(2).filter(func(x): return x.crust == 0)[0] # off stone it would bounce
 	e.hp = int(e.max_hp * 0.3)
 	sim.combat.hit_enemy(e, int(e.max_hp * 0.1) + 1, hero.position, 0.0, true, by)
 	check(not e.is_alive(), "Cold hand ends who has less than a quarter left")

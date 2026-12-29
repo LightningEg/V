@@ -24,11 +24,27 @@ func configure(world) -> void:
 	cfg = world.config["content"]["combat"]
 	reset()
 
+## THE FIRST WEAPON is yours to choose (owner, 2026-12-29: "Your early game shapes how you want to progress"): one of
+## combat.json "fits" "first", in the first moment of a run. Until then it is the machete.
+var picking := false
+func pick_first(kind: String) -> Dictionary:
+	if not picking:
+		return {"ok": false, "reason": "You have chosen already"}
+	if not cfg["fits"]["first"].has(kind):
+		return {"ok": false, "reason": "Not one of the first weapons"}
+	picking = false
+	var had := int(worn["weapon"])
+	if items.has(had) and items[had]["kind"] != kind:
+		items[had] = {"kind": kind, "wear": 0}
+	sim.emit_event({"type": "first_weapon", "kind": kind, "name": str(rule(kind)["name"])})
+	return {"ok": true, "reason": ""}
+
 func reset() -> void:
 	items = {}
 	worn = {"weapon": 0, "armour": 0, "shoes": 0}
 	next_id = 1
 	worn["weapon"] = add("machete")
+	picking = false
 
 static func slot_of(content: Dictionary, kind: String) -> String:
 	for slot in SLOTS:
@@ -432,10 +448,13 @@ func take_off(slot: String) -> Dictionary:
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"items": items.duplicate(true), "worn": worn.duplicate(), "next": next_id}
+	var out := {"items": items.duplicate(true), "worn": worn.duplicate(), "next": next_id}
+	if picking:
+		out["picking"] = true
+	return out
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
-	if not record is Dictionary or not record.get("items") is Dictionary or not record.get("worn") is Dictionary or not record.get("next") is int or record["items"].size() > MOST:
+	if not record is Dictionary or not record.get("items") is Dictionary or not record.get("worn") is Dictionary or not record.get("next") is int or record["items"].size() > MOST or not record.get("picking", false) is bool:
 		return false
 	for id in record["items"]:
 		var row: Variant = record["items"][id]
@@ -451,3 +470,4 @@ func restore(record: Dictionary) -> void:
 	items = record["items"].duplicate(true)
 	worn = record["worn"].duplicate()
 	next_id = int(record["next"])
+	picking = record.get("picking", false)

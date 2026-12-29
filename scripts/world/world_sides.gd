@@ -3,6 +3,7 @@ extends RefCounted
 ## goods are here, amber: it waits for them), the camera over that side. The model is sim_walls.gd; nothing is placed
 ## or set aside before the button is tapped.
 const Walls = preload("res://scripts/sim/sim_walls.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const BuildingModel = preload("res://scripts/view/building_model.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const READY := Color(0.55, 1.0, 0.65, 0.8)
@@ -99,10 +100,9 @@ func picked() -> Dictionary:
 
 ## Both ends of a side on the ground.
 func _ends(one: Dictionary) -> Array:
-	var town = world.settlement
-	var low: Vector2 = town.cell_rect(one["section"] * town.SECTION).position
-	var at := low + Vector2(8, 8) + Vector2(one["way"]) * 8.0
-	var along := Vector2(absf(one["way"].y), absf(one["way"].x)) * 8.0
+	var land := Valley.section_rect(one["section"])
+	var at := land.get_center() + Vector2(one["way"]) * land.size * 0.5
+	var along := Vector2(absf(one["way"].y), absf(one["way"].x)) * land.size * 0.5
 	return [at - along, at + along]
 
 func _nearest(sides: Array, point: Vector3) -> String:
@@ -332,7 +332,7 @@ func _frame() -> void:
 		return
 	var e := _ends(one)
 	var area := Rect2(e[0], Vector2.ZERO).expand(e[1])
-	area = area.expand(area.get_center() - Vector2(one["way"]) * 16.0).grow(5.0) # that square
+	area = area.expand(area.get_center() - Vector2(one["way"]) * Valley.SECTION_SIZE).grow(5.0) # that square
 	var screen: Vector2 = world.get_viewport().get_visible_rect().size
 	var top: float = world.hud.hud_bottom()
 	var bottom: float = screen.y - maxf(world.build_mode.side_bar.size.y, 240.0) - 16.0

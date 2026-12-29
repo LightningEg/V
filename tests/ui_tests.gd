@@ -110,7 +110,7 @@ func _run() -> void:
 	hud.set_paused_state(world.paused_game)
 	world.set_process(true)
 	# --- the mini map: the baked land has the buildings at their place
-	var ground := Image.create(MiniMap.BAKE_SIZE, MiniMap.BAKE_SIZE, false, Image.FORMAT_RGBA8)
+	var ground := Image.create(MiniMap.BAKE_SIZE.x, MiniMap.BAKE_SIZE.y, false, Image.FORMAT_RGBA8)
 	MiniMap.bake(world, ground)
 	var hq: Vector2 = (Vector2(0, -2) + MiniMap.ORIGIN) * MiniMap.PX
 	check(ground.get_pixelv(Vector2i(hq)).is_equal_approx(MiniMap.HQ_COLOR), "the mini map draws HQ where it stands")

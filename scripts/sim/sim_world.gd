@@ -42,6 +42,7 @@ const Chores = preload("res://scripts/sim/sim_chores.gd")
 const Steps = preload("res://scripts/sim/sim_steps.gd")
 const Warden = preload("res://scripts/sim/sim_warden.gd")
 const Hides = preload("res://scripts/sim/sim_hides.gd")
+const Fits = preload("res://scripts/sim/sim_fits.gd")
 const Moves = preload("res://scripts/sim/sim_moves.gd")
 const Blasts = preload("res://scripts/sim/sim_blasts.gd")
 const Cities = preload("res://scripts/sim/sim_cities.gd")
@@ -148,6 +149,7 @@ var steps := Steps.new()
 ## The boss at the way out of the valley.
 var warden := Warden.new()
 var hides := Hides.new()
+var fits := Fits.new()
 var blasts := Blasts.new()
 var moves := Moves.new()
 var cities := Cities.new()
@@ -219,6 +221,7 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	steps.configure(self)
 	warden.configure(self)
 	hides.configure(self)
+	fits.configure(self)
 	blasts.configure(self)
 	moves.configure(self)
 	cities.configure(self)
@@ -253,12 +256,14 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	neighbors.place(seed_value)
 	nests.place(seed_value)
 	land.place(self)
+	nests.settle()
 	settlement.reserve_places()
 	# Phase 3: trees, scrap piles and bushes scattered over the rest of the map (seeded).
 	fields.generate(seed_value)
 	for i in range(faction.recruited):
 		add_worker(i)
 	housing.refresh()
+	gear.picking = land_number != 0 and city == ""
 	return risk.initialize_sites(settlement, seed_input)
 
 func add_worker(id: int) -> Worker:
@@ -351,7 +356,7 @@ func tick_workers(delta: float, crew := -1) -> void:
 	if not job_board._later and crew <= 0: # where everybody waits can wait a step itself
 		rest.refresh(self)
 	_mark("rest.refresh")
-	var strong := skills.has("g_crew") or skills.has("w_haul") or skills.has("x_twice")
+	var strong := settlement.land.number != 0 or skills.has("g_crew") or skills.has("w_haul") or skills.has("x_twice")
 	var pace := skills.gather_pace()
 	var crew_pace := 1.0 + skills.power("g_crew")
 	var finds := skills.has("g_finds")
@@ -421,7 +426,7 @@ func tick_workers(delta: float, crew := -1) -> void:
 			facts.count_gathered(worker.cargo_kind)
 			if finds:
 				skills.find(worker.cargo_kind, before_produced, worker.produced)
-			land.gathered(self, worker.position, worker.produced - before_produced)
+			land.gathered(self, worker.position, worker.produced - before_produced, worker.cargo_kind)
 		_account_time(worker, delta, before_position)
 		# Keep totals live so later workers see this worker's updated cargo, exactly
 		# as the per-worker recount did.
@@ -558,7 +563,7 @@ var _paces := {}
 var _paces_of := []
 var _paces_held := false
 func _run_factor(station) -> float:
-	return daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor)
+	return daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind)
 
 ## What the machines that need nothing bring in of a good a day.
 func made_alone(good: String) -> float:

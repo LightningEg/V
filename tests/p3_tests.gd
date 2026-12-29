@@ -83,7 +83,7 @@ func _run() -> void:
 	check(town.owned.has(Vector2i(0,1)) and town.owned.size()==3,"claimed section persists in session")
 	check(not town.claim(Vector2i(0,1),true),"cannot claim twice")
 	check(town.place("well",Vector2i(5,8),false),"build within newly claimed section: "+town.last_result)
-	check(not town.place("depot",Vector2i(6,14),false),"placement cannot obstruct the wood gathering approach")
+	check(not town.place("depot",Vector2i(6,15),false),"placement cannot obstruct the wood gathering approach")
 	check(town.place("depot",Vector2i(5,14),false),"western depot for wood routing: "+town.last_result)
 	check(town.route_length(from,town.deposit_route(from))<town.route_length(from,town.path(from,Settlement.HQ)),"well-placed depot strictly reduces transport distance")
 	check(not gear.buy("guard_training",true,true),"the retired Guard Training upgrade cannot be bought")

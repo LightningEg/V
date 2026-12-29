@@ -46,7 +46,7 @@ func place_near(sim, kind: String, near: Vector3) -> Vector2i:
 	for section in sim.settlement.owned:
 		for x in range(8):
 			for y in range(8):
-				var cell: Vector2i = section * 8 + Vector2i(x, y)
+				var cell: Vector2i = preload("res://scripts/core/valley.gd").first_cell(section) + Vector2i(x, y)
 				cells.append([Rules.planar_delta(near, sim.settlement.cell_center(cell)).length(), cell])
 	cells.sort_custom(func(a, b): return a[0] < b[0])
 	for entry in cells:

@@ -66,6 +66,7 @@ func _part(id: String) -> void:
 	holder.multimesh = multi
 	holder.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.material_override = SoftLook.material()
+	load("res://scripts/view/building_model.gd").of_land(holder)
 	add_child(holder)
 	_parts[id] = holder
 

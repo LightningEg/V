@@ -8,6 +8,7 @@ extends RefCounted
 ## of the people has nothing to do, and waits while an attack is here and behind everything the player has in line.
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Placement = preload("res://scripts/sim/sim_placement.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const KIND := "house"
 const NEAR := 5 # cells round a home where a new one may stand
 const LANDS := 4 # lands looked through for a far place at one look
@@ -188,11 +189,11 @@ func _look_round() -> void:
 	var rows: Array = []
 	for cell in away:
 		if _fits(cell):
-			rows.append([0 if sim.land.more_beds(town.section_of(cell)) > 0 else 1, away[cell], cell.x, cell.y, cell])
+			rows.append([away[cell], cell.x, cell.y, cell])
 	rows.sort()
-	_spots = rows.map(func(row): return row[4])
+	_spots = rows.map(func(row): return row[3])
 	_far = town.owned.keys()
-	_far.sort_custom(func(a, b): return _from_hq(a * 8 + Vector2i(4, 4)) < _from_hq(b * 8 + Vector2i(4, 4)))
+	_far.sort_custom(func(a, b): return _from_hq(Valley.middle_cell(a)) < _from_hq(Valley.middle_cell(b)))
 
 func _fits(cell: Vector2i) -> bool:
 	return sim.settlement._footprint_preview(KIND, cell, false)["ok"] and not Placement.grows_on(sim, KIND, cell, false)
@@ -208,11 +209,9 @@ func _no_place() -> bool:
 			break
 		var land: Vector2i = _far.pop_back()
 		var cells: Array = []
-		for x in 8:
-			for y in 8:
-				var cell := land * 8 + Vector2i(x, y)
-				if not _spots.has(cell) and _fits(cell):
-					cells.append(cell)
+		for cell in Valley.cells_of(land):
+			if not _spots.has(cell) and _fits(cell):
+				cells.append(cell)
 		cells.sort_custom(func(a, b): return _from_hq(a) > _from_hq(b))
 		_spots.append_array(cells)
 	return _next >= _spots.size() and _far.is_empty()

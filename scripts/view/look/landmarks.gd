@@ -36,6 +36,7 @@ static func make(kind: String, icon: String) -> Node3D:
 	body.name = "Body"
 	body.mesh = Baked.mesh("place_" + kind, draw.bind(kind))
 	body.material_override = MeshKit.material()
+	load("res://scripts/view/building_model.gd").of_land(body)
 	root.add_child(body)
 	root.add_child(_mark(icon, float(look[0])))
 	return root

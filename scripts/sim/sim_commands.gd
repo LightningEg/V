@@ -40,8 +40,6 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			result["reason"] = called["reason"]
 		"gift":
 			_done(result, sim.steps.take(str(command.get("id", ""))))
-		"land_job":
-			_done(result, sim.settlement.give_job(command.get("cell", Vector2i.MAX), str(command.get("job", ""))))
 			if result["ok"]:
 				sim.refresh_worker_intervals()
 		"gear":
@@ -128,6 +126,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_skills(sim, command, result)
 		"trips":
 			_trips(sim, command, result)
+		"first_weapon": # {id}, once at the start of a run
+			result.merge(sim.gear.pick_first(str(command.get("id", ""))), true)
 		"power": # one of the three a beaten nest gives: {id}
 			result.merge(sim.spoils.pick(str(command.get("id", ""))), true)
 		"market":
@@ -348,46 +348,30 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				settlement.last_result = "Needs %d coins to claim land outside the home valley (you have %d)." % [coin_cost, int(sim.neighbors.coins)]
 				result["reason"] = settlement.last_result
 				return
-			var second: Vector2i = settlement.with_it(cell)
-			var hidden: Array = [cell, second].filter(func(s): return s != settlement.NO_SQUARE and not settlement.is_revealed(s))
-			# The square that touches your land comes first: walls move out from there.
-			if second != settlement.NO_SQUARE and not settlement.touches(cell):
-				var far := cell
-				cell = second
-				second = far
-				settlement.reveal(cell)
 			success = settlement.claim(cell, faction.first_assigned)
-			if not success: # nothing is seen for nothing
-				for s in hidden:
-					settlement.revealed.erase(s)
 			if success:
-				for s in hidden:
-					settlement.reveal(s)
-					_event(result, "revealed", {"section": s})
 				sim.neighbors.coins -= coin_cost
 				_event(result, "section_claimed", {"cell": cell})
 				sim.raids.town_grew(cell)
 				sim.skills.land_claimed(cell)
 				var moves := Borders.push(sim, cell)
-				if second != settlement.NO_SQUARE: # the other half of this land
-					settlement.owned[second] = true
-					if settlement.land.squares(cell).size() == 1:
-						settlement.land.join(cell, second)
-					settlement.revision += 1
-					moves += Borders.push(sim, second)
-				if settlement.land.has_jobs():
-					var job: String = id if settlement.land.data["jobs"].has(id) else settlement.land.best_job(cell)
-					settlement.give_job(cell, job)
+				settlement.land_changed()
+				sim.fields.fill_up()
+				if settlement.land.steps_reached() > settlement.land.steps_reached(settlement.land.bought() - 1):
+					_event(result, "land_step", {"work": settlement.land.steps_work(), "lands": settlement.land.bought(), "last": settlement.land.next_step() == 0})
+				var bonus: String = settlement.land.bonus_of(cell)
+				if bonus != "":
+					settlement.give_job(cell, bonus)
 					var brought: String = settlement.land.bring(sim, cell)
 					if brought != "": # it stands at once, so it also works at once (found by the owner's "Save failed")
 						sim.sync_stations()
 						sim.housing.refresh()
-					_event(result, "land_job", {"cell": cell, "job": job, "building": brought})
+					_event(result, "land_job", {"cell": cell, "job": bonus, "building": brought})
 				if not moves.is_empty():
 					_event(result, "walls_moved", {"cell": cell, "moves": moves})
 				if sim.chores.does("walls"): # the new land gets its walls by itself
 					var said: String = settlement.last_result
-					var pieces := Walls.build_all(sim, sim.chores.tower if sim.chores.tower in Walls.towers(sim) else "", [cell, second])
+					var pieces := Walls.build_all(sim, sim.chores.tower if sim.chores.tower in Walls.towers(sim) else "", [cell])
 					settlement.last_result = said
 					if not pieces.is_empty():
 						_event(result, "side_placed", {"anchors": pieces, "side": "new"})
@@ -1231,8 +1215,8 @@ static func claim_coins(sim, section: Vector2i) -> int:
 		if not Valley.is_home(s):
 			outer += 1
 	var coins := int(claims["valley_coins"]) + int(claims["valley_step"]) * outer
-	if sim.settlement.with_it(section) != sim.settlement.NO_SQUARE:
-		coins = ceili(float(coins) * float(sim.land.data["with_it"]["price"]))
+	if sim.settlement.land.has_jobs():
+		coins = ceili(float(coins) * float(sim.land.data["one_land"]["price"]))
 	return coins
 
 static func _done(result: Dictionary, done: Dictionary) -> void:

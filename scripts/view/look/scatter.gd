@@ -32,13 +32,13 @@ static func build(world: Node) -> void:
 	if world.get_node_or_null("LookScatter") != null or COUNT <= 0:
 		return
 	var ground := world.get_node_or_null("Ground") as Node3D
-	var half := 48.0
+	var half := Vector2(48, 48)
 	var centre := Vector3.ZERO
 	if ground:
 		var meshes := ground.find_children("*", "MeshInstance3D", true, false)
 		if not meshes.is_empty():
 			var box := (meshes[0] as MeshInstance3D).get_aabb()
-			half = box.size.x * 0.5 - 1.0
+			half = Vector2(box.size.x, box.size.z) * 0.5 - Vector2.ONE
 			centre = ground.global_position
 	var root := Node3D.new()
 	root.name = "LookScatter"
@@ -49,7 +49,7 @@ static func build(world: Node) -> void:
 	var tuft_colours: Array[Color] = []
 	var stones: Array[Transform3D] = []
 	for i in range(COUNT):
-		var p := Vector3(centre.x + rng.randf_range(-half, half), 0.0, centre.z + rng.randf_range(-half, half))
+		var p := Vector3(centre.x + rng.randf_range(-half.x, half.x), 0.0, centre.z + rng.randf_range(-half.y, half.y))
 		if absf(p.x) < TOWN_HALF and absf(p.z) < TOWN_HALF:
 			continue
 		var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
@@ -74,7 +74,7 @@ static func build(world: Node) -> void:
 	var drift_colour := Color.WHITE
 	for i in range(FLOWERS):
 		if i % 12 == 0:
-			drift = Vector3(centre.x + rng.randf_range(-half, half), 0.0, centre.z + rng.randf_range(-half, half))
+			drift = Vector3(centre.x + rng.randf_range(-half.x, half.x), 0.0, centre.z + rng.randf_range(-half.y, half.y))
 			drift_colour = FLOWER_COLOURS[rng.randi() % FLOWER_COLOURS.size()]
 		var p2 := drift + Vector3(rng.randf_range(-2.2, 2.2), 0.0, rng.randf_range(-2.2, 2.2))
 		if absf(p2.x) < TOWN_HALF and absf(p2.z) < TOWN_HALF:
@@ -95,7 +95,7 @@ static func build(world: Node) -> void:
 	var spot := Vector3.ZERO
 	for i in range(CLUMPS):
 		if i % 8 == 0:
-			spot = Vector3(centre.x + rng.randf_range(-half, half), 0.0, centre.z + rng.randf_range(-half, half))
+			spot = Vector3(centre.x + rng.randf_range(-half.x, half.x), 0.0, centre.z + rng.randf_range(-half.y, half.y))
 		var p3 := spot + Vector3(rng.randf_range(-1.5, 1.5), 0.0, rng.randf_range(-1.5, 1.5))
 		if absf(p3.x) < TOWN_HALF and absf(p3.z) < TOWN_HALF:
 			continue

@@ -23,7 +23,6 @@ const RING := {"shield": Color("#2f9a66"), "plus": Color("#1f8f55"), "flag": Col
 const PLATE := Color("#fffdf6")
 const OWNED := Color(0.91, 0.78, 0.45, 0.2)
 const OWNED_EDGE := Color("#e6cf8c")
-const LAND_EDGE := Color(0.93, 0.95, 0.85, 0.4)
 const FOG := Color(0.03, 0.05, 0.04, 0.72)
 const TEXT := Color("#f3ead2")
 const FRONTIER_COLOURS := {"forest": Color("#3f6b3a"), "scrap": Color("#7a6a58"), "farm": Color("#a08a3c"), "hills": Color("#8a7f70"), "meadow": Color("#7fa05a"), "ruins": Color("#6b5b6b"), "open": Color("#9a9a72")}
@@ -143,8 +142,15 @@ func _sign(at: Vector2, name: String, strong: bool = true, radius: float = 14.0,
 	var half := radius * 0.78
 	Sheet.draw(self, _picture(name), Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), Kit.tint_of(_picture(name), Color(tint, 1.0 if strong else 0.55)))
 
+## Whose nest it is: the face of those most of them are, unless they live everywhere (sim_fits.gd).
+func _face(at: Vector2, sim, nest: Dictionary) -> void:
+	var who: Array = sim.fits.special(nest["enemies"].filter(sim.fits.counts))
+	if not who.is_empty() and not sim.fits.cfg["everywhere"].has(who[0][0]):
+		_badge(at + Vector2(-19, 13), Kit.enemy_texture(who[0][0]))
+
 ## What a nest hides, on the shoulder of its sign, and a bolt on the other for a power.
 func _prize(at: Vector2, sim, nest: Dictionary) -> void:
+	_face(at, sim, nest)
 	var prize: Dictionary = sim.spoils.prize_of(nest)
 	if prize.is_empty():
 		return
@@ -158,6 +164,16 @@ func _badge(at: Vector2, art: Texture2D, tint: Color = Kit.TITLE) -> void:
 	Sheet.draw(self, art, Rect2(at - Vector2(9, 9), Vector2(18, 18)), Kit.tint_of(art, tint))
 
 ## What a section holds, as one small picture: the good it gives.
+## The bonus of a land that has one, in its lower left corner: a small light plate, so it is not taken for a sign to tap.
+func _bonus(land, s: Vector2i, r: Rect2) -> void:
+	var id: String = land.bonus_of(s)
+	if id == "":
+		return
+	var at := _screen(Vector3(r.position.x + 2.6, 0, r.end.y - 2.6))
+	Sheet.disc(self, at, 10.0, PLATE)
+	var art := _picture(str(land.data["jobs"][id]["icon"]))
+	Sheet.draw(self, art, Rect2(at - Vector2(7, 7), Vector2(14, 14)), Kit.tint_of(art, Kit.TITLE))
+
 static func holds_icon(town, section: Vector2i) -> String:
 	return {"scrap": "scrap", "farm": "food", "forest": "wood"}.get(town.land.type_of(section), "")
 
@@ -165,7 +181,7 @@ static func holds_icon(town, section: Vector2i) -> String:
 func _draw_place(town, p: Dictionary) -> void:
 	var rule: Dictionary = town.land.rule(p)
 	var at := _screen(town.land.spot(town, p))
-	var side := absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x)
+	var side := absf(_screen(Vector3(Valley.SECTION_SIZE.x, 0, 0)).x - _screen(Vector3.ZERO).x)
 	Sheet.disc(self, at, 17.5, RING["star"])
 	Sheet.disc(self, at, 15.0, PLATE)
 	Sheet.draw(self, _picture(rule["icon"]), Rect2(at - Vector2(11, 11), Vector2(22, 22)), Kit.tint_of(_picture(rule["icon"]), Kit.TITLE))
@@ -185,20 +201,12 @@ func _danger(s: Vector2i, r: Rect2, shown: float = 1.0) -> void:
 		count = 0 if world.sim.warden.is_open() else 4
 	if count == 0:
 		return
-	var side := clampf(absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x) * 0.22, 11.0, 24.0)
+	var side := clampf(absf(_screen(Vector3(Valley.SECTION_SIZE.x, 0, 0)).x - _screen(Vector3.ZERO).x) * 0.22, 11.0, 24.0)
 	draw_skulls(self, _picture("skull"), _screen(Vector3(r.end.x - 1.0, 0, r.position.y + 1.0)) + Vector2(-side * 0.53 * count, side * 0.6), count, side, shown)
 
-static func _first(land, s: Vector2i) -> bool:
-	return land.squares(s).all(func(square): return square == s or square.y > s.y or (square.y == s.y and square.x > s.x))
-
-## The edge of a square, without the side to the other half of its land.
-func _edge(quad: PackedVector2Array, land, s: Vector2i, color: Color) -> void:
-	if quad.is_empty():
-		return
-	var all: Array = land.squares(s)
-	for i in 4:
-		if not all.has(s + [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT][i]):
-			draw_line(quad[i], quad[(i + 1) % 4], color, 2.0)
+func _edge(quad: PackedVector2Array, color: Color) -> void:
+	for i in quad.size():
+		draw_line(quad[i], quad[(i + 1) % 4], color, 2.0)
 
 func _draw() -> void:
 	if world == null or world.camera == null:
@@ -220,32 +228,25 @@ func _draw() -> void:
 			continue
 		var quad := _quad_or_empty(Valley.section_rect(s))
 		if town.owned.has(s):
-			_edge(quad, land, s, OWNED_EDGE)
-		elif land.squares(s).size() > 1:
-			_edge(quad, land, s, LAND_EDGE)
+			_edge(quad, OWNED_EDGE)
 	for s in Valley.all_sections():
 		var r: Rect2 = Valley.section_rect(s)
-		# A land of two squares is one land: one sign, one picture, one edge. With one half in the fog the other speaks for it.
-		var other: Vector2i = land.squares(s)[-1]
-		var leads: bool = _first(land, s) or not town.is_revealed(other)
 		if not town.is_revealed(s):
 			_danger(s, r, 0.45) # faint: what you know stands out
 			continue
-		if leads and not town.owned.has(s):
+		if not town.owned.has(s):
 			_danger(s, r)
-		if leads and town.adjacent(s) and not town.owned.has(s):
+		if town.adjacent(s) and not town.owned.has(s):
 			var can_claim: bool = town.claim_problems(s, world.faction.first_assigned).is_empty()
-			_sign((_screen(Valley.section_center(s)) + _screen(Valley.section_center(other if town.is_revealed(other) else s))) * 0.5, "plus", can_claim)
+			_sign(_screen(Valley.section_center(s)), "plus", can_claim)
 			# Far land wants a hub (master 4.8): a soft amber edge. Hub walk times are lookups in distance
 			# fields built once per layout (sim_hubs.gd), so this stays cheap per frame.
 			if Hubs.section_far(sim, s):
-				for square in land.squares(s):
-					_edge(_quad_or_empty(Valley.section_rect(square)), land, square, FAR_EDGE)
-		if not leads:
-			continue
+				_edge(_quad_or_empty(r), FAR_EDGE)
 		var icon := holds_icon(town, s)
 		if icon != "":
 			Sheet.draw(self, _picture(icon), Rect2(_screen(Vector3(r.position.x + 2.0, 0, r.position.y + 2.0)) - Vector2(8, 8), Vector2(20, 20)), Color(1, 1, 1, 0.85))
+		_bonus(land, s, r)
 	for id in sim.roads.villages():
 		_draw_road(sim, id)
 	for p in town.land.places:

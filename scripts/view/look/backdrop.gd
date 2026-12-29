@@ -94,6 +94,8 @@ void fragment(){
 static var _sky_mat: ShaderMaterial
 static var _rim_mat: ShaderMaterial
 static var _haze_mat: ShaderMaterial
+## The thick middle of the mist hides what is under it: solid, so that nothing below is coloured first.
+static var _haze_solid: ShaderMaterial
 static var _haze_meshes: Dictionary = {}
 static var _grid_line: StandardMaterial3D
 static var _last_light := Vector2(-1, -1)
@@ -153,8 +155,12 @@ func _sync_fog_mode(force: bool) -> void:
 	var mode := 0
 	var focus := 0.0
 	if cam.projection == Camera3D.PROJECTION_PERSPECTIVE:
-		mode = 1
-		focus = _focus_distance(cam)
+		# In the street no haze can be seen (it begins far behind the edge of the picture), but every pixel paid for it.
+		if world.title_page == null and world.camera_rig != null and world.camera_rig.blend <= 0.0:
+			mode = 2
+		else:
+			mode = 1
+			focus = _focus_distance(cam)
 	elif cam.size > ORTHO_FOG_MAX_SIZE:
 		mode = 2
 	if mode == _fog_mode and absf(focus - _fog_focus) < 1.0 and not force:
@@ -206,7 +212,8 @@ func _apply_light(night: float) -> void:
 		_env.fog_light_color = horizon
 		_env.fog_light_energy = 1.0
 	if _haze_mat:
-		_haze_mat.set_shader_parameter("dim", lerpf(1.0, 0.42, night))
+		for mist in [_haze_mat, _haze_solid]:
+			mist.set_shader_parameter("dim", lerpf(1.0, 0.42, night))
 
 # --- valley rim -------------------------------------------------------------------------------
 
@@ -239,6 +246,7 @@ static func _rim_colour(h: float, d: float, n: float) -> Color:
 func _build_rim() -> MeshInstance3D:
 	var c := Valley.center()
 	var half := Valley.size() * 0.5
+	var wide := maxf(half.x, half.y)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90211
 	# Vertex grid (segment, ring) -> world point and colour noise. Segments wrap.
@@ -247,14 +255,14 @@ func _build_rim() -> MeshInstance3D:
 	for s in range(SEGMENTS):
 		var a := TAU * float(s) / float(SEGMENTS)
 		var dir := Vector2(cos(a), sin(a))
-		var edge := half / maxf(absf(dir.x), absf(dir.y))
+		var edge := 1.0 / maxf(absf(dir.x) / half.x, absf(dir.y) / half.y)
 		var row: Array = []
 		var nrow: Array = []
 		for r in range(RINGS.size()):
 			var d: float = RINGS[r]
 			var jitter := rng.randf_range(-1.0, 1.0) if r > 0 else 0.0
 			# Inner edge hugs the square ground; further out the ring rounds off into a circle.
-			var radius: float = lerpf(edge + d, maxf(edge, half * 1.22) + d, smoothstep(20.0, 120.0, d))
+			var radius: float = lerpf(edge + d, maxf(edge, wide * 1.22) + d, smoothstep(20.0, 120.0, d))
 			if r > 1:
 				radius += rng.randf_range(-1.2, 1.2) * minf(d * 0.05, 4.0)
 			var h := _rim_height(a, d, jitter) if r > 0 else 0.0
@@ -306,6 +314,9 @@ static func fog_material() -> ShaderMaterial:
 		_haze_mat = ShaderMaterial.new()
 		_haze_mat.shader = SoftNoise.shader(HAZE_SHADER)
 		_haze_mat.set_shader_parameter("height", HAZE_HEIGHT)
+		_haze_solid = ShaderMaterial.new()
+		_haze_solid.shader = SoftNoise.shader(HAZE_SHADER.replace("depth_draw_never, ", "").replace("	ALPHA = smoothstep(0.0, 0.5, edge) * (0.93 + puff * 0.06);\n", ""))
+		_haze_solid.set_shader_parameter("height", HAZE_HEIGHT)
 	return _haze_mat
 
 ## The open sides of a fogged section (bit 0 west, 1 east, 2 north, 3 south): sides whose
@@ -319,37 +330,36 @@ static func open_sides(section: Vector2i, fogged: Callable) -> int:
 			mask |= 1 << i
 	return mask
 
-## A mist cushion over one 16 m section, centred on the origin. UV.x carries the edge factor
+## A mist cushion over one section, centred on the origin. UV.x carries the edge factor
 ## (0 at the outer soft edge, 1 on the plateau); the shader lifts the surface by it.
 static func fog_mesh(mask: int) -> Mesh:
 	if _haze_meshes.has(mask):
 		return _haze_meshes[mask]
 	var half := Valley.SECTION_SIZE * 0.5
-	var xs := _axis(half, (mask & 1) != 0, (mask & 2) != 0)
-	var zs := _axis(half, (mask & 4) != 0, (mask & 8) != 0)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for zi in range(zs.size()):
-		for xi in range(xs.size()):
-			var x: float = xs[xi]
-			var z: float = zs[zi]
-			var fx := _side_factor(x, half, (mask & 1) != 0, (mask & 2) != 0)
-			var fz := _side_factor(z, half, (mask & 4) != 0, (mask & 8) != 0)
-			st.set_uv(Vector2(fx * fz, 0.0))
-			st.add_vertex(Vector3(x, 0.02, z))
-	var w := xs.size()
-	for zi in range(zs.size() - 1):
-		for xi in range(w - 1):
-			var i := zi * w + xi
-			st.add_index(i)
-			st.add_index(i + 1)
-			st.add_index(i + w)
-			st.add_index(i + 1)
-			st.add_index(i + w + 1)
-			st.add_index(i + w)
-	var mesh := st.commit()
+	var xs := _axis(half.x, (mask & 1) != 0, (mask & 2) != 0)
+	var zs := _axis(half.y, (mask & 4) != 0, (mask & 8) != 0)
+	fog_material()
+	var edge := func(xi: int, zi: int) -> float: return _side_factor(xs[xi], half.x, (mask & 1) != 0, (mask & 2) != 0) * _side_factor(zs[zi], half.y, (mask & 4) != 0, (mask & 8) != 0)
+	var mesh: ArrayMesh = null
+	for solid in [true, false]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var any := false
+		for zi in range(zs.size() - 1):
+			for xi in range(xs.size() - 1):
+				for tri in [[[0, 0], [1, 0], [0, 1]], [[1, 0], [1, 1], [0, 1]]]:
+					if tri.all(func(c): return edge.call(xi + c[0], zi + c[1]) >= 0.5) != solid:
+						continue
+					any = true
+					for c in tri:
+						st.set_uv(Vector2(edge.call(xi + c[0], zi + c[1]), 0.0))
+						st.add_vertex(Vector3(xs[xi + c[0]], 0.02, zs[zi + c[1]]))
+		if any:
+			st.index()
+			st.set_material(_haze_solid if solid else _haze_mat)
+			mesh = st.commit(mesh)
 	# The vertex shader lifts the plateau, so the culling box must cover the full cushion.
-	mesh.custom_aabb = AABB(Vector3(-half - HAZE_OVERHANG, 0.0, -half - HAZE_OVERHANG), Vector3(2.0 * (half + HAZE_OVERHANG), HAZE_HEIGHT + 1.0, 2.0 * (half + HAZE_OVERHANG)))
+	mesh.custom_aabb = AABB(Vector3(-half.x - HAZE_OVERHANG, 0.0, -half.y - HAZE_OVERHANG), Vector3(2.0 * (half.x + HAZE_OVERHANG), HAZE_HEIGHT + 1.0, 2.0 * (half.y + HAZE_OVERHANG)))
 	_haze_meshes[mask] = mesh
 	return mesh
 
