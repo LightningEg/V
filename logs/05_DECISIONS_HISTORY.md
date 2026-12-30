@@ -192,3 +192,4 @@ Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewa
 - 2026-12-29 **Merge (owner):** "Test and merge in the end".
 - 2026-12-29 **A step up for buying land (owner):** "Buying land should also have a small progression with a limit". Chosen on our side: everybody 4 % faster at 2, 4, 7, 11, 16 and 22 lands, 24 % at most; the price of land rises six times at most.
 - 2026-12-29 **Haulers (owner):** "In the end game a lot of stations stay waiting for materials / I think haulers might need a bump". Measured first: true for the walking, but half of the waiting was a rule that kept goods back from further products. Both changed. Chosen on our side: the figures.
+- 2026-12-30 **Roads and walls (owner):** "Now link the roads and walls too". Chosen on our side: raiders keep out of the reach of towers and come less often the more is watched; a road watched all along is free of them; the card tells how many Guards home can spare.

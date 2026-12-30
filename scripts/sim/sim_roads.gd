@@ -8,6 +8,9 @@ extends RefCounted
 ## beats them, hero or Guards, brings it back and gets a bounty on top.
 ## The one thing to decide is how many Guards keep a road. They walk up and down on it by themselves, go for a camp
 ## there, and go home to heal when they are badly hurt. Out there a Guard can die, and he does not stand at the wall.
+## TOWERS KEEP A ROAD (owner, 2026-12-30: "Now link the roads and walls too"): raiders settle nowhere where a tower of
+## yours reaches, and they come that much less often the more of the road is watched. A road watched along all of it
+## needs no Guards. Towers stand on walls, so the walls you build, and where, decide which roads are yours.
 ## A village further out pays more (sim_neighbors.pay), and its raiders come sooner, are more and are stronger.
 ## Figures: data/trade.json "roads".
 const Unit = preload("res://scripts/sim/sim_unit.gd")
@@ -26,6 +29,11 @@ const PATROL := 2.4
 const APART := 5.0
 const REST := 0.4
 const RESTED := 0.95
+## Raiders lie round the middle of their camp: so far (metres) out of the reach of a tower it has to be.
+const OUT_OF_REACH := 4.0
+## They leave the first and the last points of a road alone.
+const FIRST := 3
+const LAST := 4
 var _world_ref: WeakRef
 var sim:
 	get:
@@ -101,6 +109,63 @@ func whole(id: String) -> Array:
 	points(id)
 	return _roads.get(id, {}).get("whole", [])
 
+# --- what the towers watch ----------------------------------------------------------------------------------
+## [middle, reach] of every tower that stands.
+var _tops: Array = []
+var _tops_of := []
+func tops() -> Array:
+	var town = sim.settlement
+	var now := [town.get_instance_id(), town.revision, sim.land.reach_factor(), sim.skills.power("e_range"), sim.blasts.far()]
+	if now != _tops_of:
+		_tops_of = now
+		_tops = []
+		for b in town.buildings:
+			var level: Dictionary = town.level_spec(b["kind"], int(b.get("level", 1)))
+			if level.has("range"):
+				_tops.append([Vector3(b["rect"].get_center().x, 0, b["rect"].get_center().y), sim.combat._tower_reach(b, level)])
+	return _tops
+
+static func _under(p: Vector3, towers: Array) -> bool:
+	for t in towers:
+		var far: float = t[1] + OUT_OF_REACH
+		if (p.x - t[0].x) * (p.x - t[0].x) + (p.z - t[0].z) * (p.z - t[0].z) <= far * far:
+			return true
+	return false
+
+## For each point of the road: does a tower keep raiders away from there?
+func watched_points(id: String) -> Array:
+	var way := points(id)
+	if way.is_empty():
+		return []
+	var row: Dictionary = _roads[id]
+	var towers := tops()
+	if not is_same(row.get("tops"), towers):
+		row["tops"] = towers
+		row["watched"] = way.map(func(p): return _under(p, towers))
+		row["share"] = _share(way, row["watched"], [])
+	return row["watched"]
+
+## No place for a camp between your land and the town at its end, towers or not.
+func is_short(id: String) -> bool:
+	var many := points(id).size()
+	return many > 0 and many <= FIRST + LAST
+
+func _share(way: Array, under: Array, more: Array) -> float:
+	var all := maxi(0, way.size() - FIRST - LAST)
+	var kept := 0
+	for i in all:
+		if under[i + FIRST] or not more.is_empty() and _under(way[i + FIRST], more):
+			kept += 1
+	return 1.0 if all == 0 else float(kept) / float(all)
+
+## The part of the road where nobody can settle, 0 to 1. `more`: towers that do not stand yet.
+func watched(id: String, more: Array = []) -> float:
+	var way := points(id)
+	if way.is_empty():
+		return 0.0
+	var under := watched_points(id)
+	return float(_roads[id]["share"]) if more.is_empty() else _share(way, under, more)
+
 ## Traders use it now, or did a moment ago.
 func active(id: String) -> bool:
 	return _now() - float(_used.get(id, -9999.0)) <= float(cfg["used"])
@@ -146,7 +211,7 @@ func _step_wait(id: String, delta: float) -> void:
 		return
 	if not waits.has(id):
 		waits[id] = maxf(float(cfg["first"]), _next_wait(id))
-	waits[id] = float(waits[id]) - delta
+	waits[id] = float(waits[id]) - delta * (1.0 - watched(id))
 	if float(waits[id]) <= 0.0:
 		waits[id] = 20.0 # no good place now: again in a moment
 		_settle(id)
@@ -163,9 +228,10 @@ func _next_wait(id: String) -> float:
 func _settle(id: String) -> bool:
 	var way := points(id)
 	var open: Array = []
-	for i in range(3, way.size() - 4):
+	var under := watched_points(id)
+	for i in range(FIRST, way.size() - LAST):
 		var p: Vector3 = way[i]
-		if _gap(p, sim.hero.position) < 16.0 or sim.combat.blocked(p) or sim.nests.danger_at(p, 3.0) != "":
+		if under[i] or _gap(p, sim.hero.position) < 16.0 or sim.combat.blocked(p) or sim.nests.danger_at(p, 3.0) != "":
 			continue
 		if camps.values().any(func(camp): return _gap(camp["center"], p) < 14.0) or sim.guards.units.any(func(g): return g.is_alive() and _gap(g.position, p) < 8.0):
 			continue
@@ -220,6 +286,9 @@ func _step_camp(id: String, delta: float) -> void:
 	if not sim.neighbors.opened(id) or sim.settlement.owned.has(Valley.section_at(camp["center"])):
 		_open(id, false) # the land there was claimed: they are gone
 		return
+	if sim.clock.ticks % 10 == 0 and _under(camp["center"], tops()):
+		_open(id, false, true) # a tower was built that reaches them
+		return
 	if alive(id) == 0:
 		_open(id, true)
 		return
@@ -236,7 +305,7 @@ func _step_camp(id: String, delta: float) -> void:
 			_add(id)
 
 ## Beaten (or land of yours now): what they had comes back, and the road is free.
-func _open(id: String, won: bool) -> void:
+func _open(id: String, won: bool, tower: bool = false) -> void:
 	var camp: Dictionary = camps[id]
 	var coins := 0
 	var goods := {}
@@ -257,7 +326,7 @@ func _open(id: String, won: bool) -> void:
 		sim.nests.give(back)
 	if not goods.is_empty():
 		sim.nests.give(goods)
-	sim.emit_event({"type": "road_open", "id": id, "won": won, "coins": coins, "goods": goods, "back": back, "position": camp["center"]})
+	sim.emit_event({"type": "road_open", "id": id, "won": won, "tower": tower, "coins": coins, "goods": goods, "back": back, "position": camp["center"]})
 
 # --- Traders ----------------------------------------------------------------------------------------------
 func _step_traders() -> void:
@@ -398,15 +467,18 @@ func resting(g) -> bool:
 	return _resting.has(g.id)
 
 # --- for the screen ---------------------------------------------------------------------------------------
-## 0 = nobody there, 1 = too few for what waits on such a road, 2 = enough.
+## 0 = nobody there, 1 = too few for what waits on such a road, 2 = enough. The part the towers watch needs nobody.
 func kept(id: String) -> int:
 	var there := on_road(id)
+	var open := 1.0 - watched(id) if not points(id).is_empty() else 1.0
+	if open <= 0.0 and not closed(id):
+		return 2
 	if there.is_empty():
 		return 0
 	var sum := 0
 	for g in there:
 		sum += sim.guards.strength(g)
-	return 2 if sum >= int(cfg["need"][_tier(id)]) else 1
+	return 2 if float(sum) >= float(cfg["need"][_tier(id)]) * open else 1
 
 func view() -> Array:
 	var out: Array = villages().map(row)
@@ -416,7 +488,7 @@ func view() -> Array:
 func row(id: String) -> Dictionary:
 	var free := free_guards().size()
 	var many := on_road(id).size()
-	return {"id": id, "name": sim.neighbors.stop_name(id), "danger": sim.neighbors.danger(id), "pay": snappedf(sim.neighbors.pay(id), 0.1), "guards": many, "kept": kept(id), "more": free > 0 and many < int(cfg["guards_most"]),
+	return {"id": id, "name": sim.neighbors.stop_name(id), "danger": sim.neighbors.danger(id), "pay": snappedf(sim.neighbors.pay(id), 0.1), "guards": many, "kept": kept(id), "watched": watched(id), "short": is_short(id), "more": free > 0 and many < int(cfg["guards_most"]),
 		"closed": closed(id), "raiders": alive(id) if closed(id) else 0, "loot": camps[id]["loot"].duplicate() if closed(id) else {}, "active": active(id), "camp": camps[id]["enemies"] if closed(id) else []}
 
 # --- data and save (optional field) -----------------------------------------------------------------------

@@ -160,8 +160,9 @@ func refresh(world,show_panel: bool) -> void:
 	for w in sim.dealer.traders():
 		road.append([w.recruit_id,_doing(w,sim),w.cargo_kind if w.cargo>0 else "",w.cargo])
 	var ways: Array=sim.roads.view()
+	var at_home: Dictionary=sim.home.view()
 	var building: bool=sim.settlement.sites.any(func(site): return site["kind"]=="trading_post")
-	var key:=str([_view,orders,road,ways,building,stall_view.visible,stall_view.shown_id,goods,tab,nb.friendship,ConvoyView.key(sim)])
+	var key:=str([_view,orders,road,ways,at_home,building,stall_view.visible,stall_view.shown_id,goods,tab,nb.friendship,ConvoyView.key(sim)])
 	# Never under a finger: the button it is on would be gone, and with it the tap or the scrolling.
 	if key==_key or (_key!="" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
@@ -231,6 +232,12 @@ func _build_people(sim,road: Array) -> void:
 
 func _build_roads(ways: Array) -> void:
 	Kit.clear(roads_box)
+	if not ways.is_empty():
+		var at_home:=RoadCard.home(_sim)
+		var top:=Kit.row(Kit.card(roads_box,4),8)
+		top.name="AtHome"
+		Kit.picture(top,Kit.texture(at_home["icon"]),26)
+		Kit.label(top,str(at_home["text"]),15,Kit.TEXT,true).size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for row in ways:
 		var id:=str(row["id"])
 		var box:=Kit.card(roads_box,4)
@@ -254,6 +261,10 @@ func _build_roads(ways: Array) -> void:
 			Kit.space(facts).custom_minimum_size.x=4
 			facts.get_child(-1).size_flags_horizontal=Control.SIZE_FILL
 			Kit.amount(facts,Kit.good_texture(loved),"+%d%%" % roundi((_sim.neighbors.eager_pay(id,loved)-1.0)*100.0),Kit.GOOD,15,22).name="Loved"
+		if not row["short"]:
+			Kit.space(facts).custom_minimum_size.x=4
+			facts.get_child(-1).size_flags_horizontal=Control.SIZE_FILL
+			Kit.amount(facts,Kit.texture("tower"),"%d%%" % RoadCard.percent(row),Kit.GOOD if int(row["kept"])==2 else Kit.QUIET,15,20).name="Watched"
 		if row["closed"]:
 			Kit.amount(line,Kit.texture("swords"),str(int(row["raiders"])),Kit.WARN,17,26).name="Raiders"
 			for good in row["loot"]:

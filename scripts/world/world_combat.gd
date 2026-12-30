@@ -1135,7 +1135,7 @@ func apply_event(event: Dictionary) -> bool:
 			var got: Dictionary = event["back"].duplicate()
 			for good in event["goods"]:
 				got[good] = int(got.get(good, 0)) + int(event["goods"][good])
-			world.hud.toast.push_urgent("Road to %s is free%s" % [sim.neighbors.stop_name(str(event["id"])), " · +%d coins" % int(event["coins"]) if int(event["coins"]) > 0 else ""], "✦", "", got)
+			world.hud.toast.push_urgent("%s%s" % ["Your tower drove the raiders off the road to %s" % sim.neighbors.stop_name(str(event["id"])) if event.get("tower", false) else "Road to %s is free" % sim.neighbors.stop_name(str(event["id"])), " · +%d coins" % int(event["coins"]) if int(event["coins"]) > 0 else ""], "✦", "", got)
 			world.sound.feedback("complete")
 			world._save_soon()
 		"band_beaten":

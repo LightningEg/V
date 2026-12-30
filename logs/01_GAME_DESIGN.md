@@ -426,3 +426,11 @@ Owner: "give more meaning to the items we have", then "i dont know how to use th
 - Guards and towers fight as before.
 ### The first weapon
 - A new run asks once: machete, spear or war hammer. The card shows on which land each does well and against whom.
+
+## Roads and walls belong together (2026-12-30)
+- **Towers keep a road.** Raiders settle nowhere where a tower of yours reaches (its reach and 4 m more). The more of a road is watched, the less often they come: half of it watched, half as often. Watched along all of it, nobody comes and no Guard is needed. Towers stand on walls, so which sides you wall decides which roads are yours; everything that lets towers reach further (levels, ridges, Guard bonus, skills) watches more road.
+- **A new tower drives a camp off** that it reaches: the road is free, what they took comes back, without a bounty.
+- **Nothing got harder:** a road without towers is as it was.
+- **A road of 14 m or less** has no place for a camp. That was so before; now it is told.
+- **Guards to spare.** A Guard on a road does not stand at home. The card of a road and the Trade page (Villages) tell how many Guards the next attack takes beside walls and towers, without you, and how many are to spare. It is an estimate, rather too careful than too bold.
+- **Seen:** green on the Map where towers watch a road, a tower with a share on each village of the Trade page, and in the walls bar what the towers of the picked side would add ("Road to Greenrow: towers watch 0% → 23%").

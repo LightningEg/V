@@ -64,6 +64,7 @@ const Expeditions = preload("res://scripts/sim/sim_expeditions.gd")
 const Dealer = preload("res://scripts/sim/sim_dealer.gd")
 const Shelf = preload("res://scripts/sim/sim_shelf.gd")
 const Roads = preload("res://scripts/sim/sim_roads.gd")
+const Home = preload("res://scripts/sim/sim_home.gd")
 const AutoStaff = preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions = preload("res://scripts/sim/sim_ambitions.gd")
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
@@ -130,6 +131,7 @@ var village_orders := Orders.new()
 var dealer := Dealer.new()
 var shelf := Shelf.new()
 var roads := Roads.new()
+var home := Home.new()
 ## The skill tree: what the player did in four branches, and what he learned.
 var skills := Skills.new()
 ## Guards beyond the valley, and the machine parts they bring home.
@@ -210,6 +212,7 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: St
 	dealer.configure(self)
 	shelf.configure(self)
 	roads.configure(self)
+	home.configure(self)
 	masters.configure(self)
 	heat.configure(self)
 	out.configure(self)

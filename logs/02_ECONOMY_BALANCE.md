@@ -210,6 +210,7 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 
 ### Trade roads, floors and dearer skills (2026-12-23)
 - `trade.json` `roads`, by skulls 1/2/3: pay 1 / 1.5 / 2.2; a camp every 280-520 / 200-380 / 140-280 s of use (first after at least 200 s); 2-3 / 3-5 / 4-6 raiders, up to 2 more with clears and 3 more while they sit; 5 / 10 / 18 coins a raider. Reckoned, not played.
+- Since 2026-12-30 the time until the next camp runs slower by the part of the road that towers watch (reach + 4 m), and stands still when all is watched.
 - `skills.json` `dearer` 1.05 per level owned: 14 levels double every price, 47 make it ten times.
 - Floor without a choice: 15 raw, 4 other goods, now also for accepted orders.
 

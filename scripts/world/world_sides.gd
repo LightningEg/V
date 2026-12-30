@@ -250,12 +250,37 @@ func _look_at_all(now: Array) -> void:
 func _note() -> String:
 	if tower == "":
 		return "Walls and one gate"
+	var roads := _roads()
+	if roads != "": # what it does for a road says more than how far it shoots
+		return roads
 	var many := {}
 	for piece in _view["missing"]:
 		many[piece["kind"]] = int(many.get(piece["kind"], 0)) + 1
 	var parts: Array = many.keys().map(func(kind): return "%d %s" % [many[kind], ("walls" if kind == "wall" and many[kind] > 1 else Kit.words(kind).to_lower() + ("s" if many[kind] > 1 else ""))])
 	var reach: float = float(world.settlement.level_spec(tower, 1)["range"])
 	return "%s%s: reach %s cells, %d cells apart, each covers the other" % [", ".join(parts) + ". " if not parts.is_empty() else "", Kit.words(tower), String.num(reach * 0.5, 1).trim_suffix(".0"), Walls.apart(world.sim, tower)]
+
+## The roads the towers of this side would watch: "Road to Ashforge: towers watch 20% -> 64%".
+func _roads() -> String:
+	var sim = world.sim
+	var land: Dictionary = {}
+	var more: Array = []
+	for piece in _view["missing"]:
+		if piece["kind"] == tower:
+			var c: Vector2 = world.settlement.building_rect([piece["anchor"]]).get_center()
+			more.append([Vector3(c.x, 0, c.y), sim.combat._tower_reach({}, world.settlement.level_spec(tower, 1))])
+	if more.is_empty():
+		return ""
+	for id in sim.roads.villages():
+		if sim.roads.points(id).is_empty():
+			continue
+		var was := roundi(sim.roads.watched(id) * 100.0)
+		var then := roundi(sim.roads.watched(id, more) * 100.0)
+		if then > was:
+			land[id] = [was, then]
+	var ids := land.keys()
+	ids.sort_custom(func(a, b): return land[a][1] - land[a][0] > land[b][1] - land[b][0])
+	return "\n".join(PackedStringArray(ids.slice(0, 2).map(func(id): return "Road to %s: towers watch %d%% → %d%%" % [sim.neighbors.stop_name(id), land[id][0], land[id][1]])))
 
 func _ghosts(have: Dictionary) -> void:
 	var left := have.duplicate()

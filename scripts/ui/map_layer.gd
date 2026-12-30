@@ -17,6 +17,8 @@ const Sheet = preload("res://scripts/ui/sign_sheet.gd")
 ## Stage 3 (M4-11/M4-12): claimable land outside every hub ring gets a soft amber edge.
 const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
 ## The signs and their words: [picture, words].
+## The part of a road your towers reach.
+const WATCHED := Color("#6fe39a")
 const LEGEND := [["plus", "Can claim"], ["flag", "Village"], ["biohazard", "Nest"], ["skull", "How dangerous"], ["search", "Something to find"], ["package", "Storage"], ["star", "Special place"], ["zap", "Nest with a power"], ["shield", "Guards on a road"]]
 ## The rim of a sign; a line sign (plus) is drawn in it too.
 const RING := {"shield": Color("#2f9a66"), "plus": Color("#1f8f55"), "flag": Color("#2f7fd1"), "skull": Color("#c0392b"), "biohazard": Color("#8a3fae"), "swords": Color("#c0392b"), "search": Color("#2f7fd1"), "package": Color("#a86a26"), "house": Color("#d9701a"), "star": Color("#e09a1a"), "truck": Color("#128d7a"), "zap": Color("#c0392b")}
@@ -76,6 +78,15 @@ func refresh(session, shown: bool, bottom_inset: float) -> void:
 			dot.add_theme_stylebox_override("panel", Kit.skin(Color(str(grades[i]["color"])), Color(str(grades[i]["color"])), 8, 0, 0))
 			line.add_child(dot)
 			Kit.label(line, "%s nest" % grades[i]["name"], 15)
+		var watched := Kit.row(legend_box, 4)
+		watched.name = "Watched"
+		var stripe := Panel.new()
+		stripe.custom_minimum_size = Vector2(20, 6)
+		stripe.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stripe.add_theme_stylebox_override("panel", Kit.skin(WATCHED, WATCHED, 3, 0, 0))
+		watched.add_child(stripe)
+		Kit.label(watched, "Road under your towers", 15)
 	var m := SafeArea.margins(get_viewport())
 	# Beside the button back to town; the signs themselves above both.
 	legend.offset_left = m.x + 8.0
@@ -338,7 +349,7 @@ func _draw_pass(sim) -> void:
 		_sign(_screen(sim.cities.convoy["position"]), "truck", true, 12.0)
 
 ## A trade road (owner, 2026-12-23: "a map showing an active trading route ... I can assign guards to that line"): a
-## line from HQ to the town. Bright while people trade on it, red while raiders sit there, broken while nobody goes. The
+## line from HQ to the town. Green where your towers reach it, bright while people trade on it, red while raiders sit there, broken while nobody goes. The
 ## shield in its middle says how many Guards walk it up and down; a tap on the line lets you change that (world_map.gd).
 func _draw_road(sim, id: String) -> void:
 	var way: Array = sim.roads.whole(id)
@@ -361,6 +372,16 @@ func _draw_road(sim, id: String) -> void:
 	var out: Array = sim.roads.points(id)
 	if out.is_empty():
 		return
+	# Green: a tower of yours reaches it, no raiders settle there.
+	var under: Array = sim.roads.watched_points(id)
+	var from := 0
+	while from < out.size():
+		var to := from
+		while to + 1 < out.size() and under[to + 1] == under[from]:
+			to += 1
+		if under[from] and to > from:
+			draw_polyline(PackedVector2Array(out.slice(from, to + 1).map(_screen)), WATCHED, 5.5, true)
+		from = to + 1
 	var at := _screen(out[out.size() / 2])
 	var shield: Color = [Color("#e65a47"), Color("#f2a93b"), Color("#43b377")][row["kept"]]
 	Sheet.disc(self, at, 19.5, shield)
